@@ -25,9 +25,13 @@ export function useForToday(state,item){
   const advice=todayRecommendation(state,item);
   if(!advice.applicable)return 0;
   const pending=pendingWork(item);
-  for(const set of pending){
-    if(!state.active.templateId){
-      const originals=state.active.todayOverrides??={};
+  for(const set of pending)writeToday(state.active,set,advice);
+  return pending.length;
+}
+
+function writeToday(active,set,advice){
+    if(!active.templateId){
+      const originals=active.todayOverrides??={};
       const previous=originals[set.id];
       originals[set.id]={
         kg:previous && previous.appliedKg===set.kg?previous.kg:set.kg,
@@ -37,8 +41,45 @@ export function useForToday(state,item){
     }
     set.kg=advice.kg;
     set.reps=advice.reps;
+}
+
+export function recordReserve(state,item,set,rir){
+  if(!set.done || !Number.isInteger(rir) || rir<0 || rir>4 || set.rir!=null)return null;
+  set.rir=rir;
+  if(!normal(set))return null;
+  const next=item.sets.slice(item.sets.indexOf(set)+1).find(t=>normal(t) && !t.done);
+  if(!next)return null;
+  const pref=state.strengthTraining?.[item.code],goal=state.strengthGoals?.[item.code];
+  const [low,high]=ranges[pref?.focus]||ranges.general;
+  const ceiling=goal?.reps||high, floor=Math.min(low,ceiling);
+  const step=pref?.incrementKg;
+  const smallStep=Number.isFinite(step) && step>0 && step<=set.kg*.1+1e-8;
+  let kg=set.kg,reps=set.reps;
+  if(rir<=1){
+    if(reps<=floor && smallStep)kg-=step;
+    else reps=Math.max(1,reps-1);
+  }else if(rir===4){
+    if(reps<ceiling)reps++;
+    else if(smallStep && (goal?.kg==null || kg+step<=goal.kg+1e-8)){
+      kg+=step;
+      reps=Math.max(floor,Math.min(ceiling,reps-1));
+    }
   }
-  return pending.length;
+  const before={kg:next.kg,reps:next.reps};
+  writeToday(state.active,next,{kg,reps});
+  (state.active.reserveChanges??={})[set.id]={target:next.id,before,kg,reps};
+  return next;
+}
+
+export function undoReserve(active,item,set){
+  delete set.rir;
+  const change=active.reserveChanges?.[set.id];
+  if(!change)return;
+  const target=item.sets.find(t=>t.id===change.target);
+  if(target && !target.done && target.kg===change.kg && target.reps===change.reps){
+    writeToday(active,target,change.before);
+  }
+  delete active.reserveChanges[set.id];
 }
 
 export function exerciseRecommendation(state,item,history=exerciseHistory(state,item.code)) {

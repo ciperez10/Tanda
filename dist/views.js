@@ -86,10 +86,11 @@ function setsPanel(state,item) {
     ${sessionGuidance(state,item)}
     <div class="set-grid set-head"><span>Serie</span><span>Peso (${item.unit})</span><span>Repes</span><span class="sr">Completada</span></div>
     ${item.sets.map((s,i)=>{const a=`${attrs} data-set="${s.id}"`;
+    const adjusted=!s.done && Object.values(state.active.reserveChanges||{}).some(v=>v.target===s.id && v.kg===s.kg && v.reps===s.reps);
     return `<div class="set-grid set-row ${s.done?'checked':s===next?'next-set':''}"><button class="set-type ${s.type}" data-act="set-type" ${a} aria-label="Tipo de la serie ${i+1}, ${TYPES[s.type].name}">${s.type==='normal'?i+1:TYPES[s.type].mark}</button>
       <input class="number-box" data-field="weight" inputmode="decimal" autocomplete="off" ${a} aria-label="Peso de la serie ${i+1} en ${item.unit}" value="${weightText(s.kg,item.unit)}">
       <input class="number-box" data-field="reps" inputmode="numeric" autocomplete="off" ${a} aria-label="Repeticiones de la serie ${i+1}" value="${s.reps??''}">
-      ${touchToggle(`data-act="toggle-set" ${a}`,s.done,`${s.done?'Desmarcar':'Completar'} serie ${i+1}`,'check','set-check')}</div>`;
+      ${touchToggle(`data-act="toggle-set" ${a}`,s.done,`${s.done?'Desmarcar':'Completar'} serie ${i+1}`,'check','set-check')}</div>${s.done && s.rir!=null?`<small class="reserve-caption">${s.rir===4?'4+':s.rir} en reserva</small>`:adjusted?'<small class="reserve-caption">Ajustada según tu esfuerzo</small>':''}`;
     }).join('')}
     ${btn('add-set','Añadir serie','plus','button add-set',attrs)}<div class="completion-line"><progress max="${item.sets.length||1}" value="${completed}" aria-label="Series completadas"></progress><span>${completed}/${item.sets.length} series</span></div></section>`;
 }

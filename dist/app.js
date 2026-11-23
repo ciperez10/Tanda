@@ -5,8 +5,8 @@ import { filterCatalog, planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
 
 import {exerciseProgress} from './trends.js';
-import {exerciseRecommendation,useForToday} from './progression.js';
-import {cleanPlan,weightText} from './model.js';
+import {exerciseRecommendation,useForToday,recordReserve,undoReserve} from './progression.js';
+import {cleanPlan,weightText,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
 import { cardioAction } from './cardio.js';
 import { exerciseAction } from './exercises.js';
@@ -385,10 +385,29 @@ async function handle(button) {
     case 'add-set':
       await editPlan('active',id,(a,x)=>{const last=x.sets.at(-1);x.sets.push(makeSet(last?.reps||CATALOG[x.code].reps,last?.kg||0));});render();return;
     case 'toggle-set': {
-      let valid=true, prev=state.active?.selected;
-      await editRow(id,set,(a,x,t)=>{if(t.done!==button.checked)valid=toggleSet(a,x,t);});
+      let valid=true,marked=false, prev=state.active?.selected;
+      await editRow(id,set,(a,x,t)=>{
+        if(t.done===button.checked)return;
+        valid=toggleSet(a,x,t);
+        if(valid && !t.done)undoReserve(a,x,t);
+        marked=valid && t.done;
+      });
       if(!valid)toast('Introduce un peso de 0 o más y al menos una repetición entera.');
-      if(state.active?.selected!==prev)ui.frame=1; render();return;
+      if(state.active?.selected!==prev)ui.frame=1; render();
+      if(marked)openSheet({kind:'reserve',context:'active',id,set});
+      return;
+    }
+    case 'record-reserve': {
+      const d=modal;
+      if(d?.kind!=='reserve')return;
+      let message='Reserva registrada.';
+      await editPlan('active',d.id,(a,x,s)=>{
+        const t=x.sets.find(row=>row.id===d.set);
+        if(!t)return;
+        const next=recordReserve(s,x,t,Number(value));
+        if(next)message=exerciseDef(x).name+' · Serie '+(x.sets.indexOf(next)+1)+': '+weightText(next.kg,x.unit)+' '+x.unit+' × '+next.reps;
+      });
+      redrawDone();toast(message);return;
     }
     case 'rest-config': openSheet({kind:'rest-config',context:ctx,id,seconds:item.rest});return;
     case 'rest-step':
@@ -498,7 +517,7 @@ document.addEventListener('input',e=>{
   editRow(id,set,(a,x,t)=>{
     if(field==='weight') t.kg=valid?inKg(raw,x.unit):null;
     else t.reps=valid?raw:null;
-    if(!valid&&t.done){t.done=false;if(a.restSet===t.id){a.restSet=null;a.restEnd=null;}}
+    if(!valid&&t.done){t.done=false;undoReserve(a,x,t);if(a.restSet===t.id){a.restSet=null;a.restEnd=null;}}
   }).catch(saveError);
 });
 document.addEventListener('change',e=>{

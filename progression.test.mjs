@@ -88,3 +88,31 @@ test('usar para hoy respeta series, historial y rutina al finalizar y al repetir
     if(linked)assert.deepEqual(s.savedRoutines[0].items,saved.items);
   }
 });
+
+test('reserva: adapta solo la siguiente normal del mismo ejercicio en la sesión',async()=>{
+  const {recordReserve,undoReserve}=await import('./dist/progression.js');
+  const {initialState,startSession,finishSession,makeSet}=await import('./dist/model.js');
+  for(const [rir,rep,kg,expected] of [[0,8,19,8],[1,10,20,9],[2,10,20,10],[3,10,20,10],[4,10,20,11],[4,12,21,11]]){
+    const s=initialState(),base=s.routine.items[0];base.code='goblet';
+    base.sets=[makeSet(rep,20),makeSet(4,7,'drop'),makeSet(7,15),makeSet(7,15)];
+    s.strengthTraining={goblet:{incrementKg:1}};
+    startSession(s);
+    const a=s.active,x=a.items[0],[first,special,next,last]=x.sets;
+    first.done=true;
+    assert.equal(recordReserve(s,x,first,rir),next);
+    assert.deepEqual([next.kg,next.reps,special.kg,last.kg],[kg,expected,7,15]);
+    assert.equal(recordReserve(s,x,first,rir),null);
+    undoReserve(a,x,first);assert.deepEqual([next.kg,next.reps,first.rir],[15,7,undefined]);
+    recordReserve(s,x,first,rir);next.done=true;a.ended=Date.now();finishSession(s,a.id);
+    assert.equal(s.history[0].items[0].sets[0].rir,rir);
+    assert.deepEqual([s.routine.items[0].sets[2].kg,s.routine.items[0].sets[2].reps],[15,7]);
+    assert.equal(s.routine.items[0].sets[0].rir,undefined);
+  }
+});
+test('sin incremento configurado no inventa peso; una serie especial solo registra la reserva',async()=>{
+  const {recordReserve}=await import('./dist/progression.js');
+  const s={active:{}},a={...set(20),id:'a'},b={...set(20,9,'normal',false),id:'b'};
+  const x={code:'goblet',sets:[a,b]};
+  recordReserve(s,x,a,4);assert.deepEqual([b.kg,b.reps],[20,12]);
+  b.type='warm';b.done=true;assert.equal(recordReserve(s,x,b,0),null);assert.equal(b.rir,0);
+});

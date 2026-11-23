@@ -59,7 +59,7 @@ export function initialState() {
   };
 }
 export function cleanPlan(items) {
-  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(s => ({ ...s, id: uid(), done: false })) }));
+  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,...s}) => ({ ...s, id: uid(), done: false })) }));
 }
 export function startSession(state, now = Date.now()) {
   if (state.active || !state.routine.items.length) return;

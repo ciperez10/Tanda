@@ -97,7 +97,7 @@ export function exerciseProgress(state,code){
     return '<details class="lift-session" '+(i===0?'open':'')+'><summary><strong>'+shortDate(parseDay(r.day))+'</strong><span>'+r.sets.length+' '+plural(r.sets.length,'serie','series')+(best?' · '+setLabel(best,unit):'')+'</span></summary><table><thead><tr><th>Serie</th><th>Carga</th><th>Rep.</th></tr></thead><tbody>'+r.sets.map((t,j)=>{
       const type=TYPES[t.type||'normal']?.name||'Serie';
       const firstDay=first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
-      return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
+      return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
     }).join('')+'</tbody></table><p>Volumen registrado · '+loadLabel(r.volume,unit)+'</p></details>';
   }).join('')+'</section></div>';
 }
