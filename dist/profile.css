@@ -44,3 +44,16 @@ dialog:has(.plan-flow) .sheet-head{margin-bottom:12px}
 @media(max-width:700px){dialog:has(.plan-flow){padding:18px 18px calc(22px + env(safe-area-inset-bottom))}}
 .calc-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0;padding:10px 0;border-bottom:1px solid var(--line)}.calc-row b{text-align:right}.fd-plan-actions{flex-wrap:wrap}
 .plan-preview .intake-value{font-size:1.85rem;line-height:1.2;margin:4px 0;font-variant-numeric:tabular-nums}
+.bmi-card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px;margin:12px 0 20px}
+.bmi-card h3{margin:0}
+.bmi-reading{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px;margin:10px 0 4px}
+.bmi-reading strong{font-size:2.8rem;font-variant-numeric:tabular-nums;line-height:1.05;letter-spacing:-.055em}
+.bmi-reading small,.bmi-inputs,.bmi-legend small{color:var(--muted)}
+.bmi-reading .bmi-tag{margin-left:auto;border:1px solid var(--tone);border-radius:100px;padding:4px 11px;font-size:.85rem}
+.bmi-band-0{--tone:#72b2d9}.bmi-band-1{--tone:#64b598}.bmi-band-2{--tone:#e1a44f}.bmi-band-3{--tone:#ce818d}
+.bmi-inputs{font-size:.82rem;margin:7px 0}
+.bmi-scale{display:grid;grid-template-columns:5.5fr 6.5fr 5fr 10fr;position:relative;margin:23px 3px 14px;height:10px;gap:1px}
+.bmi-scale i:first-child{background:#72b2d9;border-radius:6px 0 0 6px}.bmi-scale i:nth-child(2){background:#64b598}.bmi-scale i:nth-child(3){background:#e1a44f}.bmi-scale i:nth-child(4){background:#ce818d;border-radius:0 6px 6px 0}
+.bmi-scale span{position:absolute;left:var(--marker);top:-8px;transform:translateX(-50%);height:23px;width:5px;border-radius:4px;background:var(--text);box-shadow:0 0 0 2px var(--panel)}
+.bmi-legend{list-style:none;padding:0;margin:0}.bmi-legend li{display:flex;align-items:center;gap:9px;padding:5px 7px;font-size:.88rem;border-radius:7px}
+.bmi-legend i{width:8px;height:8px;border-radius:50%;background:var(--tone)}.bmi-legend small{margin-left:auto}.bmi-legend .is-current{background:var(--raised);font-weight:700}

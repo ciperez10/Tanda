@@ -93,6 +93,19 @@ function weighedPlan(p,kg,key) {
   const goalKg=p.goalKg===p.weightKg || reached ? kg : p.goalKg;
   return {...p,weightKg:kg,goalKg,deadline:goalKg===kg?null:p.deadline,from:key,planStart:key};
 }
+function bmiCard(bmi,p,kg,measured){
+  if(bmi==null)return '<section class="bmi-card"><h3>Tu IMC</h3><p>Registra tu peso y estatura para calcularlo.</p></section>';
+  const bands=[['Peso bajo','Menos de 18,5'],['Peso saludable','18,5 a <25'],['Sobrepeso','25 a <30'],['Obesidad','30 o más']];
+  const index=bmi<18.5?0:bmi<25?1:bmi<30?2:3;
+  const adult=p?.age>=20&&!p.special;
+  const position=Math.min(100,Math.max(0,(bmi-13)/27*100));
+  return `<section class="bmi-card"><h3>Índice de masa corporal</h3>
+    <div class="bmi-reading"><strong>${num(bmi,1)}</strong><small>kg/m²</small>${adult?`<b class="bmi-tag bmi-band-${index}">${bands[index][0]}</b>`:''}</div>
+    <p class="bmi-inputs">${measured!=null?'Pesaje del día':'Último peso registrado'} · ${num(kg,2)} kg · ${num(p.heightCm,2)} cm</p>
+    ${adult?`<div class="bmi-scale" aria-hidden="true" style="--marker:${position}%"><i></i><i></i><i></i><i></i><span></span></div>
+    <ul class="bmi-legend">${bands.map(([label,range],i)=>`<li class="bmi-band-${i} ${i===index?'is-current':''}"><i></i><span>${label}</span><small>${range}</small></li>`).join('')}</ul>`:''}
+    <details class="credits"><summary>Cómo interpretar el IMC</summary><p>Se calcula dividiendo el peso en kilos por la estatura en metros al cuadrado. Orienta sobre el peso en relación con la estatura. La masa muscular también influye en el resultado. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html" target="_blank" rel="noopener">Rangos de IMC para adultos (CDC)</a></p></details></section>`;
+}
 function measures(api,key) {
   const s=api.state, p=profileAt(s,key), measured=s.weights?.[key], kg=currentWeight(s,key);
   const bmi=bodyMassIndex(kg,p?.heightCm), mean=weightAverage(s.weights,key), t=nutritionDay(s,key);
@@ -100,12 +113,8 @@ function measures(api,key) {
   const next=proposal?calculatedDay(s,key,proposal):null;
   const row=(label,value)=>`<p class="calc-row"><span>${label}</span><b>${value}</b></p>`;
   const energy=n=>Number.isFinite(n)?num(n,0)+' kcal':'Pendiente';
-  const category=bmi<18.5?'Peso bajo':bmi<25?'Peso saludable':bmi<30?'Sobrepeso':'Obesidad';
-  const showCategory=bmi!=null && p?.age>=20 && !p.special;
   api.open('Peso y cálculos',`<div class="plan-flow"><p class="plan-muted">${dateText(key)}</p>
-    <h3>Tu peso e IMC</h3>
-    ${row('IMC con '+(measured!=null?'el pesaje del día':'el último peso registrado'),bmi==null?'Pendiente':num(bmi,1)+' kg/m²')}
-    <p class="plan-muted">${showCategory?category+' · ':''}El IMC divide el peso por la estatura al cuadrado. Es una medida de cribado. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html" target="_blank" rel="noopener">Referencia de los CDC</a></p>
+    ${bmiCard(bmi,p,kg,measured)}
     ${key<=today()?`<form><label class="form-line">Pesaje del día (kg)<input type="number" required min="0.1" step="any" name="weighing" value="${measured??''}"></label><button type="button" class="button wide" data-act="profile-weigh" data-day="${key}">Guardar pesaje</button></form>`:''}
     ${row('Media de los últimos 7 días',mean.count?num(mean.kg,2)+' kg · '+mean.count+' de 7 días':'Sin pesajes')}
     ${weightChart(s,key,p?.goalKg)}<h3>Cómo se calcula tu día</h3>
