@@ -46,3 +46,13 @@ test('el trabajo de peso corporal conserva los cero kg externos registrados',()=
   for(const w of s.history)w.items[0].code='pushup';
   const r=exerciseRecommendation(s,{...item,code:'pushup'});assert.equal(r.kg,0);assert.equal(r.reps,9);
 });
+
+test('guía en sesión: distingue series previas, objetivo y ausencia de historial',async()=>{
+  const {sessionGuidance}=await import('./dist/views.js');
+  const active={...item,unit:'kg'};
+  const html=sessionGuidance(state(three(20),[set(10,6,'warm'),...three(20)]),active);
+  assert.match(html,/Calentamiento · 10 kg × 6/);
+  assert.match(html,/3 series de 8 rep. · 21 kg/);
+  assert.match(sessionGuidance({history:[]},active),/Primer registro.*3 series de 8 rep\. · elige una carga cómoda/s);
+  assert.match(sessionGuidance(state([], [set(20),set(22)]),active),/Repite las cargas/);
+});

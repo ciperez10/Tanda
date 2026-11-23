@@ -1,4 +1,6 @@
 import {weekCalendar} from './week-calendar.js';
+import {exerciseRecommendation} from './progression.js';
+import {exerciseHistory} from './trends.js';
 import {historyPage} from './daily-history.js';
 import { cardioDetails } from './cardio.js';
 import { exerciseMedia } from './exercises.js';
@@ -61,10 +63,26 @@ function carousel(a) {
     return `<button class="sequence-item ${active?'selected':''}" data-act="select-exercise" data-id="${x.id}" aria-pressed="${active}" aria-label="Ejercicio ${n}, ${esc(exerciseDef(x).name)}">${exerciseMedia(x)}<span>${n}</span></button>`;
   }).join('')}</div>`).join('')}${ib('catalog','plus','Añadir ejercicio','data-context="active"')}</div>`;
 }
-function setsPanel(item) {
+export function sessionGuidance(state,item) {
+  const history=exerciseHistory(state,item.code);
+  const last=history.at(-1);
+  const rec=exerciseRecommendation(state,item,history);
+  const load=kg=>kg>0?num(fromKg(kg,item.unit),2)+' '+item.unit:kg===0?'Sin carga externa':'Carga sin registrar';
+  const previous=last?.sets.map(set=>{
+    const type=TYPES[set.type];
+    return (type && set.type!=='normal'?esc(type.name)+' · ':'')+load(set.kg)+' × '+set.reps;
+  }).join(' / ');
+  const special=item.sets.length && item.sets.every(set=>set.type && set.type!=='normal');
+  const suggestion=rec.applicable?rec.sets+' '+plural(rec.sets,'serie','series')+' de '+rec.reps+' rep. · '+load(rec.kg):
+    special?'Sigue las series especiales de tu rutina':
+    rec.kg===null?rec.sets+' '+plural(rec.sets,'serie','series')+' de '+rec.reps+' rep. · elige una carga cómoda':'Repite las cargas y repeticiones de tu última sesión normal';
+  return `<div class="session-guidance"><small>Última sesión${last?' · '+shortDate(parseDay(last.day)):''}</small><p>${previous||'Primer registro de este ejercicio'}</p><small>Objetivo de hoy</small><strong>${suggestion}</strong><details><summary>Por qué se sugiere</summary><p>${esc(rec.reason)}</p></details></div>`;
+}
+function setsPanel(state,item) {
   const attrs=`data-id="${item.id}"`;
   const completed=item.sets.filter(s=>s.done).length, next=item.sets.find(s=>!s.done);
   return `<section class="panel sets-panel"><div class="panel-title"><h2>Series</h2><div class="segmented" aria-label="Unidad de peso">${['lbs','kg'].map(u=>`<button data-act="unit" ${attrs} data-value="${u}" class="${item.unit===u?'on':''}" aria-pressed="${item.unit===u}">${u}</button>`).join('')}</div></div>
+    ${sessionGuidance(state,item)}
     <div class="set-grid set-head"><span>Serie</span><span>Peso (${item.unit})</span><span>Repes</span><span class="sr">Completada</span></div>
     ${item.sets.map((s,i)=>{const a=`${attrs} data-set="${s.id}"`;
     return `<div class="set-grid set-row ${s.done?'checked':s===next?'next-set':''}"><button class="set-type ${s.type}" data-act="set-type" ${a} aria-label="Tipo de la serie ${i+1}, ${TYPES[s.type].name}">${s.type==='normal'?i+1:TYPES[s.type].mark}</button>
@@ -77,7 +95,7 @@ function setsPanel(item) {
 function session(s,ui) {
   const a=s.active, item=a.items.find(x=>x.id===a.selected)||a.items[0];
   return `<div class="session-head"><div>${btn('home','Entrenar','left','back-link')}<h1>${esc(a.name)}</h1></div><div class="session-tools"><span class="timer-label">${ic('timer',18)}<b data-elapsed>${clock(Date.now()-a.started)}</b></span>${btn('finish','Terminar','check','button primary')}</div></div>
-    ${carousel(a)}${item?`<div class="session-grid"><section class="panel current-exercise">${movement(item,ui.frame)}<div class="exercise-info"><div class="detail-date">Ejercicio ${a.items.indexOf(item)+1} de ${a.items.length}${item.group?' · Superserie':''}</div><h2>${esc(exerciseDef(item).name)}</h2><p>${esc(exerciseDef(item).gear)} <i>·</i> ${esc(exerciseDef(item).muscle)}</p>${actions(item,'active')}</div></section>${setsPanel(item)}</div>`:`<div class="empty">${ic('train',34)}<h2>Añade tu primer ejercicio</h2>${btn('catalog','Elegir ejercicio','plus','button primary','data-context="active"')}</div>`}
+    ${carousel(a)}${item?`<div class="session-grid"><section class="panel current-exercise">${movement(item,ui.frame)}<div class="exercise-info"><div class="detail-date">Ejercicio ${a.items.indexOf(item)+1} de ${a.items.length}${item.group?' · Superserie':''}</div><h2>${esc(exerciseDef(item).name)}</h2><p>${esc(exerciseDef(item).gear)} <i>·</i> ${esc(exerciseDef(item).muscle)}</p>${actions(item,'active')}</div></section>${setsPanel(s,item)}</div>`:`<div class="empty">${ic('train',34)}<h2>Añade tu primer ejercicio</h2>${btn('catalog','Elegir ejercicio','plus','button primary','data-context="active"')}</div>`}
     <div class="rest-dock" id="rest-dock" ${!a.restEnd||a.restEnd<=Date.now()?'hidden':''}><div class="rest-title">${ic('moon',21)}<span>Descanso<b data-rest>00:00</b></span></div>
     <button data-act="adjust-rest" data-value="-15" aria-label="Restar 15 segundos">−15 s</button><button data-act="adjust-rest" data-value="15" aria-label="Sumar 15 segundos">+15 s</button><button class="rest-skip" data-act="skip-rest" aria-label="Omitir descanso">${ic('skip',20)}</button></div>`;
 }

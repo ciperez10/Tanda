@@ -8,7 +8,7 @@ const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
 const normal = set => set.type == null || set.type === 'normal';
 const comparableLoad = (a,b) => Math.abs(a-b) < 0.00001;
 
-export function exerciseRecommendation(state,item) {
+export function exerciseRecommendation(state,item,history=exerciseHistory(state,item.code)) {
   const {code}=item, preference=state.strengthTraining?.[code] || {};
   const focus=Object.hasOwn(ranges,preference.focus)?preference.focus:'general';
   const goal=state.strengthGoals?.[code], increment=preference.incrementKg;
@@ -21,7 +21,7 @@ export function exerciseRecommendation(state,item) {
   const fallback={kg:null,reps:floor,sets:Math.min(planned.length || 2,maxSets),applicable:false};
   if(item.sets?.length && !planned.length)return {...fallback,reason:'Esta rutina solo contiene series especiales.'};
   const bodyweight=/peso corporal/i.test(exerciseDef(item)?.gear || '');
-  const rows=exerciseHistory(state,code).map(row=>({...row,sets:row.sets.filter(normal)})).filter(row=>row.sets.length);
+  const rows=history.map(row=>({...row,sets:row.sets.filter(normal)})).filter(row=>row.sets.length);
   const latest=rows.at(-1),previous=rows.at(-2);
   const valid=set=>Number.isFinite(set.kg) && (set.kg>0 || (bodyweight&&set.kg===0)) && Number.isInteger(set.reps)&&set.reps>0;
   if(!latest || !latest.sets.every(valid))return {...fallback,reason:'Registra una sesión con repeticiones y carga en tus series normales para establecer tu punto de partida.'};
