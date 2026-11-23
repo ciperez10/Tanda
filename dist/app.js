@@ -83,6 +83,7 @@ function render() {
   const [route,arg]=path();
   const prior=app.querySelector('.exercise-scroll')?.scrollLeft||0;
   app.innerHTML=page(state,route,arg,ui);
+  respectHaptics(app);
   const scroller=app.querySelector('.exercise-scroll');
   if (scroller) {
     scroller.scrollLeft=prior;
@@ -102,6 +103,7 @@ function repaintSheet() {
   sheet.className=modal.kind==='habit-detail'?'detail-sheet':'';
   if (modal.kind==='habit-detail') sheet.style.setProperty('--detail-hc',colors[state.habits.find(h=>h.id===modal.id).color]);
   sheet.innerHTML=content;
+  respectHaptics(sheet);
 }
 function openSheet(d) {
   if (!sheet.open) trigger=document.activeElement;
@@ -149,9 +151,15 @@ function notifyFlash(id) {
   clearTimeout(flashTimer);
   flashTimer=setTimeout(()=>{ui.flash='';document.querySelectorAll('.celebrate').forEach(el=>el.classList.remove('celebrate'));},800);
 }
+function respectHaptics(root){
+  if(state.settings.haptics===false)for(const input of root.querySelectorAll('input[switch]'))input.removeAttribute('switch');
+}
+function pulse(){
+  if(state.settings.haptics!==false && typeof navigator.vibrate==='function')navigator.vibrate(18);
+}
 async function checkHabit(input) {
   const id=input.dataset.habitCheck, key=input.dataset.day, wanted=input.checked;
-  if (navigator.vibrate) navigator.vibrate(15);
+  pulse();
   await change(s=>{
     const h=s.habits.find(x=>x.id===id); if(!h) return;
     if(markedDays(h,s.history).has(key)!==wanted) toggleHabit(h,s.history,key);
@@ -177,7 +185,7 @@ async function chooseExercise(code,d) {
   });
   ui.frame=1; redrawDone();
 }
-const featureAPI = {get state(){return state;},ui,change,render,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
+const featureAPI = {get state(){return state;},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
 async function handle(button) {
   const {act,id,set,value,context,day,to}=button.dataset;
   const ctx=context || modal?.context || 'routine';
@@ -336,7 +344,7 @@ async function handle(button) {
       await editPlan('active',id,(a,x)=>{const last=x.sets.at(-1);x.sets.push(makeSet(last?.reps||CATALOG[x.code].reps,last?.kg||0));});render();return;
     case 'toggle-set': {
       let valid=true, prev=state.active?.selected;
-      await editRow(id,set,(a,x,t)=>{valid=toggleSet(a,x,t);});
+      await editRow(id,set,(a,x,t)=>{if(t.done!==button.checked)valid=toggleSet(a,x,t);});
       if(!valid)toast('Introduce un peso de 0 o más y al menos una repetición entera.');
       if(state.active?.selected!==prev)ui.frame=1; render();return;
     }
@@ -368,7 +376,7 @@ async function handle(button) {
       await edits;
       const a=state.active;if(!a)return;
       await change(s=>finishSession(s,a.id));
-      if(state.history.some(w=>w.id===a.id)){moveTo('registro/'+a.id,true);toast('Entrenamiento guardado en este dispositivo.');}return;
+      if(state.history.some(w=>w.id===a.id)){moveTo('registro/'+a.id,true);pulse();toast('Entrenamiento guardado en este dispositivo.');}return;
     }
     case 'discard': {
       const id=state.active?.id;
@@ -428,6 +436,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.matches('.touch-toggle input[data-act]')){pulse();handle(n).catch(err=>{saveError(err);render();});return;}
   if(n.matches('[data-habit-check]')){checkHabit(n).catch(err=>{saveError(err);render();if(modal)repaintSheet();});return;}
   if(n.dataset.field==='photo'){
     photoJob=storeFile(n).catch(saveError).finally(()=>{photoJob=null;});return;
@@ -473,7 +482,7 @@ async function submitSettings(form) {
   const unit=new FormData(form).get('unit');
   await change(s=>{
     if(unit!==s.settings.unit)for(const plan of [s.routine,s.active].filter(Boolean))for(const item of plan.items)item.unit=unit;
-    s.settings.unit=unit;
+    s.settings.unit=unit;s.settings.haptics=form.elements.haptics.checked;
   });redrawDone();
 }
 document.addEventListener('submit',e=>{

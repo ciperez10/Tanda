@@ -2,7 +2,7 @@ import { exerciseMedia } from './exercises.js';
 import { exerciseDef, TYPES, addDays, clock, countWeek, dayKey, duration, fromKg, fullDate, grouped, num, parseDay, plural, shortDate, totals, weekStart, weightText } from './model.js';
 import { foodPage } from './food.js';
 import { habitsPage } from './habits.js';
-import { brandMark, btn, cap, esc, ib, ic, photo, thumb } from './ui.js';
+import { brandMark, btn, cap, esc, ib, ic, photo, thumb, touchToggle } from './ui.js';
 
 export function offlineText(status) {
   return {ready:'Lista sin conexión', pending:'Preparando modo sin conexión', error:'Modo sin conexión pendiente'}[status];
@@ -46,16 +46,16 @@ function carousel(a) {
 }
 function setsPanel(item) {
   const attrs=`data-id="${item.id}"`;
-  const completed=item.sets.filter(s=>s.done).length;
+  const completed=item.sets.filter(s=>s.done).length, next=item.sets.find(s=>!s.done);
   return `<section class="panel sets-panel"><div class="panel-title"><h2>Series</h2><div class="segmented" aria-label="Unidad de peso">${['lbs','kg'].map(u=>`<button data-act="unit" ${attrs} data-value="${u}" class="${item.unit===u?'on':''}" aria-pressed="${item.unit===u}">${u}</button>`).join('')}</div></div>
     <div class="set-grid set-head"><span>Serie</span><span>Peso (${item.unit})</span><span>Repes</span><span class="sr">Completada</span></div>
     ${item.sets.map((s,i)=>{const a=`${attrs} data-set="${s.id}"`;
-    return `<div class="set-grid set-row ${s.done?'checked':''}"><button class="set-type ${s.type}" data-act="set-type" ${a} aria-label="Tipo de la serie ${i+1}, ${TYPES[s.type].name}">${s.type==='normal'?i+1:TYPES[s.type].mark}</button>
+    return `<div class="set-grid set-row ${s.done?'checked':s===next?'next-set':''}"><button class="set-type ${s.type}" data-act="set-type" ${a} aria-label="Tipo de la serie ${i+1}, ${TYPES[s.type].name}">${s.type==='normal'?i+1:TYPES[s.type].mark}</button>
       <input class="number-box" data-field="weight" inputmode="decimal" autocomplete="off" ${a} aria-label="Peso de la serie ${i+1} en ${item.unit}" value="${weightText(s.kg,item.unit)}">
       <input class="number-box" data-field="reps" inputmode="numeric" autocomplete="off" ${a} aria-label="Repeticiones de la serie ${i+1}" value="${s.reps??''}">
-      <button class="set-check" data-act="toggle-set" ${a} aria-pressed="${s.done}" aria-label="${s.done?'Desmarcar':'Completar'} serie ${i+1}">${ic('check',19)}</button></div>`;
+      ${touchToggle(`data-act="toggle-set" ${a}`,s.done,`${s.done?'Desmarcar':'Completar'} serie ${i+1}`,'check','set-check')}</div>`;
     }).join('')}
-    ${btn('add-set','Añadir serie','plus','button add-set',attrs)}<p class="set-count">${completed} de ${item.sets.length} completadas</p></section>`;
+    ${btn('add-set','Añadir serie','plus','button add-set',attrs)}<div class="completion-line"><progress max="${item.sets.length||1}" value="${completed}" aria-label="Series completadas"></progress><span>${completed}/${item.sets.length} series</span></div></section>`;
 }
 function session(s,ui) {
   const a=s.active, item=a.items.find(x=>x.id===a.selected)||a.items[0];
@@ -82,7 +82,7 @@ function summary(s) {
 function historyPage(s,ui) {
   const list=ui.historyTab==='photos'?s.history.filter(w=>w.hasPhoto):s.history;
   return `<div class="page-head"><div><div class="date-line">${ic('history',16)}${s.history.length} ${plural(s.history.length,'sesión guardada','sesiones guardadas')}</div><h1>Mi historial</h1></div><div class="segmented filter">${[['sessions','Sesiones'],['photos','Fotos']].map(([v,label])=>`<button data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${label}</button>`).join('')}</div></div>
-    ${list.length?`<div class="history-list ${ui.historyTab==='photos'?'photo-gallery':''}">${list.map(w=>ui.historyTab==='photos'?`<button class="gallery-photo" data-act="record" data-id="${w.id}"><img data-photo="${w.id}" alt="Foto de ${esc(w.name)}"><span>${shortDate(parseDay(w.day))} · ${esc(w.name)}</span></button>`:`<button class="history-row panel" data-act="record" data-id="${w.id}"><span class="history-date"><small>${new Intl.DateTimeFormat('es-DO',{month:'short'}).format(parseDay(w.day))}</small><b>${parseDay(w.day).getDate()}</b></span><span class="row-title"><strong>${esc(w.name)}</strong><small>${duration(w.ms)} <i>·</i> ${num(fromKg(w.volume,s.settings.unit))} ${s.settings.unit} <i>·</i> ${w.sets} ${plural(w.sets,'serie','series')}</small></span>${w.hasPhoto?ic('photo',18):''}${ic('right',17)}</button>`).join('')}</div>`:
+    ${list.length?`<div class="history-list ${ui.historyTab==='photos'?'photo-gallery':''}">${list.map((w,i)=>ui.historyTab==='photos'?`<button class="gallery-photo" data-act="record" data-id="${w.id}"><img data-photo="${w.id}" alt="Foto de ${esc(w.name)}"><span>${shortDate(parseDay(w.day))} · ${esc(w.name)}</span></button>`:`${i===0||w.day.slice(0,7)!==list[i-1].day.slice(0,7)?`<h2 class="history-month">${cap(parseDay(w.day).toLocaleDateString('es-DO',{month:'long',year:'numeric'}))}</h2>`:''}<button class="history-row panel" data-act="record" data-id="${w.id}"><span class="history-date"><small>${new Intl.DateTimeFormat('es-DO',{month:'short'}).format(parseDay(w.day))}</small><b>${parseDay(w.day).getDate()}</b></span><span class="row-title"><strong>${esc(w.name)}</strong><small>${duration(w.ms)} <i>·</i> ${num(fromKg(w.volume,s.settings.unit))} ${s.settings.unit} <i>·</i> ${w.sets} ${plural(w.sets,'serie','series')}</small></span>${w.hasPhoto?ic('photo',18):''}${ic('right',17)}</button>`).join('')}</div>`:
     `<section class="panel empty">${ic(ui.historyTab==='photos'?'camera':'history',38)}<h2>${ui.historyTab==='photos'?'Tus fotos de progreso':'Tu primera sesión empieza aquí'}</h2><p>${ui.historyTab==='photos'?'Añade una foto al terminar un entrenamiento para verla aquí.':'Al guardar un entrenamiento podrás volver a ver sus series, pesos y duración.'}</p>${btn('nav','Ir a entrenar','train','button','data-to="entrenar"')}</section>`}`;
 }
 function recordPage(s,w) {

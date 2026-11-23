@@ -38,4 +38,5 @@ export const btn = (action, label, icon = '', cls = 'button', attrs = '') => `<b
 export const ib = (action, icon, label, attrs = '') => `<button type="button" class="icon-btn" data-act="${action}" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${ic(icon)}</button>`;
 export const photo = (code, n = 1) => `./assets/exercises/${code}-${n}.webp`;
 export const thumb = (code, alt = '') => `<img class="thumb" src="${photo(code)}" alt="${esc(alt)}" decoding="async">`;
+export const touchToggle=(attrs,checked,label,icon,cls)=>`<label class="touch-toggle ${cls}"><input type="checkbox" switch ${attrs} ${checked?'checked':''} aria-label="${esc(label)}"><span aria-hidden="true">${ic(icon)}${cls==='day-check'?' '+esc(label):''}</span></label>`;
 export const cap = s => s.charAt(0).toLocaleUpperCase('es') + s.slice(1);

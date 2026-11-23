@@ -1,6 +1,6 @@
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
-import {btn, ib, esc, ic} from './ui.js';
+import {btn, ib, esc, ic, touchToggle} from './ui.js';
 import {nutritionDay} from './profile.js';
 import {labelControls,scanLabelIntoForm} from './label-ocr.js';
 
@@ -109,7 +109,7 @@ function summaryPages(s,key,day,totals,goal){
     <div class="fd-card"><span class="fd-activity-symbol burn">${ic('fire',24)}</span><h2>Calorías quemadas</h2><b>${goal.burned==null?'—':num(goal.burned,0)}<small> kcal</small></b><small>${sessions} ${sessions===1?'entrenamiento':'entrenamientos'}${goal.burned==null?' · Estimación incompleta':''}</small></div></div>
     <div class="fd-card fd-water"><span aria-hidden="true">💧</span><div><small>Agua bebida</small><b>${num(day.water)} ml</b>${goal.water==null?'':`<small>de ${num(goal.water)} ml</small>`}</div>${btn('food-water','Registrar agua','','fd-pill')}</div>`
   ];
-  return `<food-carousel aria-label="Resumen diario"><div class="fd-track food-meters">${slides.map((html,i)=>`<section class="fd-slide" aria-label="${slideNames[i]}">${html}</section>`).join('')}</div><div class="fd-pages" aria-label="Páginas del resumen">${slideNames.map((name,i)=>`<button data-act="food-slide" data-slide="${i}" aria-label="${name}" title="${name}" aria-pressed="${rememberedSlide===i}"><i></i></button>`).join('')}</div></food-carousel>`;
+  return `<food-carousel aria-label="Resumen diario"><div class="fd-track food-meters">${slides.map((html,i)=>`<section class="fd-slide" aria-label="${slideNames[i]}">${html}</section>`).join('')}</div><div class="fd-pages" aria-label="Páginas del resumen">${slideNames.map((name,i)=>`<button data-act="food-slide" data-slide="${i}" aria-label="${name}" title="${name}" aria-pressed="${rememberedSlide===i}">${ic(['fire','layers','train'][i],16)}<span>${['Energía','Nutrientes','Actividad'][i]}</span></button>`).join('')}</div></food-carousel>`;
 }
 export function foodPage(s,ui){
   const today=dayKey(new Date()), key=ui.foodDay||today, d=parseDay(key);
@@ -123,8 +123,8 @@ export function foodPage(s,ui){
   <section class="fd-calendar" aria-label="Calendario de comidas"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(end)}</span><div>${ib('food-prev','left','Semana anterior')}${action('today','Hoy','')}${ib('food-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>
   ${summaryPages(s,key,day,totals,goal)}
   <div class="fd-plan-actions">${btn('profile-measures','Peso e IMC','list','fd-pill',`data-day="${key}"`)}${btn('profile-plan','Mi plan','target','fd-pill',`data-day="${key}"`)}${btn('profile-goals','Mis objetivos','edit','fd-pill')}</div>${goal.reason?`<p class="fd-reason">${esc(goal.reason)}</p>`:''}
-  <section class="food-log"><div class="panel-title"><strong>${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</strong>${day.entries.length&&key<=today?btn('food-complete',day.complete?'Reabrir día':'Completar día',day.complete?'edit':'check','fd-pill'):''}</div><div class="panel-title"><h2>Comidas del día</h2>${btn('food-add','Añadir comida','plus','button primary small fd-add')}</div>
-  ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${e.grams!=null?num(e.grams,2)+' g':num(e.qty,3)+' × '+esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div><p>Toca + para añadir tu primera comida del día.</p></div>`}</section>
+  <section class="food-log"><div class="panel-title"><strong>${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</strong>${day.entries.length&&key<=today?touchToggle('data-act="food-complete"',!!day.complete,day.complete?'Reabrir día':'Completar día','check','day-check'):''}</div><div class="panel-title"><h2>Comidas del día</h2>${btn('food-add','Añadir comida','plus','button primary small fd-add')}</div>
+  ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${e.grams!=null?num(e.grams,2)+' g':num(e.qty,3)+' × '+esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div></div>`}</section>
   </div>`;
 }
 function foodForm(barcode=''){
@@ -205,7 +205,7 @@ export async function foodAction(act,button,api){
       api.render();return;
     }
     case 'food-complete':{
-      const complete=!diary(api.state,key).complete;
+      const complete=button.checked;
       await changeFood(api,lib=>{const d=makeDay(lib,key);if(key<=dayKey(new Date())&&d.entries.length)d.complete=complete;});
       api.render();return;
     }
@@ -262,7 +262,7 @@ export async function foodAction(act,button,api){
         if(!validate(qty,true))return;
         const day=makeDay(lib,key);day.complete=false;
         day.entries.push({id:uid(),source:id,qty,grams,name:f.name,serving:f.serving,nutrients:{...f.nutrients}});});
-      api.close();api.render();api.toast('Comida registrada.');return;
+      api.close();api.render();api.pulse();api.toast('Comida registrada.');return;
     }
     case 'food-recipe':api.open('Nueva combinación',recipe(db));return;
     case 'food-save-recipe':{

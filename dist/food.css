@@ -30,7 +30,12 @@ food-carousel{display:block;min-width:0}.fd-track.food-meters{display:flex;overf
 .fd-macros{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.fd-mini{min-width:0;padding:12px 10px;display:flex;flex-direction:column;align-items:start;gap:1px}
 .fd-mini b{font-size:1.25rem;letter-spacing:-.035em}.fd-mini b small,.fd-activity b small{display:inline}.fd-mini>span:not(.fd-arc){font-size:.76rem;color:var(--fd-sub)}
 .fd-mini>.fd-arc{--size:38px;margin:5px 0 3px}.fd-mini>.fd-arc svg{width:16px;height:16px}
-.fd-pages{justify-content:center}.fd-pages button{width:27px;height:32px;padding:4px;display:grid;place-items:center}.fd-pages i{width:7px;height:7px;border:1px solid #88858d;border-radius:50%}.fd-pages [aria-pressed=true] i{background:var(--fd-ink);border-color:var(--fd-ink)}
+.fd-pages{gap:3px;padding:4px;margin:5px 3px 12px;background:var(--panel);border:1px solid var(--line);border-radius:15px}
+.fd-pages button{flex:1;min-width:0;min-height:44px;display:flex;justify-content:center;align-items:center;gap:5px;padding:3px;border-radius:10px;color:var(--muted);font-size:.82rem;font-weight:650}
+.fd-pages button[aria-pressed=true]{background:var(--raised);color:var(--accent);box-shadow:0 1px 4px #0003}
+.fd-date.selected{outline:2px solid var(--accent);outline-offset:-2px}
+.day-check{display:inline-flex;align-items:center;min-height:44px;padding:0 13px;background:var(--raised);border:1px solid var(--line);border-radius:22px;font-size:.86rem;font-weight:600}
+.day-check:has(input:checked){border-color:var(--green);color:var(--green)}
 .fd-nutrients{padding:15px}.fd-nutrients h2,.food-log h2{font:700 1.18rem/1.2 var(--body);letter-spacing:-.03em}
 .fd-nutrient{gap:10px;padding:7px 0;border-bottom:1px solid var(--fd-line);font-size:.91rem}.fd-nutrient b{margin-left:auto;text-align:right}.fd-nutrient small{display:block;font-size:.75rem;font-weight:400}.fd-nutrient .fd-arc{--size:31px}.fd-nutrient .ico{width:13px}
 .fd-link{border:0;background:transparent;font-size:.79rem;padding:4px 6px}.fd-link .ico{width:15px}
