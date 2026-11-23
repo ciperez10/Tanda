@@ -16,7 +16,7 @@ Marca las series que completes. **Más** permite reemplazar, reordenar o agrupar
 
 **Terminar** detiene el contador y abre el resumen. Puedes añadir una foto y ajustar el peso corporal antes de **Guardar entrenamiento**. El volumen suma peso × repeticiones de las series marcadas. Las calorías activas se calculan con los datos registrados para los ejercicios. En el historial puedes abrir y eliminar una sesión y su foto.
 
-En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Cambiar rutina**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
+En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
 
 ## Alimentación y perfil
 

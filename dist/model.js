@@ -14,7 +14,9 @@ const ORIGINAL = {
 };
 export const CATALOG = {...ORIGINAL};
 export function syncExerciseCatalog(state) {
-  for (const code of Object.keys(ORIGINAL)) CATALOG[code] = {...ORIGINAL[code], ...state.exerciseEdits?.[code]};
+  for (const code of Object.keys(CATALOG)) delete CATALOG[code];
+  Object.assign(CATALOG,ORIGINAL);
+  for(const [code,edits] of Object.entries(state.exerciseEdits||{})) CATALOG[code]={...ORIGINAL[code],...edits};
 }
 export const exerciseDef = item => item.definition || ORIGINAL[item.code];
 export const ROUTINES = [
@@ -63,7 +65,7 @@ export function startSession(state, now = Date.now()) {
   if (state.active || !state.routine.items.length) return;
   const items = cleanPlan(state.routine.items);
   state.active = {
-    id: uid(), name: state.routine.name, items, selected: items[0].id,
+    id: uid(), templateId:state.routine.templateId, name: state.routine.name, items, selected: items[0].id,
     started: now, ended: null, restEnd: null, restSet: null, hasPhoto: false
   };
 }
@@ -94,7 +96,10 @@ export function finishSession(state, id) {
   const next = cleanPlan(a.items.filter(x => !state.exerciseEdits?.[x.code]?.hidden));
   for (const x of next) x.definition = {...ORIGINAL[x.code], ...state.exerciseEdits?.[x.code]};
   tidyGroups(next);
-  state.routine = { name: record.name, items: next };
+  if(a.templateId){
+    const template=state.savedRoutines?.find(r=>r.id===a.templateId);
+    state.routine=template?{name:template.name,templateId:template.id,items:cleanPlan(template.items)}:{name:'Mi rutina',items:[]};
+  }else state.routine = { name: record.name, items: next };
   state.active = null;
 }
 export function grouped(items) {

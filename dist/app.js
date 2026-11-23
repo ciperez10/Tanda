@@ -131,6 +131,7 @@ async function editPlan(ctx,id,fn) {
     const x=p.items.find(v=>v.id===id);
     if(id && !x) return;
     fn(p,x,s);
+    if(ctx==='routine'&&p.templateId){const r=s.savedRoutines?.find(t=>t.id===p.templateId);if(r)r.items=cleanPlan(p.items);}
   });
 }
 async function editRow(id,set,fn) {
@@ -214,8 +215,8 @@ async function handle(button) {
     }
     case 'store-template': {
       const name=button.form.elements.templateName.value.trim();if(!name){toast('Escribe un nombre para tu rutina.');return;}
-      await change(s=>{const plan=s.active||s.routine;if(plan.items.length)(s.savedRoutines??=[]).push({id:uid(),name,items:cleanPlan(plan.items)});});
-      redrawDone();toast('Rutina guardada en Cambiar rutina.');return;
+      await change(s=>{const plan=s.active||s.routine;if(plan.items.length){const templateId=uid();(s.savedRoutines??=[]).unshift({id:templateId,name,items:cleanPlan(plan.items)});if(!s.active)Object.assign(s.routine,{name,templateId});}});
+      redrawDone();toast('Rutina guardada en Mis rutinas.');return;
     }
     case 'start-template': {
       await change(s=>{
@@ -224,18 +225,68 @@ async function handle(button) {
         const items=cleanPlan(template.items.filter(x=>CATALOG[x.code]&&!s.exerciseEdits?.[x.code]?.hidden));
         if(!items.length)return;
         for(const x of items)x.definition={...CATALOG[x.code],...s.exerciseEdits?.[x.code]};
-        tidyGroups(items);s.routine={name:template.name,items};startSession(s);
+        tidyGroups(items);s.routine={name:template.name,templateId:id,items};startSession(s);
       });
       if(state.active){closeSheet(false);moveTo('sesion');}else toast('Los ejercicios de esta rutina se eliminaron del catálogo.');return;
     }
-    case 'routines': openSheet({kind:'routines'}); return;
-    case 'choose-routine': {
-      const template=value==='blank'?{name:'Mi rutina',ids:[]}:ROUTINES[Number(value)];
-      if(!template) return;
-      confirm('Cambiar de rutina','Se sustituirán los ejercicios de la rutina preparada. Tus sesiones guardadas se conservan.','Usar esta rutina',async()=>{
-        await change(s=>{if(!s.active)s.routine=makeRoutine(template,s.settings.unit,s);});
-        render(); if(!template.ids.length)openSheet({kind:'catalog',context:'routine'});
-      }); return;
+    case 'routines': {
+      if(!state.routinesInitialized)await change(s=>{
+        if(s.routinesInitialized)return;
+        s.savedRoutines??=[];
+        for(const [i,r] of ROUTINES.entries()){
+          const base=makeRoutine(r,s.settings.unit,s),id='base-'+i;
+          if(!s.active&&!s.routine.templateId && s.routine.name===r.name && s.routine.items.map(x=>x.code).join()===base.items.map(x=>x.code).join()){
+            base.items=cleanPlan(s.routine.items);s.routine.templateId=id;
+          }
+          s.savedRoutines.push({...base,id});
+        }
+        s.routinesInitialized=true;
+      });
+      openSheet({kind:'routines'});return;
+    }
+    case 'new-template':
+    case 'edit-template': {
+      const template=state.savedRoutines?.find(r=>r.id===id);
+      if(act==='edit-template'&&!template)return;
+      featureAPI.open(act==='new-template'?'Crear rutina':'Editar rutina',`<form><label class="field-label">Nombre de la rutina<input name="templateName" maxlength="80" required value="${esc(template?.name||'')}"></label><p class="form-help">Después podrás añadir, quitar y ordenar ejercicios en Entrenar.</p><button type="button" class="button primary wide" data-act="prepare-template" data-id="${id||''}">Guardar y preparar</button></form>`);return;
+    }
+    case 'prepare-template': {
+      const name=button.form.elements.templateName.value.trim();if(!name){toast('Escribe un nombre.');return;}
+      if(state.active){toast('Termina primero la sesión en curso.');return;}
+      const prepare=async()=>{
+        let ok=false;
+        await change(s=>{
+          if(s.active)return;
+          const r=id?s.savedRoutines?.find(x=>x.id===id):{id:uid(),items:[]};
+          if(!r)return;
+          r.name=name;if(!id)(s.savedRoutines??=[]).unshift(r);
+          s.routine={name,templateId:r.id,items:cleanPlan(r.items)};ok=true;
+        });
+        redrawDone();if(ok&&!state.routine.items.length)openSheet({kind:'catalog',context:'routine'});
+      };
+      if(!state.routine.templateId&&state.routine.items.length)confirm('Cambiar la rutina preparada','Se sustituirá la preparación actual. Puedes cancelar y guardarla primero.','Cambiar',prepare);
+      else await prepare();return;
+    }
+    case 'delete-template': {
+      const r=state.savedRoutines?.find(r=>r.id===id);if(!r)return;
+      confirm('Eliminar rutina','Se eliminará «'+r.name+'» de Mis rutinas. Las sesiones guardadas y en curso conservan sus ejercicios.','Eliminar',async()=>{
+        await change(s=>{s.savedRoutines=s.savedRoutines.filter(r=>r.id!==id);if(s.routine.templateId===id)s.routine={name:'Mi rutina',items:[]};});
+        render();openSheet({kind:'routines'});
+      });return;
+    }
+    case 'routine-sets': {
+      if(!item)return;
+      featureAPI.open('Series y repeticiones',`<form><label class="field-label">Número de series<input type="number" name="count" min="1" required value="${item.sets.length}"></label><label class="field-label">Repeticiones por serie<input type="number" min="1" name="reps" placeholder="Conservar las actuales"></label><button type="button" class="button primary wide" data-act="routine-sets-save" data-id="${id}">Guardar series</button></form>`);return;
+    }
+    case 'routine-sets-save': {
+      if(!button.form.reportValidity())return;
+      const count=button.form.elements.count.valueAsNumber,reps=button.form.elements.reps.valueAsNumber;
+      if(!Number.isSafeInteger(count)||count>1000){toast('Revisa el número de series (1–1000).');return;}
+      await editPlan('routine',id,(_,x)=>{
+        x.sets=x.sets.slice(0,count);
+        while(x.sets.length<count)x.sets.push({...x.sets.at(-1),id:uid(),done:false});
+        if(Number.isInteger(reps))for(const t of x.sets)t.reps=reps;
+      });redrawDone();return;
     }
     case 'start': await change(s=>startSession(s)); moveTo('sesion'); return;
     case 'catalog': openSheet({kind:'catalog',context:ctx}); return;

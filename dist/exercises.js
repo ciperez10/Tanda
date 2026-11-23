@@ -1,6 +1,6 @@
 import {CATALOG, exerciseDef, syncExerciseCatalog, tidyGroups, uid} from './model.js';
 import {readPhoto, photoBlob} from './db.js';
-import {btn, esc, thumb} from './ui.js';
+import {btn, esc, ic, thumb} from './ui.js';
 
 const urls = new Map();
 async function hydrate() {
@@ -27,6 +27,7 @@ if(typeof document!=='undefined')new MutationObserver(async()=>{
 }).observe(document.body,{subtree:true,childList:true});
 export function exerciseMedia(item,large=false){
   const e=exerciseDef(item);
+  if(!e.media && e.custom)return `<span class="${large?'ex-placeholder':'thumb ex-placeholder'}" aria-label="Sin imagen">${ic('train',large?52:22)}</span>`;
   if(!e.media)return thumb(item.code);
   const tag=e.media.video?'video':'img', label=esc(e.name);
   return `<${tag} class="${large?'ex-display':'thumb'}" data-ex-media="${esc(e.media.id)}" ${tag==='img'?`alt="${label}"`:`aria-label="${label}" playsinline preload="metadata" ${large?'controls':'muted'}`}>${tag==='video'?'</video>':''}`;
@@ -34,20 +35,20 @@ export function exerciseMedia(item,large=false){
 function library(api){
   syncExerciseCatalog(api.state);
   const rows=Object.entries(CATALOG).filter(([,e])=>!e.hidden).map(([code,e])=>`<button type="button" class="catalog-row" data-act="ex-edit" data-code="${code}">${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${esc(e.gear)} · ${e.rate==null?'Tasa pendiente':e.rate+' kcal activas/min'}</small></span></button>`).join('');
-  api.open('Mis ejercicios',rows||'<p>Tu catálogo está vacío.</p>');
+  api.open('Mis ejercicios',btn('ex-new','Crear ejercicio','plus','button primary wide')+(rows||'<p>Tu catálogo está vacío.</p>'));
 }
 function editor(code,api){
-  const e=CATALOG[code];
-  api.open('Editar ejercicio',`<div id="ex-fields"><label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
+  const creating=!CATALOG[code],e=CATALOG[code]||{name:'',gear:'',muscle:''};
+  api.open(creating?'Crear ejercicio':'Editar ejercicio',`<div id="ex-fields"><label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
     <label class="field-label">Equipo<input name="gear" maxlength="70" value="${esc(e.gear)}"></label><label class="field-label">Grupo muscular<input name="muscle" maxlength="70" value="${esc(e.muscle)}"></label>
-    <label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
-    <label class="field-label">Cambiar imagen o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
-    ${e.media?'<label><input type="checkbox" name="original"> Recuperar imágenes originales</label>':''}
-    ${btn('exercise-progress','Progreso y meta de fuerza','history','button wide',`data-code="${code}"`)}${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
+    <label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="${e.reps??10}"></label><label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
+    <label class="field-label">Foto o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
+    ${e.media?`<label><input type="checkbox" name="original"> ${e.custom?'Quitar archivo':'Recuperar imágenes originales'}</label>`:''}
+    ${creating?'':btn('exercise-progress','Progreso y meta de fuerza','history','button wide',`data-code="${code}"`)}${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${creating?'':btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
 }
 function pruneMedia(s,store,id){
   if(!id)return;
-  const definitions=[...Object.values(s.exerciseEdits||{}),...[s.routine,s.active,...s.history].filter(Boolean).flatMap(w=>w.items.map(x=>x.definition))];
+  const definitions=[...Object.values(s.exerciseEdits||{}),...[s.routine,s.active,...s.history,...(s.savedRoutines||[])].filter(Boolean).flatMap(w=>w.items.map(x=>x.definition))];
   if(!definitions.some(d=>d?.media?.id===id))store.delete(id);
 }
 function value(name){return document.querySelector('#ex-fields [name="'+name+'"]').value.trim();}
@@ -55,9 +56,12 @@ function number(name){const v=value(name).replace(',','.');return v===''?null:/^
 export async function exerciseAction(act,button,api){
   const code=button.dataset.code, id=button.dataset.id;
   if(act==='ex-library'){library(api);return;}
+  if(act==='ex-new'){editor('personal-'+uid(),api);return;}
   if(act==='ex-edit'){if(CATALOG[code]&&!CATALOG[code].hidden)editor(code,api);else api.toast('Este ejercicio ya no está en el catálogo.');return;}
   if(act==='ex-save'){
     const name=value('name'), gear=value('gear'), muscle=value('muscle'),rate=number('rate');
+    const reps=number('defaultReps');
+    if(!Number.isSafeInteger(reps)||reps<1){api.toast('Indica las repeticiones iniciales por serie.');return;}
     if(!name||Number.isNaN(rate)){api.toast('Escribe el nombre y una tasa válida o deja la tasa vacía.');return;}
     const file=document.querySelector('#ex-fields [name=file]').files[0], original=document.querySelector('#ex-fields [name=original]')?.checked;
     let media,bytes,mime;
@@ -72,22 +76,22 @@ export async function exerciseAction(act,button,api){
     await api.change((s,store)=>{
       s.exerciseEdits??={};const old=s.exerciseEdits[code]||{};
       if(old.hidden)return;
-      const updated={...old,name,gear,muscle,rate,media:media||(original?null:old.media)||null};
+      const updated={...(code.startsWith('personal-')?{custom:true}:{}),...old,name,gear,muscle,reps,rate,media:media||(original?null:old.media)||null};
       if(media)store.put({bytes,mime},media.id);
       s.exerciseEdits[code]=updated;
-      for(const p of [s.routine,s.active].filter(Boolean))for(const x of p.items)if(x.code===code)x.definition={...exerciseDef(x),...updated};
+      for(const p of [s.routine,s.active,...(s.savedRoutines||[])].filter(Boolean))for(const x of p.items)if(x.code===code)x.definition={...exerciseDef(x),...updated};
       pruneMedia(s,store,old.media?.id);
     });
     api.close();api.render();api.toast('Ficha guardada.');return;
   }
   if(act==='ex-delete'){
-    api.open('Eliminar ejercicio',`<p class="sheet-help">Se quitará ${esc(CATALOG[code].name)} del catálogo y de la rutina preparada. Las sesiones en curso y guardadas conservan sus series y su ficha.</p>${btn('ex-delete-confirm','Eliminar ejercicio','trash','button danger wide',`data-code="${code}"`)}`);return;
+    api.open('Eliminar ejercicio',`<p class="sheet-help">Se quitará ${esc(CATALOG[code].name)} del catálogo y de las rutinas preparadas y guardadas. Las sesiones en curso y guardadas conservan sus series y su ficha.</p>${btn('ex-delete-confirm','Eliminar ejercicio','trash','button danger wide',`data-code="${code}"`)}`);return;
   }
   if(act==='ex-delete-confirm'){
     await api.change((s,store)=>{
       s.exerciseEdits??={};const old=s.exerciseEdits[code]?.media?.id;
       s.exerciseEdits[code]={hidden:true};
-      s.routine.items=s.routine.items.filter(x=>x.code!==code);tidyGroups(s.routine.items);
+      for(const p of [s.routine,...(s.savedRoutines||[])]){p.items=p.items.filter(x=>x.code!==code);tidyGroups(p.items);}
       pruneMedia(s,store,old);
     });
     api.close();api.render();api.toast('Ejercicio eliminado del catálogo.');return;

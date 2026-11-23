@@ -22,15 +22,15 @@ function home(s) {
   const a=s.active, plan=a||s.routine, c=counts(plan.items);
   return `<div class="page-head"><div><div class="date-line">${ic('calendar',16)}${dateLine()}</div><h1>Mi entrenamiento</h1></div>${btn("ex-library","Ejercicios","grid","button")}</div>
     <div class="training-layout"><div class="home-main"><section class="routine-hero"><div class="hero-top"><span class="hero-tag"><i></i>${a?'Sesión en curso':'Rutina actual'}</span>
-      ${!a?btn('routines','Cambiar rutina','replace','hero-change'):''}</div><div class="hero-content"><h2>${esc(plan.name)}</h2>
+      ${btn('routines','Mis rutinas','layers','hero-change')}</div><div class="hero-content"><h2>${esc(plan.name)}</h2>
       <div class="hero-meta"><span>${ic('train',17)}${c.count} ${plural(c.count,'ejercicio','ejercicios')}</span><i></i><span>${ic('layers',17)}${c.sets} ${plural(c.sets,'serie','series')}</span></div>
       ${btn(a?'resume':'start',a?'Continuar sesión':'Iniciar entrenamiento','play','button primary hero-cta',!plan.items.length&&!a?'disabled':'')}</div></section>
       <section class="panel routine-list"><div class="panel-title"><h2>Orden de ejercicios</h2>${btn('catalog','Añadir','plus','button small',`data-context="${a?'active':'routine'}"`)}</div>
-      ${plan.items.length?btn('save-template','Guardar como rutina','layers','button small'):''}${itemList(plan.items,!!a) || '<p class="empty compact">Añade el primer ejercicio de tu rutina.</p>'}</section></div></div>`;
+      ${!a&&plan.templateId?'<p class="form-help">Los cambios se guardan en esta rutina.</p>':''}${plan.items.length?btn('save-template',plan.templateId?'Guardar una copia':'Guardar como rutina','layers','button small'):''}${itemList(plan.items,!!a) || '<p class="empty compact">Añade el primer ejercicio de tu rutina.</p>'}</section></div></div>`;
 }
 export function movement(item, frame) {
   const e=exerciseDef(item);
-  if(e.media) return `<div class="movement-photo">${exerciseMedia(item,true)}</div>`;
+  if(e.media||e.custom) return `<div class="movement-photo">${exerciseMedia(item,true)}</div>`;
   return `<div class="movement-photo"><img src="${photo(item.code,frame)}" alt="${esc(e.name)}, posición ${frame} de 2"><button class="frame-button" data-act="frame" aria-label="Ver la otra posición de ${esc(e.name)}">${ic('replace',15)} Posición ${frame}/2</button></div>`;
 }
 export function actions(item,ctx) {

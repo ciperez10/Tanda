@@ -1,1 +1,7 @@
 .movement-photo .ex-display{display:block;width:100%;height:clamp(180px,25vw,335px);object-fit:contain;background:#111}
+.ex-placeholder{display:grid;place-items:center;color:var(--muted);background:var(--raised)}
+.movement-photo .ex-placeholder{width:100%;height:clamp(180px,25vw,335px)}
+.template-row{display:grid;gap:5px;padding:14px 0;border-bottom:1px solid var(--line)}
+.template-row small{color:var(--muted)}
+.template-row>div{display:flex;gap:8px;align-items:center}
+.template-row .icon-btn{margin-left:auto}
