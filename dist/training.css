@@ -211,8 +211,30 @@
   font-size: .875rem;
 }
 
+.session-progress {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin-bottom: 10px;
+}
+
 .session-completion {
-  margin: 0 0 12px;
+  flex: 1 1 110px;
+  margin: 0;
+}
+
+.session-cancel {
+  min-height: 44px;
+}
+
+.hero-cancel {
+  display: flex;
+  width: fit-content;
+  padding-inline: 10px;
+  background: #191819e6;
+  border-radius: 8px;
+  margin-top: 5px;
 }
 
 .session-current {

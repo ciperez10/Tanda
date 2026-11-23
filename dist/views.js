@@ -57,7 +57,8 @@ function home(s,ui) {
       ${btn('routines','Mis rutinas','layers','hero-change')}</div><div class="hero-content"><h2>${esc(plan.name)}</h2>
       <div class="hero-meta"><span>${ic('train',17)}${c.count} ${plural(c.count,'ejercicio','ejercicios')}</span><i></i><span>${ic('layers',17)}${c.sets} ${plural(c.sets,'serie','series')}</span></div>
       ${a||c.count?btn(a?'resume':'start',a?(a.ended?'Revisar resumen':'Continuar sesión'):'Iniciar entrenamiento','play','button primary hero-cta')
-        :btn('catalog','Añadir primer ejercicio','plus','button primary hero-cta','data-context="routine"')}</div></section>
+        :btn('catalog','Añadir primer ejercicio','plus','button primary hero-cta','data-context="routine"')}
+      ${a?btn('discard','Cancelar entrenamiento','close','text-danger session-cancel hero-cancel',`data-id="${esc(a.id)}"`):''}</div></section>
       <div class="training-quick">
       ${btn('cardio-open','Registrar cardio','timer','button')}
       ${btn('profile-measures','Registrar peso','target','button',`data-day="${today}"`)}</div>
@@ -122,7 +123,7 @@ function setsPanel(state,item) {
       ${tracking.time&&next.targetSeconds?`<small>Objetivo ${clock(next.targetSeconds*1000)}</small>`:''}</div>${start}
       ${ownTimer?btn('cancel-series','Cancelar cronómetro','','series-cancel',nextAttrs):''}`
       :other?`<p>Completaste este ejercicio</p>${btn('select-exercise','Siguiente ejercicio','play','button primary',`data-id="${other.id}"`)}<small>${esc(exerciseDef(other).name)}</small>`
-      :completed?`<p>Series completadas</p>${btn('finish','Terminar entrenamiento','check','button primary')}`:'<p>Añade una serie para registrar este ejercicio.</p>'}
+      :completed?`<p>Series completadas</p>${btn('finish','Terminar entrenamiento','check','button primary',`data-id="${esc(active.id)}"`)}`:'<p>Añade una serie para registrar este ejercicio.</p>'}
     </div>
     <div class="set-grid set-head"><span>Serie</span>${tracking.load?`<span>Carga (${item.unit})</span>`:''}${tracking.reps?'<span>Rep.</span>':''}
     ${tracking.time?'<span>Tiempo</span>':''}<span class="sr">Completada</span></div>
@@ -142,10 +143,14 @@ function setsPanel(state,item) {
 }
 function session(s,ui) {
   const a=s.active, item=a.items.find(x=>x.id===a.selected)||a.items[0];
+  const workout=`data-id="${esc(a.id)}"`;
   const series=counts(a.items).sets, done=a.items.reduce((n,x)=>n+x.sets.filter(set=>set.done).length,0);
   const def=item&&exerciseDef(item);
-  return `<div class="session-head"><div>${btn('home','Entrenar','left','back-link')}<h1>${esc(a.name)}</h1></div><div class="session-tools"><span class="timer-label">${ic('timer',18)}<b data-elapsed>${clock(Date.now()-a.started)}</b></span>${btn('finish','Terminar','check','button primary')}</div></div>
-    <div class="completion-line session-completion"><progress max="${series||1}" value="${done}" aria-label="Progreso del entrenamiento"></progress><span>${done}/${series} series</span></div>
+  return `<div class="session-head"><div>${btn('home','Entrenar','left','back-link')}<h1>${esc(a.name)}</h1></div><div class="session-tools"><span class="timer-label">${ic('timer',18)}<b data-elapsed>${clock(Date.now()-a.started)}</b></span>${btn('finish','Terminar','check','button primary',workout)}</div></div>
+    <div class="session-progress">
+      <div class="completion-line session-completion"><progress max="${series||1}" value="${done}" aria-label="Progreso del entrenamiento"></progress><span>${done}/${series} series</span></div>
+      ${btn('discard','Cancelar entrenamiento','close','text-danger session-cancel',workout)}
+    </div>
     ${carousel(a)}${item?`<section class="panel session-current">${exerciseMedia(item)}<div>
       <div class="detail-date">Ejercicio ${a.items.indexOf(item)+1} de ${a.items.length}${item.group?' · Superserie':''}</div>
       <h2>${esc(def.name)}</h2><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div></section>
@@ -181,11 +186,11 @@ function summary(s) {
   const a=s.active, key=dayKey(new Date(a.ended)), kg=currentWeight(s,key)??s.settings.bodyKg;
   const m=totals(a,kg);
   return `<div class="narrow"><div class="page-head"><div>${btn('back-session','Volver a la sesión','left','back-link')}<h1>Resumen de sesión</h1></div></div>
-    <section class="panel summary-panel"><div class="summary-title"><span class="square-icon accent">${ic('check',22)}</span><h2>Entrenamiento completado</h2></div>
+    <section class="panel summary-panel"><div class="summary-title"><span class="square-icon accent">${ic('check',22)}</span><h2>Listo para guardar</h2></div>
     <label class="field-label">Nombre del entrenamiento<input data-field="workout-name" value="${esc(a.name)}" maxlength="80"></label>${metrics(m,s.settings.unit)}
     <div class="summary-date">${ic('calendar',18)} ${fullDate(new Date(a.ended))}</div>
     ${summaryEnergy(a,m,kg,key)}
-    ${sessionGains(s,a)}${photoInput(a)}${btn('save-workout','Guardar entrenamiento','check','button primary wide')}${btn('discard','Descartar sesión','','text-danger wide')}</section></div>`;
+    ${sessionGains(s,a)}${photoInput(a)}${btn('save-workout','Guardar entrenamiento','check','button primary wide')}${btn('discard','Cancelar entrenamiento','close','text-danger wide',`data-id="${esc(a.id)}"`)}</section></div>`;
 }
 function recordPage(s,w) {
   if(w.kind==='cardio') return `<div class="narrow"><div class="page-head"><div>${btn('nav','Historial','left','back-link','data-to="historial"')}<h1>${esc(w.name)}</h1></div></div><section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${parseDay(w.day).toLocaleDateString('es-DO',{dateStyle:'long'})}</div>${cardioDetails(w)}${btn('delete-record','Eliminar entrenamiento','trash','text-danger wide',`data-id="${w.id}"`)}</section></div>`;

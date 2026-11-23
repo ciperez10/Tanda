@@ -143,7 +143,27 @@ sheet.addEventListener('click',e=>{
   const b=sheet.getBoundingClientRect();
   if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom) closeSheet();
 });
-function confirm(title,message,label,run) { openSheet({kind:'confirm',title,message,label,run}); }
+function confirm(title,message,label,run,backLabel) {
+  openSheet({kind:'confirm',title,message,label,run,backLabel});
+}
+function confirmDiscard(id, empty = false) {
+  const message = (empty ? 'Esta sesión tiene 0 series completadas. ' : '')
+    + 'Al cancelar se descartan los datos de esta sesión.';
+  confirm('¿Cancelar el entrenamiento?',message,'Sí, cancelar',async()=>{
+    await change((s,photos)=>{
+      if (s.active?.id !== id) return;
+      s.active = null;
+      photos.delete(id);
+    },{retryAfterEdit:true});
+    if (state.active || state.history.some(workout=>workout.id===id)) {
+      render();
+      toast('Esa sesión ya se cerró.');
+      return;
+    }
+    moveTo('entrenar',true);
+    toast('Entrenamiento cancelado.');
+  },'Volver');
+}
 async function editPlan(ctx,id,fn,options) {
   const activeId=state.active?.id;
   await change(s=>{
@@ -210,7 +230,7 @@ async function chooseExercise(code,d) {
 function openRoutineEditor(id) {
   const item = state.routine.items.find(x => x.id === id);
   if (!item) return;
-  openSheet({kind:'preview', context:'routine', id, snapshot:routineSnapshot(item)});
+  openSheet({kind:'preview', context:'routine', id, code:item.code, unit:item.unit, snapshot:routineSnapshot(item)});
 }
 async function saveRoutineEditor(form) {
   const d = modal, submit = form.querySelector('button[type="submit"]');
@@ -219,18 +239,25 @@ async function saveRoutineEditor(form) {
   if (!config) { toast('Revisa las repeticiones y la carga de cada serie.'); return; }
   submit.disabled = true;
   try {
-    let savedSnapshot;
     await editPlan('routine',d.id,(_,item) => {
       if (routineSnapshot(item) !== d.snapshot) return;
       Object.assign(item,config);
-      savedSnapshot = routineSnapshot(item);
     },{retryAfterEdit:true});
     const item = state.routine.items.find(x => x.id === d.id);
-    if (!savedSnapshot || !item || routineSnapshot(item) !== savedSnapshot) {
-      toast('El ejercicio cambió. Vuelve a abrirlo para continuar.');
+    const currentSnapshot = item && routineSnapshot(item);
+    const sameExercise = item && item.code === d.code && item.unit === d.unit;
+    if (!sameExercise || currentSnapshot !== routineSnapshot({...item,...config})) {
+      if (modal !== d) return;
+      if (sameExercise) {
+        d.snapshot = currentSnapshot;
+        submit.querySelector('span').textContent = 'Guardar mis cambios';
+        toast('El ejercicio cambió mientras lo editabas. Revisa tus valores y toca «Guardar mis cambios» para aplicarlos.');
+      } else {
+        toast('La rutina se actualizó. Vuelve a abrir el ejercicio para ver su configuración.');
+      }
       return;
     }
-    d.snapshot = savedSnapshot;
+    d.snapshot = currentSnapshot;
     try {
       render();
       if (modal === d) closeSheet(false);
@@ -263,7 +290,7 @@ async function handle(button) {
         await change((s,photos)=>{s.history=s.history.filter(w=>w.id!==id);photos.delete(id);});moveTo('historial',true);toast('Entrenamiento eliminado.');
       });return;
     case 'close': closeSheet(); return;
-    case 'confirm': { const run=modal.run; closeSheet(false); await run(); return; }
+    case 'confirm': { const run=modal?.run; if(run){closeSheet(false);await run();} return; }
     case 'home': moveTo('entrenar'); return;
     case 'nav': moveTo(to==='entrenar' && state.active ? 'sesion' : to); return;
     case 'resume': moveTo('sesion'); return;
@@ -506,13 +533,23 @@ async function handle(button) {
         if(!a.restEnd||a.restEnd<=Date.now())a.restSet=null;
       });tick();return;
     case 'finish': {
-      let issue;
+      const active=state.active;
+      if (!active || active.id !== id) { render(); return; }
+      const hasCompleted = workout => workout.items.some(item=>item.sets.some(series=>series.done));
+      if (!hasCompleted(active)) { confirmDiscard(id,true); return; }
       await editPlan('active',null,a=>{
-        if (runningSeries(a)) issue='Termina o cancela la serie en curso.';
-        else if (!a.items.some(x=>x.sets.some(t=>t.done))) issue='Marca al menos una serie completada para guardar la sesión.';
-        else {a.ended=Date.now();a.restEnd=null;a.restSet=null;}
-      });
-      if(issue)toast(issue);else moveTo('resumen');return;
+        if (!hasCompleted(a)) return;
+        for (const item of a.items) for (const series of item.sets) {
+          if (!series.done) delete series.began;
+        }
+        a.ended=Date.now();
+        a.restEnd=null;
+        a.restSet=null;
+      },{retryAfterEdit:true});
+      if (state.active?.id !== id) render();
+      else if (state.active.ended == null) confirmDiscard(id,true);
+      else moveTo('resumen');
+      return;
     }
     case 'back-session':
       await change(s=>{const a=s.active;if(a?.ended!=null){a.pausedMs=(a.pausedMs||0)+Date.now()-a.ended;a.ended=null;}});
@@ -541,11 +578,9 @@ async function handle(button) {
       if(state.history.some(w=>w.id===a.id)){moveTo('registro/'+a.id,true);pulse();toast('Entrenamiento guardado en este dispositivo.');}return;
     }
     case 'discard': {
-      const id=state.active?.id;
-      confirm('Descartar sesión','Se eliminarán las series y la foto de esta sesión en curso.','Descartar sesión',async()=>{
-        await change((s,photos)=>{if(s.active?.id===id){s.active=null;photos.delete(id);}});
-        moveTo('entrenar',true);
-      });return;
+      if (id && state.active?.id === id) confirmDiscard(id);
+      else { closeSheet(false); render(); toast('Esa sesión ya se cerró.'); }
+      return;
     }
     case 'review-week': ui.reviewOffset=Math.max(0,(ui.reviewOffset||0)+Number(value));render();return;
     case 'review-focus': ui.reviewFocus=value;render();return;

@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "d218c2b1f2f14a";
+const CACHE = PREFIX + "012b18e8b4e3ab";
 const FILES = [
   "./adaptive.js",
   "./app.js",

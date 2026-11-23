@@ -6,7 +6,7 @@ import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
 import {exerciseFilters, searchAttributes} from './training.js';
 import {routineEditor} from './routine-editor.js';
-import {movement} from './views.js';
+import {movement, offlineText} from './views.js';
 import {technique} from './lift-catalog.js';
 
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
@@ -18,7 +18,7 @@ export function sheetContent(s,d,ui) {
   const attrs=`data-id="${d.id||''}" data-context="${d.context||'routine'}"`;
   switch(d.kind) {
     case 'routines':
-      return sheetHeader('Mis rutinas')+btn('new-template','Crear rutina','plus','button primary wide',s.active?'disabled':'')+`<div class="options">${(s.savedRoutines||[]).map(r=>`<section class="template-row"><strong>${esc(r.name)}</strong><small>${r.items.length} ejercicios</small><div>${btn('start-template','Iniciar','play','button small',`data-id="${r.id}" ${s.active||!r.items.length?'disabled':''}`)}${btn('edit-template','Editar','edit','button small',`data-id="${r.id}" ${s.active?'disabled':''}`)}${ib('delete-template','trash','Eliminar '+r.name,`data-id="${r.id}"`)}</div></section>`).join('') || '<p class="form-help">Crea tu primera rutina para añadir ejercicios.</p>'}</div>${s.active?'<p class="form-help">Termina tu sesión para preparar o iniciar otra rutina.</p>':''}`;
+      return sheetHeader('Mis rutinas')+btn('new-template','Crear rutina','plus','button primary wide',s.active?'disabled':'')+`<div class="options">${(s.savedRoutines||[]).map(r=>`<section class="template-row"><strong>${esc(r.name)}</strong><small>${r.items.length} ejercicios</small><div>${btn('start-template','Iniciar','play','button small',`data-id="${r.id}" ${s.active||!r.items.length?'disabled':''}`)}${btn('edit-template','Editar','edit','button small',`data-id="${r.id}" ${s.active?'disabled':''}`)}${ib('delete-template','trash','Eliminar '+r.name,`data-id="${r.id}"`)}</div></section>`).join('') || '<p class="form-help">Crea tu primera rutina para añadir ejercicios.</p>'}</div>${s.active?'<p class="form-help">Cierra el entrenamiento en curso para preparar o iniciar otra rutina.</p>':''}`;
     case 'catalog': {
       const entries = Object.entries(CATALOG).filter(([code, def]) => !def.hidden && (!d.replace || code !== item?.code));
       return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio') + exerciseFilters(entries) + `<div class="catalog-options">
@@ -64,9 +64,9 @@ export function sheetContent(s,d,ui) {
       <div class="settings-section"><h3>${ic('offline',18)} ${offlineText(ui.offline)}</h3><p>En el iPhone, abre Tanda en Safari, toca Compartir y elige Agregar a inicio. Abre la app desde su icono con conexión hasta que indique «Lista sin conexión».</p>
       ${ui.offline==='error'?btn('retry-offline','Reintentar descarga','replace','button small'):''}<p>Los entrenamientos, las fotos y los hábitos se guardan en este dispositivo.</p></div>
       <details class="credits"><summary>Créditos</summary><p>Fotografías de <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>. Peso muerto rumano de <a href="https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift" target="_blank" rel="noopener">USMC / DVIDS</a>. <a href="https://repdb.co/" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>.</p><p>Tipografía Barlow Condensed de Jeremy Tribby, <a href="./assets/barlow-license.txt">licencia OFL</a>.</p></details>
-      ${s.active?btn('discard','Descartar sesión en curso','trash','text-danger wide'):''}`;
+      ${s.active?btn('discard','Cancelar entrenamiento','close','text-danger wide',`data-id="${esc(s.active.id)}"`):''}`;
     case 'confirm':
-      return sheetHeader(d.title)+`<p class="sheet-help">${esc(d.message)}</p><div class="confirm-actions">${btn('close','Cancelar','','button')}${btn('confirm',esc(d.label),'','button danger')}</div>`;
+      return sheetHeader(d.title)+`<p class="sheet-help">${esc(d.message)}</p><div class="confirm-actions">${btn('close',esc(d.backLabel || 'Cancelar'),'','button')}${btn('confirm',esc(d.label),'','button danger')}</div>`;
     case 'habit-detail': return h?habitDetail(h,s,d.day,ui.flash):'';
     case 'habit-editor': return sheetHeader(h?'Editar hábito':'Crear hábito')+habitEditor(h||newHabit(d.day),d.day);
     default: return '';

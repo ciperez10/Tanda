@@ -31,7 +31,7 @@ export function routineEditor(item) {
     ${btn('plan-add-set', 'Añadir serie', 'plus', 'button wide')}
     </fieldset>
     <label class="field-label"><span>Notas <small>(opcional)</small></span><textarea name="notes" rows="2" maxlength="500" placeholder="Ajuste del banco, agarre…">${esc(item.notes)}</textarea></label>
-    <button class="button primary wide" type="submit">${ic('check')} Guardar configuración</button>
+    <button class="button primary wide" type="submit">${ic('check')}<span>Guardar configuración</span></button>
     </form>`;
 }
 
@@ -75,7 +75,14 @@ export function updateRoutineRows(button) {
 }
 
 export function routineSnapshot(item) {
-  return JSON.stringify([item.code, item.unit, item.rest, item.notes, trackingMode(item), item.sets]);
+  const mode = trackingMode(item), tracking = TRACKING[mode];
+  const sets = item.sets.map(set => [
+    set.id, set.type || 'normal',
+    tracking.reps ? set.reps : null,
+    tracking.load ? set.kg : null,
+    tracking.time ? set.targetSeconds : null
+  ]);
+  return JSON.stringify([item.code, item.unit, item.rest, item.notes || '', mode, sets]);
 }
 
 export function readRoutineEditor(form) {
