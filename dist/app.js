@@ -1,8 +1,13 @@
-import { CATALOG, ROUTINES, TYPES, addDays, clock, dayKey, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, setGroup, startSession, tidyGroups, toggleSet, uid } from './model.js';
+import { syncExerciseCatalog, CATALOG, ROUTINES, TYPES, addDays, clock, dayKey, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, setGroup, startSession, tidyGroups, toggleSet, uid } from './model.js';
 import { changeState, photoBlob, readPhoto, readState } from './db.js';
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { filterCatalog, planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
+
+import { foodAction } from './food.js';
+import { exerciseAction } from './exercises.js';
+import { profileAction } from './profile.js';
+import { esc, ib } from './ui.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', flash: '' };
@@ -36,7 +41,7 @@ function path() {
   if (!route) route = state.active ? state.active.ended == null ? 'sesion' : 'resumen' : 'entrenar';
   if (route === 'sesion' || route === 'resumen') route = state.active ? state.active.ended == null ? 'sesion' : 'resumen' : 'entrenar';
   if (route === 'registro' && !state.history.some(w=>w.id===arg)) route='historial';
-  if (!['entrenar','sesion','resumen','habitos','historial','registro'].includes(route)) route='entrenar';
+  if (!['entrenar','sesion','resumen','habitos','historial','registro','comida'].includes(route)) route='entrenar';
   return [route,arg];
 }
 function moveTo(route, replace = false) {
@@ -71,6 +76,7 @@ async function attachPhotos() {
   }
 }
 function render() {
+  syncExerciseCatalog(state);
   const [route,arg]=path();
   const prior=app.querySelector('.exercise-scroll')?.scrollLeft||0;
   app.innerHTML=page(state,route,arg,ui);
@@ -88,7 +94,7 @@ function render() {
 }
 function repaintSheet() {
   if (!modal) return;
-  const content=sheetContent(state,modal,ui);
+  const content=modal.kind==='custom' ? '<div class="sheet-head"><h2 id="sheet-title">'+esc(modal.title)+'</h2>'+ib('close','close','Cerrar')+'</div>'+modal.html : sheetContent(state,modal,ui);
   if (!content) { closeSheet(); return; }
   sheet.className=modal.kind==='habit-detail'?'detail-sheet':'';
   if (modal.kind==='habit-detail') sheet.style.setProperty('--detail-hc',colors[state.habits.find(h=>h.id===modal.id).color]);
@@ -157,7 +163,7 @@ async function checkHabit(input) {
 }
 async function chooseExercise(code,d) {
   await editPlan(d.context,d.replace?d.id:null,(p,old,s)=>{
-    const x=makeExercise(code,old?.unit||s.settings.unit);
+    const x=makeExercise(code,old?.unit||s.settings.unit,s);
     if(old) {
       Object.assign(x,{id:old.id,group:old.group,rest:old.rest});
       p.items[p.items.indexOf(old)]=x;
@@ -167,11 +173,19 @@ async function chooseExercise(code,d) {
   });
   ui.frame=1; redrawDone();
 }
+const featureAPI = {get state(){return state;},ui,change,render,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
 async function handle(button) {
   const {act,id,set,value,context,day,to}=button.dataset;
   const ctx=context || modal?.context || 'routine';
   const item=planFor(state,ctx)?.items.find(x=>x.id===id);
+  if(act.startsWith('food-'))return foodAction(act,button,featureAPI);
+  if(act.startsWith('profile-'))return profileAction(act,button,featureAPI);
+  if(act.startsWith('ex-'))return exerciseAction(act,button,featureAPI);
   switch(act) {
+    case 'delete-record':
+      confirm('Eliminar entrenamiento','Se borrarán esta sesión y su foto. Se actualizarán el gimnasio y las calorías de ese día.','Eliminar',async()=>{
+        await change((s,photos)=>{s.history=s.history.filter(w=>w.id!==id);photos.delete(id);});moveTo('historial',true);toast('Entrenamiento eliminado.');
+      });return;
     case 'close': closeSheet(); return;
     case 'confirm': { const run=modal.run; closeSheet(false); await run(); return; }
     case 'home': moveTo('entrenar'); return;
@@ -184,7 +198,7 @@ async function handle(button) {
       const template=value==='blank'?{name:'Mi rutina',ids:[]}:ROUTINES[Number(value)];
       if(!template) return;
       confirm('Cambiar de rutina','Se sustituirán los ejercicios de la rutina preparada. Tus sesiones guardadas se conservan.','Usar esta rutina',async()=>{
-        await change(s=>{if(!s.active)s.routine=makeRoutine(template,s.settings.unit);});
+        await change(s=>{if(!s.active)s.routine=makeRoutine(template,s.settings.unit,s);});
         render(); if(!template.ids.length)openSheet({kind:'catalog',context:'routine'});
       }); return;
     }
@@ -192,7 +206,7 @@ async function handle(button) {
     case 'catalog': openSheet({kind:'catalog',context:ctx}); return;
     case 'replace': openSheet({kind:'catalog',context:ctx,id,replace:true}); return;
     case 'choose-exercise': {
-      const d=modal; if(!d||!CATALOG[value])return;
+      const d=modal; if(!d||!CATALOG[value]||CATALOG[value].hidden)return;
       const old=planFor(state,d.context)?.items.find(x=>x.id===d.id);
       if(d.replace && old?.sets.some(t=>t.done)) {
         confirm('Reemplazar ejercicio','Se sustituirán también las series que ya marcaste de este ejercicio.','Reemplazar',()=>chooseExercise(value,d));
@@ -370,11 +384,10 @@ async function submitHabit(form) {
   redrawDone();toast(id?'Hábito actualizado.':'Hábito creado.');
 }
 async function submitSettings(form) {
-  const data=new FormData(form), kg=decimal(data.get('body-kg')), unit=data.get('unit');
-  if(kg==null||kg<=0){toast('Introduce un peso corporal mayor que cero.');return;}
+  const unit=new FormData(form).get('unit');
   await change(s=>{
     if(unit!==s.settings.unit)for(const plan of [s.routine,s.active].filter(Boolean))for(const item of plan.items)item.unit=unit;
-    s.settings={unit,bodyKg:kg};
+    s.settings.unit=unit;
   });redrawDone();
 }
 document.addEventListener('submit',e=>{

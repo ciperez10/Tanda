@@ -1,4 +1,4 @@
-export const CATALOG = {
+const ORIGINAL = {
   goblet:   { name: 'Sentadilla goblet', gear: 'Mancuerna', muscle: 'Cuádriceps', reps: 10 },
   rdl:      { name: 'Peso muerto rumano', gear: 'Mancuernas', muscle: 'Isquiotibiales', reps: 10 },
   hipthrust:{ name: 'Hip thrust', gear: 'Barra', muscle: 'Glúteos', reps: 12 },
@@ -12,6 +12,11 @@ export const CATALOG = {
   lateral:  { name: 'Elevaciones laterales', gear: 'Mancuernas', muscle: 'Hombros', reps: 12 },
   calf:     { name: 'Elevación de talones', gear: 'Mancuernas', muscle: 'Pantorrillas', reps: 15 }
 };
+export const CATALOG = {...ORIGINAL};
+export function syncExerciseCatalog(state) {
+  for (const code of Object.keys(ORIGINAL)) CATALOG[code] = {...ORIGINAL[code], ...state.exerciseEdits?.[code]};
+}
+export const exerciseDef = item => item.definition || ORIGINAL[item.code];
 export const ROUTINES = [
   { name: 'Tren inferior', ids: ['goblet', 'rdl', 'hipthrust'] },
   { name: 'Tren superior', ids: ['bench', 'row', 'shoulder', 'curl'] },
@@ -33,15 +38,16 @@ export const weightText = (kg, unit) => kg == null ? '' : String(Number(fromKg(k
 export function makeSet(reps, kg = 0, type = 'normal') {
   return { id: uid(), reps, kg, type, done: false };
 }
-export function makeExercise(code, unit) {
-  return { id: uid(), code, unit, rest: 90, group: null, sets: Array.from({ length: 3 }, () => makeSet(CATALOG[code].reps)) };
+export function makeExercise(code, unit, state) {
+  const definition = {...ORIGINAL[code], ...state?.exerciseEdits?.[code]};
+  return { id: uid(), code, definition, unit, rest: 90, group: null, sets: Array.from({ length: 3 }, () => makeSet(definition.reps)) };
 }
-export function makeRoutine(template, unit) {
-  return { name: template.name, items: template.ids.map(code => makeExercise(code, unit)) };
+export function makeRoutine(template, unit, state) {
+  return { name: template.name, items: template.ids.filter(code => !state?.exerciseEdits?.[code]?.hidden).map(code => makeExercise(code, unit, state)) };
 }
 export function initialState() {
   return {
-    settings: { unit: 'lbs', bodyKg: 70 },
+    settings: { unit: 'lbs', bodyKg: null },
     routine: makeRoutine(ROUTINES[0], 'lbs'), active: null, history: [],
     habits: [{
       id: 'gym', name: 'Días de gimnasio', type: 'good', color: 'orange', icon: '🏋️',
@@ -51,7 +57,7 @@ export function initialState() {
   };
 }
 export function cleanPlan(items) {
-  return items.map(item => ({ ...item, id: uid(), sets: item.sets.map(s => ({ ...s, id: uid(), done: false })) }));
+  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(s => ({ ...s, id: uid(), done: false })) }));
 }
 export function startSession(state, now = Date.now()) {
   if (state.active || !state.routine.items.length) return;
@@ -61,28 +67,34 @@ export function startSession(state, now = Date.now()) {
     started: now, ended: null, restEnd: null, restSet: null, hasPhoto: false
   };
 }
-export function totals(workout, bodyKg) {
+export function totals(workout) {
   let volume = 0, sets = 0;
   for (const item of workout.items) for (const set of item.sets) {
     if (set.done) { sets++; volume += (set.kg || 0) * set.reps; }
   }
   const ms = Math.max(0, (workout.ended ?? Date.now()) - workout.started - (workout.pausedMs || 0));
-  return { sets, volume, ms, kcal: Math.round(3.5 * 0.0175 * bodyKg * ms / 60000) };
+  const logged = workout.items.filter(x => x.sets.some(t => t.done));
+  const complete = logged.length && logged.every(x => x.minutes > 0 && Number.isFinite(exerciseDef(x).rate));
+  const activeKcal = complete ? Math.round(logged.reduce((k,x) => k + x.minutes * exerciseDef(x).rate, 0)) : null;
+  return { sets, volume, ms, kcal: activeKcal, activeKcal };
 }
 export function finishSession(state, id) {
   const a = state.active;
   if (!a || a.id !== id || a.ended == null) return;
-  const metrics = totals(a, state.settings.bodyKg);
+  const metrics = totals(a);
   if (!metrics.sets) return;
   const record = {
     id: a.id, name: a.name.trim() || 'Mi entrenamiento', started: a.started, ended: a.ended,
-    day: dayKey(new Date(a.ended)), bodyKg: state.settings.bodyKg, ...metrics, hasPhoto: a.hasPhoto,
+    day: dayKey(new Date(a.ended)), bodyKg: state.profile?.weightKg ?? null, ...metrics, hasPhoto: a.hasPhoto,
     items: a.items.map(item => ({ ...item, sets: item.sets.filter(s => s.done) })).filter(item => item.sets.length)
   };
   state.history.unshift(record);
   const gym = state.habits.find(h => h.id === 'gym');
   if (gym) gym.omitted = (gym.omitted || []).filter(d => d !== record.day);
-  state.routine = { name: record.name, items: cleanPlan(a.items) };
+  const next = cleanPlan(a.items.filter(x => !state.exerciseEdits?.[x.code]?.hidden));
+  for (const x of next) x.definition = {...ORIGINAL[x.code], ...state.exerciseEdits?.[x.code]};
+  tidyGroups(next);
+  state.routine = { name: record.name, items: next };
   state.active = null;
 }
 export function grouped(items) {

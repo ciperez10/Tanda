@@ -1,4 +1,5 @@
-import { CATALOG, ROUTINES, TYPES, clock, grouped, plural } from './model.js';
+import { exerciseMedia } from './exercises.js';
+import { exerciseDef, CATALOG, ROUTINES, TYPES, clock, grouped, plural } from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { actions, movement, offlineText } from './views.js';
 import { btn, esc, ib, ic, thumb } from './ui.js';
@@ -22,35 +23,35 @@ export function sheetContent(s,d,ui) {
   const attrs=`data-id="${d.id||''}" data-context="${d.context||'routine'}"`;
   switch(d.kind) {
     case 'routines':
-      return sheetHeader('Elegir rutina')+`<div class="options">${ROUTINES.map((r,i)=>option('choose-routine',r.name,r.ids.map(k=>CATALOG[k].name).join(', '),'train',`data-value="${i}"`)).join('')}${option('choose-routine','Rutina en blanco','Elige tus propios ejercicios.','plus','data-value="blank"')}</div>`;
+      return sheetHeader('Elegir rutina')+`<div class="options">${ROUTINES.map((r,i)=>option('choose-routine',r.name,r.ids.filter(k=>!CATALOG[k].hidden).map(k=>CATALOG[k].name).join(', '),'train',`data-value="${i}"`)).join('')}${option('choose-routine','Rutina en blanco','Elige tus propios ejercicios.','plus','data-value="blank"')}</div>`;
     case 'catalog':
       return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio')+`<label class="search-field">${ic('search')}<input type="search" id="catalog-search" aria-label="Buscar ejercicio" placeholder="Busca por ejercicio, músculo o equipo"></label><div class="catalog-options">
-       ${Object.entries(CATALOG).filter(([code])=>!d.replace||code!==item?.code).map(([code,e])=>`<button class="catalog-row" data-act="choose-exercise" data-value="${code}" data-catalog-name="${esc(e.name+' '+e.muscle+' '+e.gear)}">${thumb(code)}<span><strong>${esc(e.name)}</strong><small>${esc(e.gear)} · ${esc(e.muscle)}</small></span>${ic(d.replace?'replace':'plus',18)}</button>`).join('')}
+       ${Object.entries(CATALOG).filter(([code,e])=>!e.hidden && (!d.replace||code!==item?.code)).map(([code,e])=>`<button class="catalog-row" data-act="choose-exercise" data-value="${code}" data-catalog-name="${esc(e.name+' '+e.muscle+' '+e.gear)}">${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${esc(e.gear)} · ${esc(e.muscle)}</small></span>${ic(d.replace?'replace':'plus',18)}</button>`).join('')}
        <p class="empty compact" id="no-matches" hidden>No hay ejercicios que coincidan con tu búsqueda.</p></div>`;
     case 'preview':
       if(!item) return '';
-      return sheetHeader(CATALOG[item.code].name)+movement(item,ui.frame)+`<p class="preview-description">${esc(CATALOG[item.code].gear)} · ${esc(CATALOG[item.code].muscle)}</p><p class="preview-sets">${item.sets.length} ${plural(item.sets.length,'serie','series')} · ${item.sets.map(s=>s.reps??0).join(' / ')} repeticiones</p>${actions(item,'routine')}`;
+      return sheetHeader(exerciseDef(item).name)+movement(item,ui.frame)+`<p class="preview-description">${esc(exerciseDef(item).gear)} · ${esc(exerciseDef(item).muscle)}</p><p class="preview-sets">${item.sets.length} ${plural(item.sets.length,'serie','series')} · ${item.sets.map(s=>s.reps??0).join(' / ')} repeticiones</p>${actions(item,'routine')}`;
     case 'more': {
       if(!item) return '';
       const blocks=grouped(plan.items), b=blocks.findIndex(g=>g.some(x=>x.id===d.id));
-      return sheetHeader(CATALOG[item.code].name)+`<div class="options">${option('replace','Reemplazar ejercicio','','replace',attrs)}${option('group',item.group?'Editar superserie':'Crear superserie','Agrupa los ejercicios para alternarlos.','link',attrs)}
+      return sheetHeader(exerciseDef(item).name)+`<div class="options">${option('ex-edit','Editar ficha del ejercicio','','edit',`data-code="${item.code}"`)}${option('replace','Reemplazar ejercicio','','replace',attrs)}${option('group',item.group?'Editar superserie':'Crear superserie','Agrupa los ejercicios para alternarlos.','link',attrs)}
       ${item.group?option('ungroup','Separar superserie','','layers',attrs):''}${b>0?option('move','Subir en el orden','','up',attrs+' data-value="-1"'):''}${b<blocks.length-1?option('move','Bajar en el orden','','down',attrs+' data-value="1"'):''}</div>`;
     }
     case 'group':
       return sheetHeader('Elegir superserie')+`<p class="sheet-help">Elige los ejercicios que harás juntos, en el orden de la rutina.</p>
-       <div class="options">${plan.items.map(x=>`<label class="group-option">${thumb(x.code)}<span>${esc(CATALOG[x.code].name)}</span><input type="checkbox" name="group-item" value="${x.id}" ${x.id===item.id||item.group&&x.group===item.group?'checked':''} ${x.id===item.id?'disabled':''}></label>`).join('')}</div>${btn('apply-group','Guardar superserie','link','button primary wide',attrs)}`;
+       <div class="options">${plan.items.map(x=>`<label class="group-option">${exerciseMedia(x)}<span>${esc(exerciseDef(x).name)}</span><input type="checkbox" name="group-item" value="${x.id}" ${x.id===item.id||item.group&&x.group===item.group?'checked':''} ${x.id===item.id?'disabled':''}></label>`).join('')}</div>${btn('apply-group','Guardar superserie','link','button primary wide',attrs)}`;
     case 'set-type':
       return sheetHeader('Tipo de serie')+`<div class="options">${Object.entries(TYPES).map(([key,t])=>`<button class="type-option" data-act="apply-type" data-value="${key}"><span class="set-type ${key}">${t.mark}</span><span><strong>${esc(t.name)}</strong><small>${esc(t.detail)}</small></span></button>`).join('')}</div>${btn('delete-set','Eliminar serie','trash','text-danger wide')}`;
     case 'rest-config':
-      return sheetHeader('Descanso entre series')+`<p class="sheet-help">${esc(CATALOG[item.code].name)}</p><div class="rest-picker">${ib('rest-step','minus','Reducir descanso','data-value="-15"')}<strong id="rest-value">${clock(d.seconds*1000)}</strong>${ib('rest-step','plus','Aumentar descanso','data-value="15"')}</div>
+      return sheetHeader('Descanso entre series')+`<p class="sheet-help">${esc(exerciseDef(item).name)}</p><div class="rest-picker">${ib('rest-step','minus','Reducir descanso','data-value="-15"')}<strong id="rest-value">${clock(d.seconds*1000)}</strong>${ib('rest-step','plus','Aumentar descanso','data-value="15"')}</div>
        <div class="rest-presets">${[0,60,90,120,180].map(n=>btn('rest-preset',n===0?'Sin descanso':clock(n*1000),'','button small',`data-value="${n}"`)).join('')}</div>${btn('rest-save','Guardar descanso','check','button primary wide')}`;
     case 'settings':
       return sheetHeader('Ajustes')+`<form id="settings-form"><label class="form-line">Unidad de peso<select name="unit"><option value="lbs" ${s.settings.unit==='lbs'?'selected':''}>Libras (lbs)</option><option value="kg" ${s.settings.unit==='kg'?'selected':''}>Kilogramos (kg)</option></select></label>
-      <label class="form-line">Peso corporal (kg)<input name="body-kg" inputmode="decimal" required value="${s.settings.bodyKg}"></label><p class="form-help">Se usa para estimar las calorías de la sesión con una intensidad media de 3,5 MET.</p>
+      ${btn("profile-open","Mi perfil y objetivo","target","button wide")}
       <button type="submit" class="button primary wide">${ic('check')}Guardar ajustes</button></form>
       <div class="settings-section"><h3>${ic('offline',18)} ${offlineText(ui.offline)}</h3><p>En el iPhone, abre Tanda en Safari, toca Compartir y elige Agregar a inicio. Abre la app desde su icono con conexión hasta que indique «Lista sin conexión».</p>
       ${ui.offline==='error'?btn('retry-offline','Reintentar descarga','replace','button small'):''}<p>Los entrenamientos, las fotos y los hábitos se guardan en este dispositivo.</p></div>
-      <details class="credits"><summary>Créditos y cálculo de calorías</summary><p>Calorías estimadas = 0,0175 × 3,5 MET × peso en kg × minutos de sesión, incluidos los descansos. <a href="https://pacompendium.com/conditioning-exercise/" target="_blank" rel="noopener">Compendio de actividades físicas, 2024.</a></p><p>Fotografías de <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>. Peso muerto rumano de <a href="https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift" target="_blank" rel="noopener">USMC / DVIDS</a>. <a href="https://repdb.co/" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>.</p><p>Tipografía Barlow Condensed de Jeremy Tribby, <a href="./assets/barlow-license.txt">licencia OFL</a>.</p></details>
+      <details class="credits"><summary>Créditos</summary><p>Fotografías de <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>. Peso muerto rumano de <a href="https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift" target="_blank" rel="noopener">USMC / DVIDS</a>. <a href="https://repdb.co/" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>.</p><p>Tipografía Barlow Condensed de Jeremy Tribby, <a href="./assets/barlow-license.txt">licencia OFL</a>.</p></details>
       ${s.active?btn('discard','Descartar sesión en curso','trash','text-danger wide'):''}`;
     case 'confirm':
       return sheetHeader(d.title)+`<p class="sheet-help">${esc(d.message)}</p><div class="confirm-actions">${btn('close','Cancelar','','button')}${btn('confirm',esc(d.label),'','button danger')}</div>`;

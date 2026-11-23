@@ -11,7 +11,7 @@ test('el volumen suma solo repeticiones completadas en una unidad común',()=>{
   Object.assign(y.sets[1],{kg:50,reps:10,done:false});
   Object.assign(a,{ended:721000,pausedMs:120000});
   const m=totals(a,70);
-  assert.equal(m.volume,20*.45359237*8+60);assert.equal(m.ms,600000);assert.equal(m.sets,2);assert.equal(m.kcal,43);
+  assert.equal(m.volume,20*.45359237*8+60);assert.equal(m.ms,600000);assert.equal(m.sets,2);assert.equal(m.kcal,null);
   assert.equal(fromKg(inKg(20,'lbs'),'lbs'),20);
   finishSession(s,a.id);finishSession(s,a.id);
   assert.equal(s.history.length,1);assert.equal(s.history[0].items.length,2);

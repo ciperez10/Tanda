@@ -14,7 +14,11 @@ Toca **Iniciar entrenamiento**. Puedes cambiar de ejercicio desde la tira de im�
 
 Marca las series que completes. **Más** permite reemplazar, reordenar o agrupar ejercicios. Los miembros de una superserie aparecen juntos en verde. Al completar una serie, Tanda pasa al compañero pendiente de la ronda. Después de la ronda empieza el descanso.
 
-**Terminar** detiene el contador y abre el resumen. Puedes añadir una foto y ajustar el peso corporal antes de **Guardar entrenamiento**. El volumen suma peso × repeticiones de las series marcadas. Las calorías son una estimación para entrenamiento de fuerza de intensidad media, con un valor inicial de 70 kg que puedes cambiar en **Ajustes**.
+**Terminar** detiene el contador y abre el resumen. Puedes añadir una foto y ajustar el peso corporal antes de **Guardar entrenamiento**. El volumen suma peso × repeticiones de las series marcadas. Las calorías activas se calculan con los datos registrados para los ejercicios. En el historial puedes abrir y eliminar una sesión y su foto.
+
+## Alimentación y perfil
+
+En Comida puedes elegir una fecha, registrar alimentos por raciones, guardar combinaciones y anotar agua. Los datos nutricionales proceden de tus etiquetas. El escáner identifica los códigos de tu biblioteca local. Completa tu perfil para ver estimaciones personales y tu objetivo. Los datos faltantes se indican en pantalla.
 
 ## Control de hábitos
 
@@ -35,5 +39,4 @@ La carpeta `dist` contiene la aplicación completa y se puede servir desde un al
 - La portada es una imagen original generada para Tanda. Las fotografías de diez ejercicios proceden de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db).
 - El peso muerto rumano incluye fotogramas de una demostración de Capt. Matthew Holfinger, USMC. [DVIDS](https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift)
 - La sentadilla goblet muestra dos posiciones ilustradas. [Exercise data by RepDB (repdb.co)](https://repdb.co/)
-- El cálculo de calorías usa 3,5 MET. [Compendio de actividades físicas de 2024](https://pacompendium.com/conditioning-exercise/)
 - La tipografía Barlow Condensed se distribuye con [su licencia OFL](dist/assets/barlow-license.txt).

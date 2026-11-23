@@ -1,5 +1,6 @@
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const paths = {
+  meal:'<path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18M18 3c-3 3-4 7-3 11h4M19 3v18"/>',
   train: '<path d="m6.5 6.5 11 11m-13-6 7-7m1 15 7-7M2 9l7-7m6 20 7-7"/>',
   habits: '<rect x="3" y="4" width="18" height="17" rx="4"/><path d="M7 2v4m10-4v4M7.8 13l3 3 5.4-6"/>',
   history: '<path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7m2-4v6l3.5 2"/>',

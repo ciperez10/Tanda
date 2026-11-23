@@ -50,6 +50,7 @@ h3{font-size:1rem}
 .date-line .ico{color:var(--accent)}
 .dashboard{display:grid;grid-template-columns:minmax(0,1.95fr) minmax(270px,1fr);align-items:start;gap:22px}
 .home-main,.home-side{display:grid;gap:21px;min-width:0}
+@media(min-width:900px){.training-layout .home-main{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start}.training-layout .routine-list{min-height:310px}}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:19px;min-width:0}
 .panel-title,.subhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .button,.hero-change,.back-link,.text-danger,.panel-link,.frame-button{display:inline-flex;align-items:center;justify-content:center;gap:8px;line-height:1.2;font-weight:650}
