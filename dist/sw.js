@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "8ad77e8753c1e1";
+const CACHE = PREFIX + "d55c867ebab730";
 const FILES = [
   "./app.js",
   "./assets/barlow-condensed-bold.ttf",

@@ -80,6 +80,12 @@ export function totals(workout) {
   const activeKcal = complete ? Math.round(logged.reduce((k,x) => k + x.minutes * exerciseDef(x).rate, 0)) : null;
   return { sets, volume, ms, kcal: activeKcal, activeKcal };
 }
+export function currentWeight(state,key){
+  const latest=Object.keys(state.weights||{}).filter(k=>k<=key&&Number.isFinite(state.weights[k])&&state.weights[k]>0).sort().at(-1);
+  if(latest)return state.weights[latest];
+  const profile=state.profile?.from<=key?state.profile:(state.profileVersions||[]).filter(p=>p.from<=key).at(-1);
+  return profile?.weightKg??null;
+}
 export function finishSession(state, id) {
   const a = state.active;
   if (!a || a.id !== id || a.ended == null) return;
@@ -87,7 +93,7 @@ export function finishSession(state, id) {
   if (!metrics.sets) return;
   const record = {
     id: a.id, name: a.name.trim() || 'Mi entrenamiento', started: a.started, ended: a.ended,
-    day: dayKey(new Date(a.ended)), bodyKg: state.profile?.weightKg ?? null, ...metrics, hasPhoto: a.hasPhoto,
+    day: dayKey(new Date(a.ended)), bodyKg: currentWeight(state,dayKey(new Date(a.ended))), ...metrics, hasPhoto: a.hasPhoto,
     items: a.items.map(item => ({ ...item, sets: item.sets.filter(s => s.done) })).filter(item => item.sets.length)
   };
   state.history.unshift(record);
