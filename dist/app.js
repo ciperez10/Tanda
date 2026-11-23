@@ -11,6 +11,7 @@ import { exerciseAction } from './exercises.js';
 import { profileAction } from './profile.js';
 import { stepsAction } from './steps.js';
 import { esc, ib } from './ui.js';
+import { release } from './version.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', flash: '' };
@@ -205,7 +206,8 @@ async function handle(button) {
     case 'home': moveTo('entrenar'); return;
     case 'nav': moveTo(to==='entrenar' && state.active ? 'sesion' : to); return;
     case 'resume': moveTo('sesion'); return;
-    case 'settings': openSheet({kind:'settings'}); return;
+    case 'settings': openSheet({kind:'settings'}); await checkVersion(); return;
+    case 'check-version': await checkVersion(); return;
     case 'retry-offline': closeSheet(); await prepareOffline(); return;
     case 'exercise-progress': {
       const code=button.dataset.code,goal=state.strengthGoals?.[code],unit=state.settings.unit;
@@ -505,6 +507,34 @@ function setOffline(status) {
   const el=app.querySelector('[data-offline]');
   if(el){el.textContent=offlineText(status);el.parentElement.setAttribute('aria-label',offlineText(status));}
   if(modal?.kind==='settings' && !sheet.querySelector('input:focus,select:focus'))repaintSheet();
+}
+async function checkVersion() {
+  if (ui.checkingVersion) return;
+  function status(message) {
+    ui.versionStatus = message;
+    const label = sheet.querySelector('#version-status');
+    if (label) label.textContent = message;
+  }
+  ui.checkingVersion = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 10000);
+  status('Comprobando…');
+  try {
+    const response = await fetch('./version.json', {cache:'no-store', signal:controller.signal});
+    if (!response.ok) throw new Error();
+    const latest = await response.json();
+    if (!Number.isSafeInteger(latest?.version) || latest.version < 1 || !/^[a-f0-9]{14}$/.test(latest.revision)) throw new Error();
+    if (latest.revision === release.revision) status('Tienes la última versión.');
+    else {
+      status(`Versión disponible: ${latest.version}. Vuelve a abrir Tanda con conexión para actualizarla.`);
+      navigator.serviceWorker?.getRegistration('./').then(reg => reg?.update()).catch(() => {});
+    }
+  } catch {
+    status('No se pudo comprobar la última versión. Reintenta cuando tengas conexión.');
+  } finally {
+    clearTimeout(timeout);
+    ui.checkingVersion = false;
+  }
 }
 async function prepareOffline() {
   setOffline('pending');

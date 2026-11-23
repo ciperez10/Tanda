@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "d55c867ebab730";
+const CACHE = PREFIX + "d2ae6decae1524";
 const FILES = [
   "./app.js",
   "./assets/barlow-condensed-bold.ttf",
@@ -64,7 +64,8 @@ const FILES = [
   "./styles.css",
   "./trends.js",
   "./ui.js",
-  "./views.js"
+  "./views.js",
+  "./version.js"
 ];
 const home = new URL("./index.html", self.registration.scope).href;
 const urls = new Set(FILES.map(p => new URL(p, self.registration.scope).href));

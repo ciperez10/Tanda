@@ -9,7 +9,7 @@ async function walk(dir) {
   for (const entry of await readdir(dir, {withFileTypes:true})) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) files.push(...await walk(path));
-    else if (entry.name !== 'sw.js') files.push(path);
+    else if (!['sw.js','version.js','version.json'].includes(entry.name)) files.push(path);
   }
   return files;
 }
@@ -19,6 +19,15 @@ const paths = files.map(p => './' + relative(root, p).replaceAll('\\', '/'));
 const hash = createHash('sha256').update(await readFile(fileURLToPath(import.meta.url)));
 for (let i=0; i<files.length; i++) hash.update(paths[i]).update(await readFile(files[i]));
 const revision = hash.digest('hex').slice(0, 14);
+const manifestPath = join(root, 'version.json');
+let previous;
+try { previous = JSON.parse(await readFile(manifestPath, 'utf8')); }
+catch (error) { if (error.code !== 'ENOENT') throw error; }
+const version = previous?.revision === revision ? previous.version : (previous?.version ?? 12) + 1;
+const release = JSON.stringify({version, revision});
+await writeFile(manifestPath, release + '\n');
+await writeFile(join(root, 'version.js'), 'export const release = ' + release + ';\n');
+paths.push('./version.js');
 const worker = [
   'const PREFIX = "tanda-offline:" + self.registration.scope + ":";',
   'const CACHE = PREFIX + ' + JSON.stringify(revision) + ';',
