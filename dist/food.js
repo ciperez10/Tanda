@@ -1,3 +1,4 @@
+import {weekCalendar} from './week-calendar.js';
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic, touchToggle} from './ui.js';
@@ -144,14 +145,14 @@ function energyBalance(day,consumed,goal,sessions){
 }
 export function foodPage(s,ui){
   const today=dayKey(new Date()), key=ui.foodDay||today, d=parseDay(key);
-  const start=ui.foodStart?parseDay(ui.foodStart):addDays(d,-5),end=addDays(start,6);
-  const days=Array.from({length:7},(_,i)=>{
-    const date=addDays(start,i),k=dayKey(date),record=diary(s,k),h=record.entries.length&&!record.complete?'partial':foodRing(record.entries,nutritionDay(s,k).kcal);
-    return `<button class="fd-date ${k===key?'selected':''} ${k>today?'future':''}" data-act="food-day" data-day="${k}" aria-label="${shortDate(date)}, ${ringInfo[h][1]}" aria-pressed="${k===key}"><small>${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][date.getDay()]}</small><b class="fd-ring fd-ring-${h}">${date.getDate()}</b></button>`;
-  }).join('');
+  const start=ui.foodStart?parseDay(ui.foodStart):addDays(d,-5);
+  const calendar=weekCalendar({key,start,today,label:'Calendario de comidas',actions:['food-prev','food-today','food-next','food-day'],status:k=>{
+    const record=diary(s,k), h=record.entries.length&&!record.complete?'partial':foodRing(record.entries,nutritionDay(s,k).kcal);
+    return {ring:'fd-ring-'+h,label:ringInfo[h][1]};
+  }});
   const day=diary(s,key),totals=sumNutrition(day.entries),goal=nutritionDay(s,key),streak=foodStreak(s,key);
   return `<div class="food-layout"><div class="fd-head"><h1>Alimentación</h1><div><button class="fd-pill fd-legend-trigger" data-act="food-legend" aria-label="Colores de los anillos"><i class="fd-ring fd-ring-empty"></i></button><button class="fd-pill fd-streak" data-act="food-streak" aria-label="Racha de comida de ${streak} días">${ic('fire',19)} ${streak}</button></div></div>
-  <section class="fd-calendar" aria-label="Calendario de comidas"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(end)}</span><div>${ib('food-prev','left','Semana anterior')}${action('today','Hoy','')}${ib('food-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>
+  ${calendar}
   ${summaryPages(s,key,day,totals,goal)}
   ${energyBalance(day,totals.kcal,goal,(s.history||[]).filter(w=>w.day===key))}
   <div class="fd-plan-actions">${btn('profile-measures','Peso e IMC','list','fd-pill',`data-day="${key}"`)}${btn('profile-plan','Mi plan','target','fd-pill',`data-day="${key}"`)}</div>${goal.reason?`<p class="fd-reason">${esc(goal.reason)}</p>`:''}

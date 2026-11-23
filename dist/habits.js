@@ -1,3 +1,4 @@
+import {weekCalendar} from './week-calendar.js';
 import { addDays, dayKey, dayNumber, parseDay, plural, shortDate, weekStart } from './model.js';
 import { btn, cap, esc, ib, ic } from './ui.js';
 
@@ -128,12 +129,12 @@ export function habitCard(h, history, key, flash) {
     ${progressView(h,marked,key)}</article>`;
 }
 export function habitsPage(state, ui) {
-  const key = ui.day, today = dayKey(new Date()), start = weekStart(parseDay(key));
-  const stamp = cap(new Intl.DateTimeFormat('es-DO',{month:'long',year:'numeric'}).format(start));
-  const days = Array.from({length:7},(_,i) => {
-    const d=addDays(start,i), k=dayKey(d);
-    return `<button data-act="select-day" data-day="${k}" class="calendar-day ${k===key?'selected':''} ${k===today?'today':''}" aria-pressed="${k===key}" aria-label="${shortDate(d)}"><span>${weekNames[d.getDay()]}</span><b>${d.getDate()}</b></button>`;
-  }).join('');
+  const key=ui.day, today=dayKey(new Date()), start=ui.habitStart?parseDay(ui.habitStart):addDays(parseDay(key),-5);
+  const stamp=cap(new Intl.DateTimeFormat('es-DO',{month:'long',year:'numeric'}).format(parseDay(key)));
+  const calendar=weekCalendar({key,start,today,label:'Calendario de hábitos',actions:['prev-week','today','next-week','select-day'],status:k=>{
+    const recorded=state.habits.some(h=>due(h,k)&&markedDays(h,state.history).has(k));
+    return {ring:recorded?'habit-recorded':'fd-ring-empty',label:recorded?'con registros de hábitos':''};
+  }});
   const scheduled = state.habits.filter(h => due(h,key));
   const oldTasks = scheduled.filter(h => h.type==='task' && h.days.some(d => d >= h.start && d <= key));
   const visible = scheduled.filter(h=>!oldTasks.includes(h));
@@ -142,8 +143,7 @@ export function habitsPage(state, ui) {
   visible.sort((a,b)=>Number(done(a))-Number(done(b)));
   const dateName = key===today ? 'Hoy' : cap(new Intl.DateTimeFormat('es-DO',{weekday:'long',day:'numeric',month:'long'}).format(parseDay(key)));
   return `<div class="page-head"><div><div class="date-line">${ic('calendar',16)} ${stamp}</div><h1>Mis hábitos</h1></div>${btn('habit-new','Crear hábito','plus','button primary')}</div>
-   <div class="habit-layout"><section class="panel habit-calendar"><div class="panel-title"><h2>Calendario</h2><div class="week-nav">${ib('prev-week','left','Semana anterior')}${btn('today','Hoy','','button small')}${ib('next-week','right','Semana siguiente')}</div></div><div class="calendar-strip">${days}</div>
-   <label class="jump-date">Elegir fecha<input type="date" data-field="calendar-date" value="${key}" aria-label="Elegir fecha"></label></section>
+   <div class="habit-layout"><div>${calendar}<label class="jump-date">Elegir fecha<input type="date" data-field="calendar-date" value="${key}" aria-label="Elegir fecha"></label></div>
    <section><div class="subhead"><h2>${esc(dateName)}</h2><span class="subtle">${goals.length ? goals.filter(done).length+' de '+goals.length+' logrados' : ''}</span></div>${goals.length?`<progress class="habit-progress" max="${goals.length}" value="${goals.filter(done).length}" aria-label="Hábitos logrados"></progress>`:''}<div class="habit-list">
    ${visible.map(h=>habitCard(h,state.history,key,ui.flash)).join('') || '<div class="empty compact">No hay hábitos programados para este día.</div>'}</div>
    ${oldTasks.length ? `<details class="past-tasks"><summary>Tareas terminadas (${oldTasks.length})</summary>${oldTasks.map(h=>habitCard(h,state.history,h.days.find(d=>d>=h.start && d<=key),ui.flash)).join('')}</details>` : ''}</section></div>`;

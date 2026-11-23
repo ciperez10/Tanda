@@ -394,7 +394,7 @@ async function handle(button) {
     case 'history-page': ui.historyPage=Math.max(0,Number(button.dataset.page)||0);render();return;
     case 'history-food-day':
       ui.foodDay=day;ui.foodStart=dayKey(addDays(parseDay(day),-5));moveTo('comida');return;
-    case 'history-habit-day': ui.day=day;moveTo('habitos');return;
+    case 'history-habit-day': ui.habitStart=null;ui.day=day;moveTo('habitos');return;
     case 'history-photo': {
       const record=state.history.find(w=>w.id===id);
       if(!record?.hasPhoto)return;
@@ -414,10 +414,13 @@ async function handle(button) {
       ui.trainStart=act==='train-today'?undefined:dayKey(addDays(start,offset));
       render();return;
     }
-    case 'today': ui.day=dayKey(new Date());render();return;
+    case 'today': ui.habitStart=null;ui.day=dayKey(new Date());render();return;
     case 'prev-week':
-    case 'next-week': ui.day=dayKey(addDays(parseDay(ui.day),act==='prev-week'?-7:7));render();return;
-    case 'select-day': ui.day=day;render();return;
+    case 'next-week': {
+      const shift=act==='prev-week'?-7:7, start=ui.habitStart?parseDay(ui.habitStart):addDays(parseDay(ui.day),-5);
+      ui.habitStart=dayKey(addDays(start,shift));ui.day=dayKey(addDays(parseDay(ui.day),shift));render();return;
+    }
+    case 'select-day': ui.habitStart??=dayKey(addDays(parseDay(ui.day),-5));ui.day=day;render();return;
     case 'habit-new': openSheet({kind:'habit-editor',day:ui.day});return;
     case 'habit-edit': openSheet({kind:'habit-editor',id,day:day||ui.day});return;
     case 'habit-detail': openSheet({kind:'habit-detail',id,day:day||ui.day});return;
@@ -468,7 +471,7 @@ document.addEventListener('change',e=>{
   if(n.dataset.field==='photo'){
     photoJob=storeFile(n).catch(saveError).finally(()=>{photoJob=null;});return;
   }
-  if(n.dataset.field==='calendar-date' && /^\d{4}-\d\d-\d\d$/.test(n.value)){ui.day=n.value;render();return;}
+  if(n.dataset.field==='calendar-date' && /^\d{4}-\d\d-\d\d$/.test(n.value)){ui.habitStart=null;ui.day=n.value;render();return;}
   const form=n.closest('#habit-form');if(!form)return;
   if(n.name==='habit-color')form.querySelector('.habit-preview').style.setProperty('--hc',colors[n.value]);
   if(n.name==='habit-icon')form.querySelector('#preview-icon').textContent=n.value;

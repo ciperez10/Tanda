@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "1621b5e0625fca";
+const CACHE = PREFIX + "aa8e6e86a9adf1";
 const FILES = [
   "./adaptive.js",
   "./app.js",
@@ -69,6 +69,7 @@ const FILES = [
   "./trends.js",
   "./ui.js",
   "./views.js",
+  "./week-calendar.js",
   "./version.js"
 ];
 const home = new URL("./index.html", self.registration.scope).href;

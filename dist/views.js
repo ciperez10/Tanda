@@ -1,3 +1,4 @@
+import {weekCalendar} from './week-calendar.js';
 import {historyPage} from './daily-history.js';
 import { cardioDetails } from './cardio.js';
 import { exerciseMedia } from './exercises.js';
@@ -22,12 +23,11 @@ export function itemList(items, active) {
 }
 function trainingCalendar(history,key,start,today){
   const trained=new Set(history.map(w=>w.day));
-  const days=Array.from({length:7},(_,i)=>{
-    const date=addDays(start,i), day=dayKey(date), checked=trained.has(day);
-    const label=shortDate(date)+(checked?', entrenamiento registrado':day<=today?', sin entrenamiento registrado':'');
-    return `<button class="fd-date ${day===key?'selected':''} ${day>today?'future':''}" data-act="train-day" data-day="${day}" aria-pressed="${day===key}" aria-label="${esc(label)}"><small>${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][date.getDay()]}</small><b class="fd-ring ${checked?'train-checked':'fd-ring-empty'}">${date.getDate()}${checked?`<i aria-hidden="true">${ic('check',12)}</i>`:''}</b></button>`;
-  }).join('');
-  return `<section class="training-calendar fd-calendar" aria-label="Calendario de entrenamientos"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(addDays(start,6))}</span><div>${ib('train-prev','left','Semana anterior')}${btn('train-today','Hoy')}${ib('train-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>`;
+  return weekCalendar({key,start,today,label:'Calendario de entrenamientos',classes:'training-calendar',
+    actions:['train-prev','train-today','train-next','train-day'],status:day=>({
+      ring:trained.has(day)?'train-checked':'fd-ring-empty',check:trained.has(day),
+      label:trained.has(day)?'entrenamiento registrado':day<=today?'sin entrenamiento registrado':''
+    })});
 }
 function home(s,ui) {
   const a=s.active, plan=a||s.routine, c=counts(plan.items);
