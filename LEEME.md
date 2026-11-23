@@ -18,7 +18,11 @@ Marca las series que completes. **Más** permite reemplazar, reordenar o agrupar
 
 ## Alimentación y perfil
 
-En Comida puedes elegir una fecha, registrar alimentos por raciones, guardar combinaciones y anotar agua. Los datos nutricionales proceden de tus etiquetas. El escáner identifica los códigos de tu biblioteca local. Completa tu perfil para ver estimaciones personales y tu objetivo. Los datos faltantes se indican en pantalla.
+En **Comida**, toca una fecha para consultar su balance. El botón **+** permite buscar en tu biblioteca, escanear un código guardado, crear un alimento con los datos de su etiqueta o registrar una combinación. Introduce las raciones que comiste. El calendario y el resumen se actualizan para esa fecha.
+
+En **Configurar mi plan**, completa tu perfil, elige el peso objetivo y ajusta el ritmo o la fecha. La vista previa muestra el plazo y la meta calórica estimados. En **Mis objetivos** puedes ajustar las metas de energía, nutrientes y agua. Las sesiones guardadas aportan sus calorías activas conocidas al día en que entrenaste.
+
+Desliza las tarjetas del resumen para consultar actividad y agua. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
 
 ## Control de hábitos
 

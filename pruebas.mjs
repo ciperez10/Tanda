@@ -2,6 +2,31 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays, dayKey, finishSession, fromKg, grouped, inKg, initialState, moveBlock, parseDay, setGroup, startSession, toggleSet, totals } from './dist/model.js';
 import { addRule, due, habitStreak, markedDays, newHabit, succeeded, toggleHabit } from './dist/habits.js';
+import { foodRing } from './dist/food.js';
+import { nutritionDay } from './dist/profile.js';
+
+test('el anillo diario distingue los límites y los datos pendientes',()=>{
+  const ring=(kcal,goal=2000)=>foodRing([{qty:1,nutrients:{kcal}}],goal);
+  assert.equal(foodRing([],2000),'empty');
+  assert.equal(ring(2100),'green');
+  assert.equal(ring(2101),'yellow');
+  assert.equal(ring(2200),'yellow');
+  assert.equal(ring(2201),'red');
+  assert.equal(ring(null),'unknown');
+  assert.equal(ring(2100,null),'unknown');
+});
+
+test('la meta vigente por fecha suma cada sesión y respeta las metas personales anteriores',()=>{
+  const s=initialState();
+  const first='2026-11-15', second='2026-11-23';
+  s.profileVersions=[{from:first,overrides:{kcal:2100,protein:110}},{from:second,overrides:{kcal:2000,protein:120}}];
+  s.history=[{day:first,activeKcal:180},{day:second,activeKcal:25},{day:second,activeKcal:75}];
+  assert.equal(nutritionDay(s,first).kcal,2280);
+  assert.equal(nutritionDay(s,first).protein,110);
+  assert.equal(nutritionDay(s,second).kcal,2100);
+  s.history.pop();
+  assert.equal(nutritionDay(s,second).kcal,2025);
+});
 
 test('el volumen suma solo repeticiones completadas en una unidad común',()=>{
   const s=initialState();startSession(s,1000);

@@ -7,6 +7,7 @@ import { offlineText, page } from './views.js';
 import { foodAction } from './food.js';
 import { exerciseAction } from './exercises.js';
 import { profileAction } from './profile.js';
+import { stepsAction } from './steps.js';
 import { esc, ib } from './ui.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
@@ -78,6 +79,8 @@ async function attachPhotos() {
 function render() {
   syncExerciseCatalog(state);
   const [route,arg]=path();
+  document.documentElement.classList.toggle('nutrition-mode',route==='comida');
+  document.querySelector('meta[name="theme-color"]').content=route==='comida'?'#f8f8fa':'#101114';
   const prior=app.querySelector('.exercise-scroll')?.scrollLeft||0;
   app.innerHTML=page(state,route,arg,ui);
   const scroller=app.querySelector('.exercise-scroll');
@@ -180,6 +183,7 @@ async function handle(button) {
   const item=planFor(state,ctx)?.items.find(x=>x.id===id);
   if(act.startsWith('food-'))return foodAction(act,button,featureAPI);
   if(act.startsWith('profile-'))return profileAction(act,button,featureAPI);
+  if(act.startsWith('steps-'))return stepsAction(act,button,featureAPI);
   if(act.startsWith('ex-'))return exerciseAction(act,button,featureAPI);
   switch(act) {
     case 'delete-record':

@@ -1,4 +1,5 @@
-import {dayKey, parseDay, addDays, weekStart, shortDate, num, uid} from './model.js';
+import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
+import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic} from './ui.js';
 import {nutritionDay} from './profile.js';
 
@@ -25,30 +26,99 @@ export function sumNutrition(entries) {
   }
   return total;
 }
-function meter(label,n,target,u){
-  const hasGoal=Number.isFinite(target)&&target>=0;
-  const percent=n==null||!hasGoal?0:target===0?(n>0?100:0):Math.min(100,100*n/target);
-  return `<div class="food-meter"><span>${label}</span><strong>${n==null?'Sin dato':num(n)}<small>${hasGoal?' / '+num(target):''} ${u}</small></strong>${hasGoal?`<progress value="${percent}" max="100"></progress>`:''}</div>`;
+const ringInfo = {
+  green:['Verde','Hasta 100 kcal por encima de tu objetivo, incluidos los días por debajo de la meta.'],
+  yellow:['Amarillo','Más de 100 y hasta 200 kcal por encima de tu objetivo.'],
+  red:['Rojo','Más de 200 kcal por encima de tu objetivo.'],
+  empty:['Punteado','No se registraron comidas ese día.'],
+  unknown:['Gris continuo','Hay comidas registradas y falta una meta o un total de calorías para compararlas.']
+};
+export function foodRing(entries,goal) {
+  if(!entries.length)return 'empty';
+  const consumed=sumNutrition(entries).kcal;
+  if(!Number.isFinite(consumed)||!Number.isFinite(goal))return 'unknown';
+  const excess=consumed-goal;
+  return excess<=100?'green':excess<=200?'yellow':'red';
 }
-export function foodPage(s,ui){
-  const key=ui.foodDay||dayKey(new Date()), d=parseDay(key), start=weekStart(d);
-  const days=Array.from({length:7},(_,i)=>{
-    const date=addDays(start,i),k=dayKey(date);
-    return `<button class="calendar-day ${k===key?'selected':''}" data-act="food-day" data-day="${k}" aria-pressed="${k===key}"><span>${['Lun','Mar','Mié','Jue','Vie','Sáb','Dom'][i]}</span><b>${date.getDate()}</b></button>`;
-  }).join('');
-  const day=diary(s,key), totals=sumNutrition(day.entries), goal=nutritionDay(s,key);
+function foodStreak(s,key) {
+  const today=dayKey(new Date());
+  let date=parseDay(key>today?today:key);
+  if(dayKey(date)===today&&!diary(s,today).entries.length)date=addDays(date,-1);
+  let days=0;
+  while(diary(s,dayKey(date)).entries.length){days++;date=addDays(date,-1);}
+  return days;
+}
+function ringLegend(){
+  return `<p class="sheet-help">El anillo compara lo que registraste con la meta de calorías vigente para esa fecha.</p><ul class="fd-legend">${Object.entries(ringInfo).map(([key,[name,help]])=>`<li><i class="fd-ring fd-ring-${key}"></i><span><strong>${name}</strong><small>${help}</small></span></li>`).join('')}</ul>`;
+}
+const color = {kcal:'#24202f',protein:'#cc6264',carbs:'#bf8c42',fat:'#6493bf',fiber:'#57846b',sugar:'#b36483',sodium:'#8182bd'};
+function arc(name,value,target,icon){
+  const fraction=value!=null && Number.isFinite(target) && target>0 ? Math.min(1,Math.max(0,value/target)):0;
+  return `<span class="fd-arc" aria-hidden="true" style="--arc:${fraction*360}deg;--ink:${color[name]||color.kcal}"><i>${ic(icon,20)}</i></span>`;
+}
+function miniCard(label,id,value,target,icon) {
+  return `<div class="fd-card fd-mini"><b>${value==null?'—':num(value)}<small> g</small></b><span>${label}</span>${arc(id,value,target,icon)}<small>${target==null?'Sin meta':'de '+num(target)+' g'}</small></div>`;
+}
+const slideNames=['Energía y macros','Nutrientes','Actividad y agua'];
+let rememberedSlide=0;
+if(typeof customElements!=='undefined'&&!customElements.get('food-carousel')){
+  customElements.define('food-carousel',class extends HTMLElement{
+    connectedCallback(){
+      // Children are parsed before the next microtask when a new page is mounted.
+      queueMicrotask(()=>{
+        if(!this.isConnected)return;
+        this.track=this.querySelector('.fd-track');
+        this.dots=[...this.querySelectorAll('[data-slide]')];
+        this.track.addEventListener('scroll',()=>this.indicate());
+        this.go(rememberedSlide,false);
+      });
+    }
+    indicate(){
+      if(!this.track.clientWidth)return;
+      const current=Math.max(0,Math.min(this.dots.length-1,Math.round(this.track.scrollLeft/this.track.clientWidth)));
+      rememberedSlide=current;
+      this.dots.forEach((dot,i)=>dot.setAttribute('aria-pressed',String(current===i)));
+      [...this.track.children].forEach((p,i)=>p.inert=i!==current);
+    }
+    go(n,animate=true){
+      if(!this.track)return;
+      const smooth=animate&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+      this.track.scrollTo({left:this.track.clientWidth*n,behavior:smooth?'smooth':'instant'});
+      if(!smooth)this.indicate();
+    }
+  });
+}
+function summaryPages(s,key,day,totals,goal){
   const remaining=goal.kcal!=null&&totals.kcal!=null?goal.kcal-totals.kcal:null;
   const summary=remaining==null?'Calorías registradas':remaining<0?'Calorías sobre la meta':'Calorías restantes';
-  return `<div class="page-head"><div><div class="date-line">${ic('calendar',16)}${shortDate(d)}</div><h1>Alimentación</h1></div>${btn('food-add','Añadir comida','plus','button primary')}</div>
-  <div class="food-layout"><section class="panel food-calendar"><div class="panel-title"><h2>Calendario</h2><div class="week-nav">${ib('food-prev','left','Semana anterior')}${action('today','Hoy','')}${ib('food-next','right','Semana siguiente')}</div></div><div class="calendar-strip">${days}</div></section>
-  <section class="panel food-summary"><div class="panel-title"><h2>${summary}</h2>${btn('profile-open','Mi perfil','gear','button small')}</div>
-  <div class="food-energy"><b>${remaining==null?(totals.kcal==null?'—':num(totals.kcal,0)):num(Math.abs(remaining),0)}</b> kcal</div>
-  <p class="subtle">${goal.kcal==null?esc(goal.reason||'Completa tu perfil para estimar tu meta.'):`${unit(totals.kcal,'kcal')} registradas de ${unit(goal.kcal,'kcal')} estimadas. ${esc(goal.reason||'')}`}</p>
-  <div class="food-meters">${meter('Proteína',totals.protein,goal.protein,'g')}${meter('Carbohidratos',totals.carbs,goal.carbs,'g')}${meter('Grasa total',totals.fat,goal.fat,'g')}${meter('Azúcar total',totals.sugar,goal.sugar,'g')}${meter('Agua bebida',day.water,goal.water,'ml')}${meter('Quemadas al entrenar',goal.burned,null,'kcal')}</div>
-  ${action('water','Registrar agua','plus')}</section>
-  <section class="panel food-log"><div class="panel-title"><h2>Comidas del día</h2><span class="subtle">${day.entries.length}</span></div>
-  ${day.entries.map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span><strong>${esc(e.name)}</strong><small>${num(e.qty,3)} × ${esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')||'<p class="food-empty">Aún no has registrado comidas para este día.</p>'}
-  <details class="credits"><summary>Nutrientes del día</summary>${details(totals)}</details></section></div>`;
+  const steps=stepsDay(s,key), sessions=(s.history||[]).filter(w=>w.day===key).length;
+  const slides=[
+    `<div class="fd-energy-content fd-card"><div><div class="food-energy"><b>${remaining==null?(totals.kcal==null?'—':num(totals.kcal,0)):num(Math.abs(remaining),0)}</b> kcal</div><h2>${summary}</h2><small>${goal.kcal==null?'Meta pendiente':`${unit(totals.kcal,'kcal')} de ${unit(goal.kcal,'kcal')}`}</small></div>${arc('kcal',totals.kcal,goal.kcal,'fire')}</div>
+    <div class="fd-macros">${miniCard('Proteína','protein',totals.protein,goal.protein,'train')}${miniCard('Carbohidratos','carbs',totals.carbs,goal.carbs,'layers')}${miniCard('Grasas','fat',totals.fat,goal.fat,'target')}</div>`,
+    `<section class="fd-card fd-nutrients"><div class="panel-title"><h2>Nutrientes</h2>${btn('profile-goals','Editar metas','edit','fd-link')}</div>
+    ${[['fiber','Fibra'],['sugar','Azúcar total'],['sodium','Sodio']].map(([id,label])=>{const u=id==='sodium'?'mg':'g';const n=totals[id],t=goal[id];return `<div class="fd-nutrient">${arc(id,n,t,'target')}<span>${label}</span><b>${unit(n,u)}<small>${t==null?'Sin meta':'de '+unit(t,u)}</small></b></div>`;}).join('')}
+    ${btn('food-facts','Todos los nutrientes','list','fd-link')}</section>`,
+    `<div class="fd-activity"><div class="fd-card"><span class="fd-activity-symbol">${ic('train',24)}</span><h2>Pasos</h2><b>${steps==null?'—':num(steps,0)}</b><small>${steps==null?'Sin registro':'pasos registrados'}</small>${btn('steps-open','Registrar o importar','','fd-pill',`data-day="${key}"`)}</div>
+    <div class="fd-card"><span class="fd-activity-symbol burn">${ic('fire',24)}</span><h2>Calorías quemadas</h2><b>${goal.burned==null?'—':num(goal.burned,0)}<small> kcal</small></b><small>${sessions} ${sessions===1?'entrenamiento':'entrenamientos'}${goal.burned==null?' · Estimación incompleta':''}</small></div></div>
+    <div class="fd-card fd-water"><span aria-hidden="true">💧</span><div><small>Agua bebida</small><b>${num(day.water)} ml</b>${goal.water==null?'':`<small>de ${num(goal.water)} ml</small>`}</div>${btn('food-water','Registrar agua','','fd-pill')}</div>`
+  ];
+  return `<food-carousel aria-label="Resumen diario"><div class="fd-track food-meters">${slides.map((html,i)=>`<section class="fd-slide" aria-label="${slideNames[i]}">${html}</section>`).join('')}</div><div class="fd-pages" aria-label="Páginas del resumen">${slideNames.map((name,i)=>`<button data-act="food-slide" data-slide="${i}" aria-label="${name}" title="${name}" aria-pressed="${rememberedSlide===i}"><i></i></button>`).join('')}</div></food-carousel>`;
+}
+export function foodPage(s,ui){
+  const today=dayKey(new Date()), key=ui.foodDay||today, d=parseDay(key);
+  const start=ui.foodStart?parseDay(ui.foodStart):addDays(d,-5),end=addDays(start,6);
+  const days=Array.from({length:7},(_,i)=>{
+    const date=addDays(start,i),k=dayKey(date),h=foodRing(diary(s,k).entries,nutritionDay(s,k).kcal);
+    return `<button class="fd-date ${k===key?'selected':''} ${k>today?'future':''}" data-act="food-day" data-day="${k}" aria-label="${shortDate(date)}, ${ringInfo[h][1]}" aria-pressed="${k===key}"><small>${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][date.getDay()]}</small><b class="fd-ring fd-ring-${h}">${date.getDate()}</b></button>`;
+  }).join('');
+  const day=diary(s,key),totals=sumNutrition(day.entries),goal=nutritionDay(s,key),streak=foodStreak(s,key);
+  return `<div class="food-layout"><div class="fd-head"><h1>Alimentación</h1><div><button class="fd-pill fd-legend-trigger" data-act="food-legend" aria-label="Colores de los anillos"><i class="fd-ring fd-ring-empty"></i></button><button class="fd-pill fd-streak" data-act="food-streak" aria-label="Racha de comida de ${streak} días">${ic('fire',19)} ${streak}</button></div></div>
+  <section class="fd-calendar" aria-label="Calendario de comidas"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(end)}</span><div>${ib('food-prev','left','Semana anterior')}${action('today','Hoy','')}${ib('food-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>
+  ${summaryPages(s,key,day,totals,goal)}
+  <div class="fd-plan-actions">${btn('profile-plan',goal.kcal==null?'Configurar mi plan':'Mi plan','target','fd-pill')}${btn('profile-goals','Mis objetivos','edit','fd-pill')}</div>${goal.reason?`<p class="fd-reason">${esc(goal.reason)}</p>`:''}
+  <section class="food-log"><div class="panel-title"><h2>Registrado recientemente</h2><small>${key===today?'Hoy':shortDate(d)}</small></div>
+  ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${num(e.qty,3)} × ${esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div><p>Toca + para añadir tu primera comida del día.</p></div>`}</section>
+  <button class="fd-add" data-act="food-add" aria-label="Añadir comida" title="Añadir comida">${ic('plus',28)}</button></div>`;
 }
 function foodForm(barcode=''){
   return `<form id="food-editor">${field('name','Nombre del alimento','','maxlength="100" required')}${field('serving','Tamaño de ración','','placeholder="Ej. 30 g o 1 unidad" maxlength="80" required')}
@@ -108,8 +178,22 @@ export async function foodAction(act,button,api){
   const key=api.ui.foodDay||dayKey(new Date()),db=library(api.state);
   const kind=button.dataset.kind==='meals'?'meals':'foods';
   switch(act){
-    case 'food-day': case 'food-prev': case 'food-next': case 'food-today':
-      api.ui.foodDay=act==='food-day'?button.dataset.day:act==='food-today'?dayKey(new Date()):dayKey(addDays(parseDay(key),act==='food-prev'?-7:7));api.render();return;
+    case 'food-day': case 'food-prev': case 'food-next': case 'food-today':{
+      const start=api.ui.foodStart?parseDay(api.ui.foodStart):addDays(parseDay(key),-5), offset=act==='food-prev'?-7:7;
+      api.ui.foodDay=act==='food-day'?button.dataset.day:act==='food-today'?dayKey(new Date()):dayKey(addDays(parseDay(key),offset));
+      api.ui.foodStart=dayKey(act==='food-today'?addDays(new Date(),-5):act==='food-day'?start:addDays(start,offset));
+      api.render();return;
+    }
+    case 'food-legend':api.open('Colores de los anillos',ringLegend());return;
+    case 'food-streak':{
+      const n=foodStreak(api.state,key);
+      api.open('Racha de alimentación',`<p class="sheet-help">${n} ${n===1?'día consecutivo':'días consecutivos'} con comidas registradas. Cada fecha con al menos una comida suma un día. Si hoy todavía no has registrado comidas, la racha de ayer sigue activa hasta terminar el día.</p>`);return;
+    }
+    case 'food-slide':button.closest('food-carousel')?.go(Number(button.dataset.slide));return;
+    case 'food-facts':{
+      const values=sumNutrition(diary(api.state,key).entries), targets=nutritionDay(api.state,key);
+      api.open('Nutrientes del día',`<p class="sheet-help">${shortDate(parseDay(key))} · Cantidades registradas y objetivos diarios.</p><dl class="food-facts">${nutrients.map(([id,label,u])=>`<div><dt>${label}</dt><dd>${unit(values[id],u)}${Number.isFinite(targets[id])?`<small>Objetivo de ${unit(targets[id],u)}</small>`:''}</dd></div>`).join('')}</dl>`);return;
+    }
     case 'food-add': {
       api.open('Añadir comida',directory(api.state));
       const search=document.getElementById('food-search');

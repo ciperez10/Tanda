@@ -1,15 +1,14 @@
-import {dayKey,dayNumber} from './model.js';
+import {dayKey,dayNumber,parseDay,addDays,num} from './model.js';
 import {esc} from './ui.js';
 
 const positive = n => Number.isFinite(n) && n > 0;
 const activities = {'1.4':'Principalmente sentado', '1.6':'Habitualmente de pie o caminando', '1.8':'Trabajo físico frecuente'};
 
-export function nutritionDay(s, key) {
+function calculatedDay(s, key, p) {
   const sessions = (s.history || []).filter(w => w.day === key);
   const known = sessions.filter(w => Number.isFinite(w.activeKcal) && w.activeKcal >= 0);
   const knownBurn = known.reduce((n,w) => n+w.activeKcal,0);
   const burned = known.length === sessions.length ? knownBurn : null;
-  const p = (s.profileVersions || []).filter(p => p.from <= key).at(-1) || (s.profile?.from <= key ? s.profile : null);
   const result = {kcal:null,protein:null,carbs:null,fat:null,water:p?.water ?? null,sugar:p?.sugar ?? null,burned,reason:''};
   const stop = reason => ({...result,reason});
   if (!p || ![p.weightKg,p.heightCm,p.age,p.goalKg].every(positive) || !['female','male'].includes(p.sex) || !activities[p.activity]) return stop('Completa tu perfil y tu peso objetivo para estimar tus metas.');
@@ -35,10 +34,32 @@ export function nutritionDay(s, key) {
   return {...result,kcal,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
 }
 
-function profileForm(p) {
+const fields=[
+  ['kcal','Calorías','kcal','#292534'],['carbs','Carbohidratos','g','#e3a65c'],
+  ['protein','Proteína','g','#cb697c'],['fat','Grasas','g','#7898d2'],
+  ['saturated','Grasa saturada','g'],['trans','Grasas trans','g'],['cholesterol','Colesterol','mg'],
+  ['sodium','Sodio','mg'],['sugar','Azúcar total','g'],['fiber','Fibra','g'],['vitA','Vitamina A','µg RAE'],
+  ['vitC','Vitamina C','mg'],['calcium','Calcio','mg'],['iron','Hierro','mg'],['water','Agua bebida','ml']
+];
+function daily(s,key,p) {
+  const result=calculatedDay(s,key,p), custom=p?.overrides||{};
+  if (positive(custom.kcal)) {
+    const activity=(s.history||[]).filter(w=>w.day===key && positive(w.activeKcal)).reduce((n,w)=>n+w.activeKcal,0);
+    result.kcal=Math.round(custom.kcal+activity);
+    result.protein=Math.round(result.kcal*.2/4); result.carbs=Math.round(result.kcal*.5/4); result.fat=Math.round(result.kcal*.3/9);
+    result.reason=result.burned===null?'Meta personal más las calorías activas conocidas. Hay sesiones sin estimación.':'Meta calórica personal más las calorías activas registradas.';
+  }
+  for(const [key] of fields.slice(1)) result[key]=custom[key]??result[key]??null;
+  return result;
+}
+export function nutritionDay(s,key) {
+  const p=(s.profileVersions||[]).filter(v=>v.from<=key).at(-1)||(s.profile?.from<=key?s.profile:null);
+  return daily(s,key,p);
+}
+function profileForm(p, next=false) {
   const input=(key,label,attrs='')=>`<label class="form-line">${label}<input name="${key}" type="number" step="any" ${attrs} value="${esc(p[key]??'')}"></label>`;
   const select=(key,label,opts)=>`<label class="form-line">${label}<select name="${key}"><option value="">Elegir</option>${Object.entries(opts).map(([v,title])=>`<option value="${v}" ${String(p[key])===v?'selected':''}>${title}</option>`).join('')}</select></label>`;
-  return `<form id="nutrition-profile">
+  return `<form id="nutrition-profile" data-next="${next?'plan':''}">
   ${input('weightKg','Peso actual (kg)','min="0.1"')}${input('age','Edad (años)','min="1" max="120"')}${input('heightCm','Estatura (cm)','min="1" max="300"')}
   ${select('sex','Sexo usado en la ecuación',{female:'Femenino',male:'Masculino'})}
   ${select('activity','Actividad fuera del gimnasio',activities)}
@@ -47,7 +68,8 @@ function profileForm(p) {
   <label class="form-line">Embarazo o lactancia<input type="checkbox" name="special" ${p.special?'checked':''}></label>
   <h3>Metas opcionales</h3>
   ${input('water','Agua bebida (ml/día)','min="1"')}${input('sugar','Límite personal de azúcar total (g/día)','min="0"')}
-  <button type="button" class="button primary wide" data-act="profile-save">Guardar perfil</button>
+  <button type="button" class="button primary wide" data-act="profile-save">${next?'Guardar y continuar':'Guardar perfil'}</button>
+  ${next?'':'<button type="button" class="button wide" data-act="profile-plan">Configurar plan de peso</button><button type="button" class="button wide" data-act="profile-goals">Editar objetivos nutricionales</button>'}
   <details class="credits"><summary>Cómo se estiman tus metas</summary>
   <p>El peso objetivo y el plazo los eliges tú. Estimamos el gasto en reposo con edad, estatura, peso y sexo. Multiplicamos por un factor de actividad cotidiana de 1,4, 1,6 o 1,8 según tu elección. Añadimos las calorías activas de tus sesiones una vez. <a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener">Mifflin–St Jeor</a> · <a href="https://www.niddk.nih.gov/bwp" target="_blank" rel="noopener">NIDDK</a></p>
   <p>Para la pérdida de peso usamos una aproximación poblacional de 24 kcal por día por kilo de cambio a largo plazo, con un año para la mitad del cambio esperado. La evolución real varía. Solicita orientación individual para metas más exigentes. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3880593/" target="_blank" rel="noopener">Hall y colaboradores</a></p>
@@ -55,7 +77,7 @@ function profileForm(p) {
 }
 export async function profileAction(act,button,api) {
   if (act==='profile-open') {api.open('Mi perfil',profileForm(api.state.profile||{}));return true;}
-  if (act!=='profile-save') return false;
+  if (act!=='profile-save') return planAction(act,button,api);
   const form=button.closest('form');
   if (!form.reportValidity()) return true;
   const fd=new FormData(form), p={from:dayKey(new Date())};
@@ -68,8 +90,124 @@ export async function profileAction(act,button,api) {
     const planFields=['weightKg','age','heightCm','goalKg','activity','sex','deadline','special'];
     // Keep the original planning interval when editing water or sugar only.
     p.planStart=previous && planFields.every(k=>p[k]===previous[k]) ? previous.planStart||previous.from : p.from;
+    p.overrides={...(previous?.overrides||{})};
+    if(previous?.planUnit)p.planUnit=previous.planUnit;
+    if(previous?.rateKg && previous.deadline===p.deadline && previous.goalKg===p.goalKg)p.rateKg=previous.rateKg;
+    for(const k of ['sugar','water']) if(p[k]!==previous?.[k]) delete p.overrides[k];
     s.profile=p;s.settings.bodyKg=p.weightKg;
     s.profileVersions=[...(s.profileVersions||[]).filter(v=>v.from<p.from),p];
   });
-  api.close();api.render();api.toast('Perfil guardado.');return true;
+  const next=form.dataset.next==='plan';api.close();api.render();
+  if(next)openPlan(api);else api.toast('Perfil guardado.');return true;
+}
+
+// Drafts live only while comparing options. Persist only an explicitly confirmed plan.
+let draft=null;
+const lbs=2.20462262185;
+const toUnit=(kg,unit)=>kg*(unit==='lb'?lbs:1);
+const fromUnit=(n,unit)=>n/(unit==='lb'?lbs:1);
+const today=()=>dayKey(new Date());
+const dateText=key=>parseDay(key).toLocaleDateString('es-DO',{day:'numeric',month:'long',year:'numeric'});
+const action=(act,text,cls='plan-primary')=>`<button type="button" class="${cls}" data-act="profile-${act}">${text}</button>`;
+const preview=p=>daily({history:[]},today(),p);
+const planCard=(inner)=>`<div class="plan-flow">${inner}</div>`;
+function openPlan(api){
+  const p=api.state.profile;
+  if(!p || ![p.weightKg,p.age,p.heightCm].every(positive)||!p.sex||!p.activity){
+    api.open('Completa tu perfil',profileForm(p||{},true));return;
+  }
+  const unit=p.planUnit||(api.state.settings?.unit==='lbs'?'lb':'kg');
+  draft={...p,overrides:{},from:today(),planStart:today(),planUnit:unit,goalKg:p.goalKg||p.weightKg,rateKg:p.rateKg||1/lbs};
+  weightPage(api);
+}
+function weightPage(api){
+  const u=draft.planUnit,display=toUnit(draft.goalKg,u), current=toUnit(draft.weightKg,u);
+  api.open('Peso deseado',planCard(`<div class="plan-steps"><b></b><i></i><i></i></div><h3>¿Cuál es tu peso deseado?</h3>
+  <div class="plan-unit"><button type="button" data-act="profile-unit" data-unit="kg" aria-pressed="${u==='kg'}">kg</button><button type="button" data-act="profile-unit" data-unit="lb" aria-pressed="${u==='lb'}">lb</button></div>
+  <label class="plan-number">Peso objetivo <span><input id="plan-weight" aria-label="Peso deseado" type="number" step="any" min="0.1" value="${Number(display.toFixed(2))}"> ${u}</span></label>
+  <label class="plan-ruler"><span class="sr">Ajustar el peso deseado</span><input type="range" id="plan-weight-range" min="${Math.min(display,Math.max(1,Math.floor(current*.55)))}" max="${Math.ceil(Math.max(current,display))}" step="0.1" value="${display}"></label>
+  <p class="plan-muted">Peso actual · ${num(current,1)} ${u}</p>${action('pace','Siguiente')}`));
+  const input=document.getElementById('plan-weight'), range=document.getElementById('plan-weight-range');
+  range.oninput=()=>{input.value=range.value;draft.goalKg=fromUnit(Number(range.value),u);};
+  input.oninput=()=>{draft.goalKg=fromUnit(input.valueAsNumber,u);if(positive(draft.goalKg))range.value=input.value;};
+}
+function estimateDeadline(){
+  const diff=draft.weightKg-draft.goalKg;
+  draft.deadline=dayKey(addDays(parseDay(draft.from),Math.ceil(Math.max(0,diff)*7/draft.rateKg)));
+}
+function updateSimulation(){
+  estimateDeadline();
+  const base=preview(draft), box=document.getElementById('pace-preview'), out=document.getElementById('pace-value');
+  out.textContent=num(toUnit(draft.rateKg,draft.planUnit),2)+' '+draft.planUnit+' por semana';
+  for(const b of document.querySelectorAll('.pace-presets button')) b.setAttribute('aria-pressed',String(Math.abs(draft.rateKg-Number(b.dataset.rate))<.002));
+  box.innerHTML=`<strong>${dateText(draft.deadline)}</strong><p>${base.kcal==null?esc(base.reason):'Objetivo diario estimado · '+num(base.kcal)+' kcal'}</p>`;
+  document.querySelector('[data-act="profile-review"]').disabled=base.kcal==null;
+}
+function pacePage(api){
+  const u=draft.planUnit, lo=0.3/lbs, hi=2/lbs, rate=draft.rateKg;
+  api.open('Ritmo de pérdida',planCard(`<div class="plan-steps"><b></b><b></b><i></i></div><h3>¿A qué ritmo quieres alcanzar tu objetivo?</h3>
+  <p class="plan-muted">Pérdida de peso por semana</p><output class="pace-display" id="pace-value"></output>
+  <input aria-label="Pérdida semanal en ${u}" id="pace-range" type="range" step="any" min="${toUnit(lo,u)}" max="${toUnit(hi,u)}" value="${toUnit(rate,u)}">
+  <div class="pace-presets">${[[0.3,'Gradual'],[1,'Intermedio'],[2,'Rápido']].map(([v,label])=>`<button type="button" data-act="profile-rate" data-rate="${v/lbs}"><b>${num(toUnit(v/lbs,u),2)} ${u}</b><small>${label}</small></button>`).join('')}</div>
+  <div id="pace-preview" class="plan-preview" aria-live="polite"></div><div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('review','Ver mi plan')}</div>`));
+  document.getElementById('pace-range').oninput=e=>{draft.rateKg=fromUnit(e.target.valueAsNumber,u);updateSimulation();};
+  updateSimulation();
+}
+function reviewPage(api){
+  const t=preview(draft),loss=draft.weightKg-draft.goalKg;
+  api.open('Tu plan',planCard(`<div class="plan-steps"><b></b><b></b><b></b></div><h3>Tu plan está listo</h3>
+  <p class="plan-preview">${loss>0?'Perder '+num(toUnit(loss,draft.planUnit),2)+' '+draft.planUnit+' para el <strong>'+dateText(draft.deadline)+'</strong>':'Mantener tu peso actual'}</p>
+  <div class="plan-rings">${fields.slice(0,4).map(([k,l,u,c])=>`<button type="button" data-act="profile-draft-goals"><span>${l}</span><b style="--ring:${c}">${num(t[k])}<small>${u}</small></b></button>`).join('')}</div>
+  <p class="plan-muted">Objetivos diarios antes del ejercicio registrado. Puedes tocar una cifra para editarla.</p>
+  <div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('confirm','Confirmar plan')}</div>`));
+}
+function goalPage(api,inPlan){
+  const p=inPlan?draft:api.state.profile||{}, auto=preview({...p,overrides:{}});
+  const field=([k,label,u,c])=>`<label class="goal-field"><i style="--ring:${c||'#a3b49f'}"></i><span>${label}<input type="number" name="${k}" step="any" min="${k==='kcal'?1:0}" placeholder="${auto[k]??'Sin meta'}" value="${esc(p.overrides?.[k]??'')}" aria-label="${esc(label)}"></span><small>${u}</small></label>`;
+  api.open('Objetivos nutricionales',planCard(`<form id="plan-goals" data-draft="${inPlan}"><h3>Editar objetivos diarios</h3><p class="plan-muted">Escribe tus valores o deja cada campo vacío para usar su estimación. Las calorías se indican antes de sumar el ejercicio.</p>
+  ${[fields[0],fields[2],fields[1],fields[3]].map(field).join('')}<details><summary>Ver nutrientes y agua</summary>${fields.slice(4).map(field).join('')}</details>
+  <div class="plan-buttons">${action('revert','Revertir','plan-secondary')}${action('goals-save','Hecho')}</div></form>`));
+}
+async function persist(api,edit){
+  const key=today();
+  await api.change(s=>{
+    const p={...(s.profile||{}),from:key};edit(p);
+    if(!p.planStart)p.planStart=s.profile?.planStart||s.profile?.from||key;
+    s.profile=p;s.profileVersions=[...(s.profileVersions||[]).filter(v=>v.from<key),p];
+  });
+  api.close();api.render();
+}
+async function planAction(act,button,api){
+  switch(act){
+    case 'profile-plan':openPlan(api);break;
+    case 'profile-unit':if(!positive(draft.goalKg)){api.toast('Introduce el peso deseado.');return true;}draft.planUnit=button.dataset.unit;weightPage(api);break;
+    case 'profile-back-weight':weightPage(api);break;
+    case 'profile-pace':
+      if(!positive(draft.goalKg)||draft.goalKg>draft.weightKg+.005){api.toast('Indica un peso de mantenimiento o pérdida.');break;}
+      if(Math.abs(draft.goalKg-draft.weightKg)<.005)draft.goalKg=draft.weightKg;
+      if(draft.goalKg===draft.weightKg){draft.deadline=null;const t=preview(draft);if(t.kcal==null){api.toast(t.reason);break;}reviewPage(api);}else pacePage(api);break;
+    case 'profile-rate':draft.rateKg=Number(button.dataset.rate);document.getElementById('pace-range').value=toUnit(draft.rateKg,draft.planUnit);updateSimulation();break;
+    case 'profile-review':reviewPage(api);break;
+    case 'profile-confirm':
+      await persist(api,p=>Object.assign(p,{goalKg:draft.goalKg,deadline:draft.deadline,rateKg:draft.rateKg,planUnit:draft.planUnit,planStart:today(),overrides:{...draft.overrides}}));
+      draft=null;api.toast('Plan confirmado.');break;
+    case 'profile-goals':goalPage(api,false);break;
+    case 'profile-draft-goals':goalPage(api,true);break;
+    case 'profile-revert':for(const input of button.form.querySelectorAll('input'))input.value='';break;
+    case 'profile-goals-save':{
+      const form=button.form;if(!form.reportValidity())break;
+      const overrides={};
+      for(const [name,value] of new FormData(form))if(value!=='')overrides[name]=Number(value);
+      if(overrides.kcal!=null) {
+        const p=form.dataset.draft==='true'?draft:api.state.profile;
+        if(p?.age!=null&&p.age<19){api.toast('En menores de 19 años la meta calórica requiere orientación individual.');break;}
+        if(overrides.kcal<(p?.sex==='male'?1500:1200)){api.toast('Revisa la meta diaria. Esa ingesta requiere valoración individual.');break;}
+      }
+      if(form.dataset.draft==='true'){draft.overrides=overrides;reviewPage(api);}
+      else {await persist(api,p=>{p.overrides=overrides;});api.toast('Objetivos guardados.');}
+      break;
+    }
+    default:return false;
+  }
+  return true;
 }
