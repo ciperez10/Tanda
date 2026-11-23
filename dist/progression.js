@@ -1,0 +1,54 @@
+import {exerciseDef} from './model.js';
+import {exerciseHistory} from './trends.js';
+
+// These are Tanda's editable working ranges; recommendations do not infer a 1RM.
+// ACSM 2026: https://pubmed.ncbi.nlm.nih.gov/41843416/
+// Gradual load progression: https://pubmed.ncbi.nlm.nih.gov/19204579/
+const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
+const normal = set => set.type == null || set.type === 'normal';
+const comparableLoad = (a,b) => Math.abs(a-b) < 0.00001;
+
+export function exerciseRecommendation(state,item) {
+  const {code}=item, preference=state.strengthTraining?.[code] || {};
+  const focus=Object.hasOwn(ranges,preference.focus)?preference.focus:'general';
+  const goal=state.strengthGoals?.[code], increment=preference.incrementKg;
+  const planned=item.sets?.filter(normal) || [];
+  const [low,high]=ranges[focus];
+  let ceiling=high;
+  if(Number.isInteger(goal?.reps) && goal.reps>0)ceiling=goal.reps;
+  const floor=Math.min(low,ceiling);
+  const maxSets=focus==='muscle'?4:3;
+  const fallback={kg:null,reps:floor,sets:Math.min(planned.length || 2,maxSets),applicable:false};
+  if(item.sets?.length && !planned.length)return {...fallback,reason:'Esta rutina solo contiene series especiales.'};
+  const bodyweight=/peso corporal/i.test(exerciseDef(item)?.gear || '');
+  const rows=exerciseHistory(state,code).map(row=>({...row,sets:row.sets.filter(normal)})).filter(row=>row.sets.length);
+  const latest=rows.at(-1),previous=rows.at(-2);
+  const valid=set=>Number.isFinite(set.kg) && (set.kg>0 || (bodyweight&&set.kg===0)) && Number.isInteger(set.reps)&&set.reps>0;
+  if(!latest || !latest.sets.every(valid))return {...fallback,reason:'Registra una sesión con repeticiones y carga en tus series normales para establecer tu punto de partida.'};
+  const kg=Math.min(...latest.sets.map(set=>set.kg));
+  const baseSets=Math.min(planned.length || latest.sets.length,latest.sets.length,maxSets);
+  const repeatable=Math.min(...latest.sets.map(set=>set.reps));
+  let reps=Math.min(ceiling,repeatable);
+  const result=(reason,changes={})=>({kg,reps,sets:baseSets,reason,applicable:true,...changes});
+  if(!latest.sets.every(set=>comparableLoad(set.kg,kg))){
+    return result('Tu última sesión tuvo cargas diferentes. Conserva esa distribución hasta tener series comparables.',{applicable:false});
+  }
+  const comparable=previous && previous.day!==latest.day && previous.sets.length===latest.sets.length
+    && previous.sets.every(set=>valid(set)&&comparableLoad(set.kg,kg));
+  const priorReps=comparable?Math.min(...previous.sets.map(set=>set.reps)):null;
+  if(comparable && repeatable<priorReps)return result('En la última sesión bajaron las repeticiones a esta carga. Repite el nivel que completaste en todas las series.');
+  if(repeatable<ceiling){
+    reps=Math.min(ceiling,repeatable+1);
+    return result('Mantén la carga e intenta una repetición más que en tu serie normal más corta, si conservas la técnica.');
+  }
+  if(!comparable || priorReps<ceiling)return result('Completaste el objetivo de repeticiones. Repite la carga para confirmarlo en otra sesión comparable.');
+  if((planned.length>baseSets || focus==='muscle') && baseSets<maxSets){
+    return result('Completaste dos sesiones al ritmo previsto. Prueba una serie adicional con el mismo peso y repeticiones.',{sets:baseSets+1});
+  }
+  if(Number.isFinite(goal?.kg)&&kg>=goal.kg-0.00001)return result('Ya alcanzaste la carga y las repeticiones de tu meta. Puedes consolidarlas o editar tu objetivo.');
+  if(kg===0)return result('Completaste dos sesiones con tu peso corporal. Conserva la variante que has registrado.');
+  if(!Number.isFinite(increment)||increment<=0)return result('Completaste dos sesiones comparables. Indica el incremento disponible en tu equipo para proponer la próxima carga.');
+  if(increment>kg*0.1+0.00001 || (Number.isFinite(goal?.kg)&&kg+increment>goal.kg+0.00001))
+    return result('El siguiente salto de tu equipo supera el margen de progresión o tu meta. Mantén la carga actual.');
+  return result('Alcanzaste las repeticiones en todas las series durante dos sesiones comparables. Prueba el siguiente incremento de tu equipo.',{kg:kg+increment,reps:floor});
+}

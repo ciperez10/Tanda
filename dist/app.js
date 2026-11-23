@@ -5,6 +5,7 @@ import { filterCatalog, planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
 
 import {exerciseProgress} from './trends.js';
+import {exerciseRecommendation} from './progression.js';
 import {cleanPlan,weightText} from './model.js';
 import { foodAction } from './food.js';
 import { cardioAction } from './cardio.js';
@@ -214,13 +215,44 @@ async function handle(button) {
     case 'retry-offline': closeSheet(); await prepareOffline(); return;
     case 'exercise-progress': {
       const code=button.dataset.code,goal=state.strengthGoals?.[code],unit=state.settings.unit;
-      featureAPI.open('Progreso · '+(CATALOG[code]?.name||'Ejercicio'),exerciseProgress(state,code)+`<details class="credits"><summary>${goal?'Editar meta de fuerza':'Crear meta de fuerza'}</summary><form><label class="form-line">Carga objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" required></label><label class="form-line">Repeticiones objetivo<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" required></label><button type="button" class="button wide" data-act="strength-save" data-code="${code}" data-unit="${unit}">Guardar meta</button></form></details>`);return;
+      const pref=state.strengthTraining?.[code]||{};
+      const routineItem=state.routine?.items.find(x=>x.code===code);
+      featureAPI.open('Progreso · '+(CATALOG[code]?.name||'Ejercicio'),exerciseProgress(state,code)+`<details class="credits"><summary>Objetivo y equipo</summary><form><label class="form-line">Objetivo<select name="focus">${[['general','Condición general'],['strength','Fuerza'],['muscle','Ganar músculo']].map(([key,label])=>`<option value="${key}" ${(pref.focus||'general')===key?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label class="form-line">Incremento disponible (${unit})<input name="increment" type="number" step="any" min="0.01" value="${weightText(pref.incrementKg,unit)}" placeholder="Opcional"></label>
+      <label class="form-line">Carga objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" placeholder="Opcional"></label><label class="form-line">Repeticiones objetivo<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" placeholder="Opcional"></label><button type="button" class="button wide" data-act="strength-save" data-code="${esc(code)}" data-unit="${unit}">Guardar preferencias</button></form></details>${routineItem?`<button class="button wide" data-act="preview" data-id="${esc(routineItem.id)}">Ver ejercicio en mi rutina</button>`:''}`);return;
     }
     case 'strength-save': {
       if(!button.form.reportValidity())return;
-      const {code,unit}=button.dataset,kg=inKg(button.form.elements.load.valueAsNumber,unit),reps=button.form.elements.reps.valueAsNumber;
-      await change(s=>{(s.strengthGoals??={})[code]={kg,reps};});
+      const {code,unit}=button.dataset, fields=button.form.elements;
+      if(Boolean(fields.load.value)!==Boolean(fields.reps.value)){toast('Para guardar una marca objetivo, indica la carga y las repeticiones.');return;}
+      const goal=fields.load.value?{kg:inKg(fields.load.valueAsNumber,unit),reps:fields.reps.valueAsNumber}:null;
+      const focus=fields.focus.value, incrementKg=fields.increment.value?inKg(fields.increment.valueAsNumber,unit):null;
+      await change(s=>{
+        (s.strengthTraining??={})[code]={focus,incrementKg};
+        if(goal)(s.strengthGoals??={})[code]=goal;else if(s.strengthGoals)delete s.strengthGoals[code];
+      });
       await handle({dataset:{act:'exercise-progress',code}});return;
+    }
+    case 'apply-recommendation': {
+      let applied=false;
+      await editPlan('routine',id,(plan,x,s)=>{
+        const advice=exerciseRecommendation(s,x);
+        if(!advice.applicable||advice.kg==null)return;
+        const normal=t=>!t.type||t.type==='normal';
+        const work=x.sets.filter(normal);
+        let remaining=advice.sets;
+        x.sets=x.sets.flatMap(t=>{
+          if(!normal(t))return [t];
+          if(!remaining)return [];
+          remaining--;
+          const rows=[{...t,kg:advice.kg,reps:advice.reps,done:false}];
+          if(t===work.at(-1))while(remaining>0){rows.push(makeSet(advice.reps,advice.kg));remaining--;}
+          return rows;
+        });
+        if(!work.length)for(let i=0;i<advice.sets;i++)x.sets.push(makeSet(advice.reps,advice.kg));
+        applied=true;
+      });
+      render();repaintSheet();toast(applied?'Sugerencia aplicada a tu rutina.':'La sugerencia cambió. Revisa los registros.');return;
     }
     case 'save-template': {
       const plan=state.active||state.routine;

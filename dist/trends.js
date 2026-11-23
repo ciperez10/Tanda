@@ -1,4 +1,5 @@
-import {addDays,dayKey,parseDay,shortDate,num,fromKg} from './model.js';
+import {esc,ic} from './ui.js';
+import {addDays,dayKey,parseDay,shortDate,num,fromKg,TYPES,plural} from './model.js';
 import {markedDays} from './habits.js';
 
 // Weekly windows end on the selected date, so future entries never affect a review.
@@ -43,25 +44,60 @@ export function weightChart(state,key,target){
 }
 export function exerciseHistory(state,code){
   return state.history.slice().sort((a,b)=>a.ended-b.ended).flatMap(w=>{
-    const sets=w.items.filter(x=>x.code===code).flatMap(x=>x.sets.filter(t=>t.done!==false));
+    const sets=(w.items||[]).filter(x=>x.code===code).flatMap(x=>x.sets.filter(t=>t.done!==false && Number.isInteger(t.reps) && t.reps>0));
     return sets.length?[{day:w.day,ended:w.ended,sets,volume:sets.reduce((n,t)=>n+(t.kg||0)*t.reps,0)}]:[];
   });
 }
+const normal=t=>!t.type || t.type==='normal';
+const recorded=t=>normal(t)&&Number.isFinite(t.kg)&&t.kg>=0;
+function bestSet(sets){
+  return sets.reduce((best,t)=>recorded(t)&&(!best || t.kg>best.kg || t.kg===best.kg&&t.reps>best.reps)?t:best,null);
+}
+const loadLabel=(kg,unit)=>num(fromKg(kg,unit),2)+' '+unit;
+const setLabel=(t,unit)=>t.kg>0?loadLabel(t.kg,unit)+' × '+t.reps:t.reps+' rep.';
+export function latestPerformance(state,item){
+  const rows=exerciseHistory(state,item.code), row=rows.at(-1);
+  if(!row)return '<p class="form-help">Todavía no hay series guardadas para este ejercicio.</p>';
+  const best=bestSet(row.sets), reps=row.sets.reduce((n,t)=>n+t.reps,0);
+  const sameLoad=best && rows.at(-2)?.sets.filter(t=>recorded(t)&&Math.abs(best.kg-t.kg)<.00001);
+  const difference=sameLoad?.length?best.reps-Math.max(...sameLoad.map(t=>t.reps)):0;
+  return '<div class="lift-heading"><h3>Última sesión</h3><small>'+shortDate(parseDay(row.day))+'</small></div>'+
+    (best?'<small>Mejor serie normal</small><strong class="lift-number">'+setLabel(best,item.unit)+'</strong>':'')+
+    '<p>'+row.sets.length+' '+plural(row.sets.length,'serie','series')+' · '+reps+' repeticiones totales</p>'+
+    (difference?'<div class="lift-delta">'+(difference>0?'+':'')+difference+' '+plural(Math.abs(difference),'repetición','repeticiones')+' a igual carga frente a la sesión anterior</div>':'');
+}
+function loadGraph(rows,unit){
+  const points=rows.map(r=>({day:r.day,best:bestSet(r.sets)})).filter(r=>r.best).slice(-12);
+  if(!points.length)return '';
+  const weighted=points.some(p=>p.best.kg>0);
+  const values=points.map(p=>weighted?fromKg(p.best.kg,unit):p.best.reps);
+  const min=Math.min(...values),max=Math.max(...values);
+  const coords=values.map((v,i)=>({x:values.length===1?150:25+i*250/(values.length-1),y:max===min?46:70-(v-min)/(max-min)*42}));
+  const labels=coords.map((p,i)=>{
+    const value=num(values[i],2);
+    const show=values.length<=5 || i===0 || i===values.length-1;
+    return '<circle cx="'+p.x+'" cy="'+p.y+'" r="4"><title>'+shortDate(parseDay(points[i].day))+' · '+value+(weighted?' '+unit:' rep.')+'</title></circle>'+(show?'<text x="'+p.x+'" y="'+(p.y-10)+'" text-anchor="middle">'+value+'</text>':'');
+  }).join('');
+  return '<section class="lift-card"><h3>Evolución</h3><small>'+(weighted?'Carga máxima por sesión ('+unit+')':'Máximo de repeticiones por serie')+' · series normales</small><svg class="lift-graph" viewBox="0 0 300 84" role="img" aria-label="Evolución de las últimas '+values.length+' sesiones con series normales"><path d="M20 71H280" class="lift-axis"/><polyline points="'+coords.map(p=>p.x+','+p.y).join(' ')+'"/>'+labels+'</svg><div class="lift-heading"><small>'+shortDate(parseDay(points[0].day))+'</small>'+(points.length>1?'<small>'+shortDate(parseDay(points.at(-1).day))+'</small>':'')+'</div></section>';
+}
 export function exerciseProgress(state,code){
-  const rows=exerciseHistory(state,code),unit=state.settings.unit;
-  const goal=state.strengthGoals?.[code];
-  const achieved=goal&&rows.find(r=>r.sets.some(t=>t.kg+1e-8>=goal.kg&&t.reps>=goal.reps));
-  const status=goal?`<p class="sheet-help"><b>Meta de fuerza · ${num(fromKg(goal.kg,unit),2)} ${unit} × ${goal.reps}</b><br>${achieved?'Alcanzada el '+parseDay(achieved.day).toLocaleDateString('es-DO'):'Pendiente en tus sesiones guardadas'}</p>`:'';
+  const rows=exerciseHistory(state,code), unit=state.settings.unit, goal=state.strengthGoals?.[code];
+  const achieved=goal&&rows.find(r=>r.sets.some(t=>recorded(t)&&t.kg+1e-8>=goal.kg&&t.reps>=goal.reps));
+  const status=goal?'<section class="lift-card"><h3>Meta de fuerza</h3><strong>'+loadLabel(goal.kg,unit)+' × '+goal.reps+'</strong><p>'+(achieved?'Alcanzada el '+shortDate(parseDay(achieved.day)):'Pendiente en tus series normales')+'</p></section>':'';
   if(!rows.length)return status+'<p class="sheet-help">Aquí aparecerán las series de tus sesiones guardadas.</p>';
+  let mark=null, markDate;
   const first=new Map();
-  for(const row of rows)for(const t of row.sets){const k=t.kg+'|'+t.reps;if(!first.has(k))first.set(k,row);}
-  let change='';
-  if(rows.length>=2){
-    const recent=rows.at(-1), prior=rows.at(-2);
-    const load=r=>Math.max(...r.sets.map(t=>t.kg));
-    const reps=r=>r.sets.reduce((total,t)=>total+t.reps,0);
-    const diff=(n,u)=> (n>0?'+':'')+num(n,2)+' '+u;
-    change=`<p class="sheet-help"><b>Última sesión frente a la anterior</b><br>Carga máxima: ${diff(fromKg(load(recent)-load(prior),unit),unit)} · Repeticiones totales: ${diff(reps(recent)-reps(prior),'')} · Volumen: ${diff(fromKg(recent.volume-prior.volume,unit),unit)}</p>`;
+  for(const row of rows)for(const t of row.sets){
+    const key=t.kg+'|'+t.reps+'|'+(t.type||'normal'); if(!first.has(key))first.set(key,row);
+    const candidate=bestSet(mark?[mark,t]:[t]);if(candidate!==mark){mark=candidate;markDate=row.day;}
   }
-  return status+change+rows.slice().reverse().map(r=>`<section class="settings-section"><h3>${new Date(r.ended).toLocaleDateString('es-DO',{year:'numeric',month:'short',day:'numeric'})}</h3><p>${r.sets.length} series · ${num(fromKg(r.volume,unit),2)} ${unit} de volumen</p>${r.sets.map(t=>`<div>${num(fromKg(t.kg,unit),2)} ${unit} × ${t.reps}${first.get(t.kg+'|'+t.reps)===r?' · Primera sesión con esta marca':''}</div>`).join('')}</section>`).join('');
+  const record=mark?'<section class="lift-card lift-record">'+ic('medal',34)+'<div><small>Mejor serie normal registrada</small><strong class="lift-number">'+setLabel(mark,unit)+'</strong><small>'+parseDay(markDate).toLocaleDateString('es-DO',{dateStyle:'long'})+'</small></div></section>':'';
+  return '<div class="lift-flow">'+record+loadGraph(rows,unit)+status+'<section class="lift-card"><h3>Historial de sesiones</h3>'+rows.slice().reverse().map((r,i)=>{
+    const best=bestSet(r.sets);
+    return '<details class="lift-session" '+(i===0?'open':'')+'><summary><strong>'+shortDate(parseDay(r.day))+'</strong><span>'+r.sets.length+' '+plural(r.sets.length,'serie','series')+(best?' · '+setLabel(best,unit):'')+'</span></summary><table><thead><tr><th>Serie</th><th>Carga</th><th>Rep.</th></tr></thead><tbody>'+r.sets.map((t,j)=>{
+      const type=TYPES[t.type||'normal']?.name||'Serie';
+      const firstDay=first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
+      return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
+    }).join('')+'</tbody></table><p>Volumen registrado · '+loadLabel(r.volume,unit)+'</p></details>';
+  }).join('')+'</section></div>';
 }

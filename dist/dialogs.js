@@ -1,5 +1,7 @@
 import { exerciseMedia } from './exercises.js';
-import { exerciseDef, CATALOG, ROUTINES, TYPES, clock, grouped, plural } from './model.js';
+import { exerciseRecommendation } from './progression.js';
+import { latestPerformance } from './trends.js';
+import { exerciseDef, CATALOG, ROUTINES, TYPES, clock, grouped, plural, fromKg, num } from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { actions, movement, offlineText } from './views.js';
 import { btn, esc, ib, ic, thumb } from './ui.js';
@@ -28,9 +30,19 @@ export function sheetContent(s,d,ui) {
       return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio')+`<label class="search-field">${ic('search')}<input type="search" id="catalog-search" aria-label="Buscar ejercicio" placeholder="Busca por ejercicio, músculo o equipo"></label><div class="catalog-options">
        ${Object.entries(CATALOG).filter(([code,e])=>!e.hidden && (!d.replace||code!==item?.code)).map(([code,e])=>`<button class="catalog-row" data-act="choose-exercise" data-value="${code}" data-catalog-name="${esc(e.name+' '+e.muscle+' '+e.gear)}">${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${esc(e.gear)} · ${esc(e.muscle)}</small></span>${ic(d.replace?'replace':'plus',18)}</button>`).join('')}
        <p class="empty compact" id="no-matches" hidden>No hay ejercicios que coincidan con tu búsqueda.</p></div>`;
-    case 'preview':
+    case 'preview': {
       if(!item) return '';
-      return sheetHeader(exerciseDef(item).name)+movement(item,ui.frame)+`<p class="preview-description">${esc(exerciseDef(item).gear)} · ${esc(exerciseDef(item).muscle)}</p><p class="preview-sets">${item.sets.length} ${plural(item.sets.length,'serie','series')} · ${item.sets.map(s=>s.reps??0).join(' / ')} repeticiones</p>${actions(item,'routine')}${btn('routine-sets','Editar series y repeticiones','layers','button wide',attrs)}${btn('exercise-progress','Progreso del ejercicio','history','button wide',`data-code="${item.code}"`)}`;
+      const def=exerciseDef(item),rec=exerciseRecommendation(s,item);
+      const reps=item.sets.map(t=>t.reps??'—'), repeated=new Set(reps).size===1;
+      return sheetHeader(def.name)+`<div class="lift-flow lift-preview"><p class="preview-description">${esc(def.gear)} · ${esc(def.muscle)}</p>${movement(item,ui.frame)}
+      <section class="lift-card">${latestPerformance(s,item)}${btn('exercise-progress','Ver progreso','history','button primary wide',`data-code="${esc(item.code)}"`)}</section>
+      <section class="lift-card lift-next"><h3>Próxima sesión</h3>
+      ${rec.applicable?`<strong class="lift-prescription">${rec.sets} × ${rec.reps} rep.${rec.kg>0?' · '+num(fromKg(rec.kg,item.unit),2)+' '+item.unit:' · peso corporal'}</strong>`:''}
+      <p>${esc(rec.reason)}</p>${rec.applicable?btn('apply-recommendation','Aplicar a mi rutina','check','button wide',attrs):''}
+      <details class="credits"><summary>Cómo se elige la sugerencia</summary><p>Tanda compara las series normales del mismo ejercicio. Para proponer más carga, busca dos sesiones comparables en días distintos y usa el incremento de tu equipo. Puedes configurar el objetivo y el incremento en Ver progreso. <a href="https://pubmed.ncbi.nlm.nih.gov/41843416/" target="_blank" rel="noopener">Guía de fuerza del ACSM</a></p></details></section>
+      <section class="lift-card"><h3>En tu rutina</h3><p>${reps.length} ${plural(reps.length,'serie','series')}${reps.length?' de '+(repeated?reps[0]:reps.join(' / '))+' rep.':''} · Descanso ${clock(item.rest*1000)}</p>
+      ${btn('routine-sets','Editar series y repeticiones','layers','button wide',attrs)}${actions(item,'routine')}</section></div>`;
+    }
     case 'more': {
       if(!item) return '';
       const blocks=grouped(plan.items), b=blocks.findIndex(g=>g.some(x=>x.id===d.id));
