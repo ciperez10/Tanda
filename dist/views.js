@@ -11,7 +11,7 @@ export function offlineText(status) {
 function nav(active, mobile) {
   return `<nav class="${mobile?'bottom-nav':'top-nav'}" aria-label="${mobile?'Navegación móvil':'Navegación principal'}">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['historial','history','Historial']].map(([id,icon,label])=>`<button data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
 }
-const dateLine = () => cap(new Intl.DateTimeFormat('es-DO', {weekday:'long', day:'numeric', month:'long'}).format(new Date()));
+const dateLine = date => cap(new Intl.DateTimeFormat('es-DO', {weekday:'long', day:'numeric', month:'long'}).format(date));
 const counts = items => ({count:items.length, sets:items.reduce((n,x)=>n+x.sets.length,0)});
 export function itemList(items, active) {
   let index=0;
@@ -19,9 +19,24 @@ export function itemList(items, active) {
     ${block.map(x=>{const e=exerciseDef(x); ++index;
       return `<button class="exercise-row" data-act="${active?'jump-exercise':'preview'}" data-id="${x.id}"><span class="row-n">${String(index).padStart(2,'0')}</span>${exerciseMedia(x)}<span class="row-title"><strong>${esc(e.name)}</strong><small>${esc(e.gear)} <i>·</i> ${x.sets.length} ${plural(x.sets.length,'serie','series')}</small></span>${ic('right',17)}</button>`;}).join('')}</div>`).join('');
 }
-function home(s) {
+function trainingCalendar(history,key,start,today){
+  const trained=new Set(history.map(w=>w.day));
+  const days=Array.from({length:7},(_,i)=>{
+    const date=addDays(start,i), day=dayKey(date), checked=trained.has(day);
+    const label=shortDate(date)+(checked?', entrenamiento registrado':day<=today?', sin entrenamiento registrado':'');
+    return `<button class="fd-date ${day===key?'selected':''} ${day>today?'future':''}" data-act="train-day" data-day="${day}" aria-pressed="${day===key}" aria-label="${esc(label)}"><small>${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][date.getDay()]}</small><b class="fd-ring ${checked?'train-checked':'fd-ring-empty'}">${date.getDate()}${checked?`<i aria-hidden="true">${ic('check',12)}</i>`:''}</b></button>`;
+  }).join('');
+  return `<section class="training-calendar fd-calendar" aria-label="Calendario de entrenamientos"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(addDays(start,6))}</span><div>${ib('train-prev','left','Semana anterior')}${btn('train-today','Hoy')}${ib('train-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>`;
+}
+function home(s,ui) {
   const a=s.active, plan=a||s.routine, c=counts(plan.items);
-  return `<div class="page-head"><div><div class="date-line">${ic('calendar',16)}${dateLine()}</div><h1>Mi entrenamiento</h1></div>${btn("ex-library","Ejercicios","grid","button")}</div>
+  const today=dayKey(new Date()), key=ui.trainDay||today, date=parseDay(key);
+  const start=ui.trainStart?parseDay(ui.trainStart):addDays(date,-5);
+  const sessions=s.history.filter(w=>w.day===key);
+  const top=`<div class="page-head"><div><div class="date-line">${ic('calendar',16)}${dateLine(date)}</div><h1>Mi entrenamiento</h1></div>${btn("ex-library","Ejercicios","grid","button")}</div>${trainingCalendar(s.history,key,start,today)}`;
+  const records=sessions.map(w=>btn('record',esc(w.name),'history','button wide',`data-id="${esc(w.id)}"`)).join('');
+  if(key!==today)return top+(records||'<p class="empty compact">Sin entrenamientos registrados para este día.</p>');
+  return `${top}${records}
     <div class="training-layout"><div class="home-main"><section class="routine-hero"><div class="hero-top"><span class="hero-tag"><i></i>${a?'Sesión en curso':'Rutina actual'}</span>
       ${btn('routines','Mis rutinas','layers','hero-change')}</div><div class="hero-content"><h2>${esc(plan.name)}</h2>
       <div class="hero-meta"><span>${ic('train',17)}${c.count} ${plural(c.count,'ejercicio','ejercicios')}</span><i></i><span>${ic('layers',17)}${c.sets} ${plural(c.sets,'serie','series')}</span></div>
@@ -93,7 +108,7 @@ function recordPage(s,w) {
 }
 export function page(s,route,arg,ui) {
   const active=route==='comida'?'comida':route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';
-  const main=route==='comida'?foodPage(s,ui):route==='habitos'?habitsPage(s,ui):route==='historial'?historyPage(s,ui):route==='registro'?recordPage(s,s.history.find(w=>w.id===arg)):route==='resumen'?summary(s):route==='sesion'?session(s,ui):home(s);
+  const main=route==='comida'?foodPage(s,ui):route==='habitos'?habitsPage(s,ui):route==='historial'?historyPage(s,ui):route==='registro'?recordPage(s,s.history.find(w=>w.id===arg)):route==='resumen'?summary(s):route==='sesion'?session(s,ui):home(s,ui);
   return `<header class="app-header"><div class="header-inner"><button class="brand" data-act="home" aria-label="Tanda, inicio">${brandMark}<span>Tanda</span></button>${nav(active,false)}
    <div class="header-tools"><button class="offline-label" data-act="settings" aria-label="${offlineText(ui.offline)}">${ic('offline',16)}<span data-offline>${offlineText(ui.offline)}</span></button>${ib('settings','gear','Ajustes')}</div></div></header>
    <main id="main" class="content ${route==='sesion'?'session-page':''}">${main}</main>${nav(active,true)}`;

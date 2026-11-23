@@ -390,6 +390,14 @@ async function handle(button) {
     }
     case 'history-tab': ui.historyTab=value;render();return;
     case 'record': moveTo('registro/'+id);return;
+    case 'train-day': case 'train-prev': case 'train-next': case 'train-today': {
+      const selected=parseDay(ui.trainDay||dayKey(new Date()));
+      const start=ui.trainStart?parseDay(ui.trainStart):addDays(selected,-5);
+      const offset=act==='train-prev'?-7:act==='train-next'?7:0;
+      ui.trainDay=act==='train-today'?undefined:act==='train-day'?day:dayKey(addDays(selected,offset));
+      ui.trainStart=act==='train-today'?undefined:dayKey(addDays(start,offset));
+      render();return;
+    }
     case 'today': ui.day=dayKey(new Date());render();return;
     case 'prev-week':
     case 'next-week': ui.day=dayKey(addDays(parseDay(ui.day),act==='prev-week'?-7:7));render();return;

@@ -1,1 +1,1 @@
-export const release = {"version":21,"revision":"7503a9d7c795f3"};
+export const release = {"version":22,"revision":"6fffc0c3698a91"};
