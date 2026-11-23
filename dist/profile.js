@@ -1,5 +1,6 @@
 import {dayKey,dayNumber,parseDay,addDays,num,currentWeight} from './model.js';
 import {weightChart} from './trends.js';
+import {calibrate} from './adaptive.js';
 import {esc} from './ui.js';
 
 const positive = n => Number.isFinite(n) && n > 0;
@@ -29,7 +30,10 @@ function calculatedDay(s, key, p) {
   if(rest<=0)return stop('Revisa las medidas y unidades de tu perfil.');
   result.rest=rest;
   if(!activities[p.activity])return stop('Elige tu actividad fuera del gimnasio en Mi perfil.');
-  result.maintenance=rest*Number(p.activity);
+  const adaptation=p.overrides?.kcal?null:calibrate(s,key,p);
+  const adjustment=adaptation?.offset??0;
+  result.adaptation=adaptation;
+  result.maintenance=rest*Number(p.activity)+adjustment;
   if(!positive(p.goalKg)||!positive(p.weightKg))return stop('Elige tu peso objetivo en Mi plan.');
   const delta = p.weightKg-p.goalKg;
   const heightM = p.heightCm/100;
@@ -46,7 +50,7 @@ function calculatedDay(s, key, p) {
     const timeConstant=energyDensity/expenditurePerKg;
     const response=-Math.expm1(-days/timeConstant)/expenditurePerKg;
     const intakeChange=delta/response;
-    const initialMaintenance=restingAt(p.weightKg)*Number(p.activity);
+    const initialMaintenance=restingAt(p.weightKg)*Number(p.activity)+adjustment;
     const applied=delta<0?Math.min(Math.abs(intakeChange),500):intakeChange;
     base=initialMaintenance-Math.sign(delta)*applied;
     limited=applied<Math.abs(intakeChange);
@@ -58,7 +62,7 @@ function calculatedDay(s, key, p) {
   const kcal=Math.round(base+knownBurn);
   const lowEstimate=base<(p.sex==='male'?1500:1200);
   const reason=[lowEstimate?'Esta estimación de ingesta es baja. Revísala con un profesional antes de usarla como meta.':'',limited?'Con estas calorías, el cambio de peso estimado para la fecha elegida es menor que el necesario para alcanzar tu objetivo.':'',burned===null?'La meta suma las calorías activas conocidas. Quedan entrenamientos de este día sin una estimación.':''].filter(Boolean).join(' ');
-  return {...result,rest,maintenance:rest*Number(p.activity),deficit,base,kcal,requestedWeeklyLb,projectedWeeklyLb,limited,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
+  return {...result,deficit,base,kcal,requestedWeeklyLb,projectedWeeklyLb,limited,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
 }
 
 const fields=[
@@ -189,7 +193,7 @@ const fromUnit=(n,unit)=>n/(unit==='lb'?lbs:1);
 const today=()=>dayKey(new Date());
 const dateText=key=>parseDay(key).toLocaleDateString('es-DO',{day:'numeric',month:'long',year:'numeric'});
 const action=(act,text,cls='plan-primary')=>`<button type="button" class="${cls}" data-act="profile-${act}">${text}</button>`;
-const preview=p=>daily({history:[]},today(),p);
+const preview=(p,s)=>daily({...s,history:(s.history||[]).filter(w=>w.day!==today())},today(),p);
 const planCard=(inner)=>`<div class="plan-flow">${inner}</div>`;
 function savedPlan(api,key){
   const p=profileAt(api.state,key), t=nutritionDay(api.state,key);
@@ -199,6 +203,7 @@ function savedPlan(api,key){
   const editing=key===today();
   api.open('Mi plan',planCard(`<p class="plan-muted">${dateText(key)}</p>
     ${p?`<div class="plan-preview">${intakeSummary(p,t,true)}</div><h3>Objetivo de peso</h3>${row('Último peso registrado',weight(currentWeight(api.state,key)))}${row('Peso objetivo',weight(p.goalKg))}${p.deadline?row('Fecha objetivo',dateText(p.deadline)):''}
+    ${adaptationDetails(t.adaptation)}
     <h3>Metas del día</h3>${fields.slice(1,4).map(([k,label,u])=>row(label,Number.isFinite(t[k])?num(t[k])+' '+u:'Pendiente')).join('')}
     <p class="plan-muted">${esc(t.reason||'La meta diaria incluye las calorías activas registradas para esta fecha.')}</p>`:'<p class="plan-preview">Todavía no hay un plan guardado para esta fecha.</p>'}
     ${editing&&p?.overrides?.kcal&&calculatedDay(api.state,key,p).kcal!=null?action('automatic','Usar calorías de mi objetivo de peso','button wide'):''}
@@ -238,10 +243,16 @@ function intakeSummary(p,t,withActivity=false){
     `${direction} media estimada: ${num(t.projectedWeeklyLb,2)} lb por semana.`:'';
   return `<span>${withActivity?'Meta de comida para este día':'Meta de comida antes del ejercicio'}</span><strong class="intake-value">${num(t.kcal,0)} kcal/día</strong>${pace?`<p>${pace}</p>`:''}${!withActivity&&t.reason&&!p.overrides?.kcal?`<p>${esc(t.reason)}</p>`:''}`;
 }
-function updateSimulation(manualDate=false){
+function adaptationDetails(a){
+  if(!a)return '';
+  const status=a.active?(a.offset===0?'La tendencia coincide con la estimación inicial.':`Ajuste aplicado al gasto diario estimado: ${a.offset>0?'+':''}${a.offset} kcal.`):
+    ({coverage:'Reuniendo registros.',exercise:'Hay entrenamientos pendientes de calorías.',noise:'Los pesajes todavía fluctúan demasiado.',profile:'El perfil cambió durante el período.'}[a.reason]);
+  return `<details class="credits"><summary>Ajuste automático · ${a.active?'activo':'pendiente'}</summary><p>${status} Últimos 28 días anteriores: ${a.meals} diarios completos con calorías y ${a.weights} pesajes.</p><p>Por semana se usan al menos 6 diarios con ejercicio contabilizado y 4 pesajes. Tanda aplica un cuarto de la diferencia estimada, hasta ±150 kcal respecto al cálculo inicial. Los registros incompletos pueden sesgar la estimación.</p></details>`;
+}
+function updateSimulation(api,manualDate=false){
   if(!manualDate)estimateDeadline();
   document.getElementById('plan-deadline').value=draft.deadline;
-  const base=preview(draft), box=document.getElementById('pace-preview'), out=document.getElementById('pace-value');
+  const base=preview(draft,api.state), box=document.getElementById('pace-preview'), out=document.getElementById('pace-value');
   out.textContent=num(toUnit(draft.rateKg,draft.planUnit),2)+' '+draft.planUnit+' por semana';
   for(const b of document.querySelectorAll('.pace-presets button')) b.setAttribute('aria-pressed',String(Math.abs(draft.rateKg-Number(b.dataset.rate))<.002));
   box.innerHTML=intakeSummary(draft,base);
@@ -258,18 +269,18 @@ function pacePage(api){
   <div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('review','Ver mi plan')}</div>`));
   document.getElementById('plan-deadline').onchange=e=>{
     const days=dayNumber(e.target.value)-dayNumber(draft.from);
-    if(!(days>0)){updateSimulation(true);return;}
+    if(!(days>0)){updateSimulation(api,true);return;}
     draft.deadline=e.target.value;draft.rateKg=Math.abs(draft.weightKg-draft.goalKg)*7/days;
     document.getElementById('pace-range').value=toUnit(draft.rateKg,u);
-    updateSimulation(true);
+    updateSimulation(api,true);
   };
-  document.getElementById('pace-range').oninput=e=>{draft.rateKg=fromUnit(e.target.valueAsNumber,u);updateSimulation();};
+  document.getElementById('pace-range').oninput=e=>{draft.rateKg=fromUnit(e.target.valueAsNumber,u);updateSimulation(api);};
   if(draft.deadline>draft.from)document.getElementById('plan-deadline').onchange({target:{value:draft.deadline}});
-  else updateSimulation();
+  else updateSimulation(api);
 }
 function reviewPage(api){
-  const t=preview(draft),loss=draft.weightKg-draft.goalKg;
-  const automatic=calculatedDay({history:[]},today(),draft);
+  const t=preview(draft,api.state),loss=draft.weightKg-draft.goalKg;
+  const automatic=preview({...draft,overrides:{}},api.state);
   if(automatic.kcal==null){
     if(automatic.lowIntake){
       api.open('Tu objetivo de peso',planCard(`<p>${dateText(draft.deadline)} · ${num(automatic.requestedWeeklyLb,2)} lb por semana solicitadas</p><p class="plan-preview">${esc(automatic.reason)}</p><div class="plan-buttons">${action('back-pace','Volver','plan-secondary')}${action('confirm','Guardar objetivo')}</div>`));return;
@@ -284,7 +295,7 @@ function reviewPage(api){
   <div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('confirm','Confirmar plan')}</div>`));
 }
 function goalPage(api,inPlan){
-  const p=inPlan?draft:api.state.profile||{}, auto=preview({...p,overrides:{}});
+  const p=inPlan?draft:api.state.profile||{}, auto=preview({...p,overrides:{}},api.state);
   const field=([k,label,u,c])=>`<label class="goal-field"><i style="--ring:${c||'#a3b49f'}"></i><span>${label}<input type="number" name="${k}" step="any" min="${k==='kcal'?1:0}" placeholder="${auto[k]??'Sin meta'}" value="${esc(p.overrides?.[k]??(['water','sugar'].includes(k)?p[k]:null)??'')}" aria-label="${esc(label)}"></span><small>${u}</small></label>`;
   api.open('Objetivos nutricionales',planCard(`<form id="plan-goals" data-draft="${inPlan}"><h3>Editar objetivos diarios</h3><p class="plan-muted">Escribe tus valores o deja cada campo vacío para usar su estimación. Las calorías se indican antes de sumar el ejercicio.</p>
   <details class="credits"><summary>Ver evolución antes de ajustar</summary>${weightChart(api.state,today(),p.goalKg)}</details>${[fields[0],fields[2],fields[1],fields[3]].map(field).join('')}<details><summary>Ver nutrientes y agua</summary>${fields.slice(4).map(field).join('')}</details>
@@ -310,7 +321,7 @@ async function planAction(act,button,api){
       if(!positive(draft.goalKg)){api.toast('Indica un peso objetivo mayor que cero.');break;}
       if(Math.abs(draft.goalKg-draft.weightKg)<.005)draft.goalKg=draft.weightKg;
       if(draft.goalKg===draft.weightKg){draft.deadline=null;reviewPage(api);}else pacePage(api);break;
-    case 'profile-rate':draft.rateKg=Number(button.dataset.rate);document.getElementById('pace-range').value=toUnit(draft.rateKg,draft.planUnit);updateSimulation();break;
+    case 'profile-rate':draft.rateKg=Number(button.dataset.rate);document.getElementById('pace-range').value=toUnit(draft.rateKg,draft.planUnit);updateSimulation(api);break;
     case 'profile-review':reviewPage(api);break;
     case 'profile-automatic':
       await persist(api,(p,s)=>{if(calculatedDay(s,today(),p).kcal==null)return false;p.overrides={...p.overrides};delete p.overrides.kcal;});
