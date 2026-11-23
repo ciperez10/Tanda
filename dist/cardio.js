@@ -1,22 +1,47 @@
 import {currentWeight, dayKey, num, parseDay, uid} from './model.js';
 import {btn, esc} from './ui.js';
 
-// 2024 Adult Compendium. Codes 12020, 12145, 17190, 01016 and 17133.
+// 2024 Adult Compendium. Generic codes 12020, 12145, 17190, 01016 and 17131.
 const activities = {
   jog: ['Trotar a ritmo libre', 7.5, 'running'],
   run: ['Correr a ritmo libre', 10.5, 'running'],
+  runFlat: ['Correr en llano a ritmo continuo', null, 'running'],
+  walkFlat: ['Caminar en llano a ritmo continuo', null, 'walking'],
   walk: ['Caminar en llano a paso moderado', 3.8, 'walking'],
   cycle: ['Bicicleta a intensidad moderada', 7, 'bicycling'],
   stairs: ['Subir escaleras', 6.8, 'walking'],
   other: ['Otro cardio', null, null]
 };
 
-export function cardioEnergy(activity, minutes, kg, manual) {
+// Published speed bands in mph. Only match a reported band, at its published precision.
+const speedBands = {
+  runFlat: [[4,4.2,6.5],[4.3,4.8,7.8],[5,5.2,8.5],[5.5,5.8,9],[6,6.3,9.3],[6.7,6.7,10.5],[7,7,11],[7.5,7.5,11.8],[8,8,12],[8.6,8.6,12.5],[9,9,13],[9.3,9.6,14.8],[10,10,14.8],[11,11,16.8],[12,12,18.5],[13,13,19.8],[14,14,23]],
+  walkFlat: [[2,2.4,2.8],[2.5,2.5,3],[2.8,3.4,3.8],[3.5,3.9,4.8],[4,4.4,5.5],[4.5,4.9,7],[5,5.5,8.5]]
+};
+function activityMet(activity,minutes,km){
+  if (!speedBands[activity]) return activities[activity]?.[1]??null;
+  if (!(km>0 && minutes>0)) return null;
+  const mph=Math.round(km*60/minutes/1.609344*10)/10;
+  return speedBands[activity].find(([lo,hi])=>mph>=lo && mph<=hi)?.[2]??null;
+}
+
+export function cardioEnergy(activity, minutes, kg, manual, age, km) {
   if (Number.isFinite(manual) && manual >= 0) return manual;
-  const met = activities[activity]?.[1];
+  if (!Number.isInteger(age) || age<19 || age>59) return null;
+  const met = activityMet(activity, minutes, km);
   if (!met || !Number.isFinite(kg) || kg <= 0 || !Number.isFinite(minutes) || minutes <= 0) return null;
   // Subtract one resting MET; the daily baseline already includes resting energy.
   return Math.round((met - 1) * 3.5 * kg * minutes / 200);
+}
+
+function ageOnDay(state,day){
+  const profile=state.profile?.from<=day?state.profile:(state.profileVersions||[]).filter(p=>p.from<=day).at(-1);
+  return profile?.age;
+}
+
+function keepEstimate(record,day,activity,minutes,km,manual){
+  const c=record?.cardio;
+  return record?.activeKcal!=null && record.day===day && c?.activity===activity && c.minutes===minutes && c.km===km && c.manual===manual;
 }
 
 function readForm(form) {
@@ -33,18 +58,25 @@ function openCardio(api, existing) {
     <label class="form-line">Actividad<select name="activity">${options}</select></label>
     <label class="form-line">Nombre opcional<input name="title" maxlength="80" placeholder="Ej. Carrera en el parque" value="${esc(c?.title)}"></label>
     <label class="form-line">Fecha<input type="date" name="day" required max="${today}" value="${existing?.day||today}"></label>
-    <label class="form-line">Duración (min)<input name="minutes" type="number" inputmode="decimal" min="0.01" max="1440" step="any" required value="${c?.minutes??''}"></label>
+    <label class="form-line">Tiempo en movimiento (min)<input name="minutes" type="number" inputmode="decimal" min="0.01" max="1440" step="any" required value="${c?.minutes??''}"></label>
     <label class="form-line">Distancia (km)<input name="km" type="number" inputmode="decimal" min="0" step="any" placeholder="Opcional" value="${c?.km??''}"></label>
     <label class="form-line">Calorías activas (kcal)<input name="energy" type="number" inputmode="decimal" min="0" step="any" placeholder="Del reloj o la máquina" value="${c?.manual??''}"></label>
     <p class="plan-preview" role="status" id="cardio-preview"></p>${btn('cardio-save','Guardar cardio','check','button primary wide')}</form>`);
   const form = document.querySelector('#cardio-form');
   function preview() {
-    const {activity, minutes, day, manual} = readForm(form);
-    const kg = currentWeight(api.state,day), kcal = cardioEnergy(activity,minutes,kg,manual);
+    const {activity, minutes, day, manual, km} = readForm(form);
+    if(keepEstimate(existing,day,activity,minutes,km,manual)){
+      form.querySelector('#cardio-preview').textContent=num(existing.activeKcal)+' kcal activas guardadas en esta sesión.';
+      return;
+    }
+    const kg = currentWeight(api.state,day), age=ageOnDay(api.state,day);
+    const kcal = cardioEnergy(activity,minutes,kg,manual,age,km);
     form.querySelector('#cardio-preview').textContent = kcal != null
-      ? num(kcal)+' kcal activas '+(manual!=null?'introducidas':'estimadas con '+num(kg,2)+' kg y '+num(activities[activity][1])+' MET')
-      : !activities[activity][1]?'Introduce las calorías del dispositivo si las conoces.'
+      ? num(kcal)+' kcal activas '+(manual!=null?'introducidas':'estimadas con '+num(kg,2)+' kg y '+num(activityMet(activity,minutes,km))+' MET'+(speedBands[activity]?' según tu velocidad media.':' según la actividad elegida.'))
+      : activity==='other'?'Introduce las calorías activas del dispositivo si las conoces.'
+      : !Number.isInteger(age)||age<19||age>59?'Esta tabla requiere una edad registrada de 19 a 59 años. Puedes introducir las kcal activas de tu dispositivo.'
       : !kg?'Falta tu peso para esta fecha. Puedes guardar la sesión y completar las calorías después.'
+      : speedBands[activity]&&minutes>0?(!(km>0)?'Introduce la distancia recorrida.':'La tabla no incluye esa velocidad. Puedes introducir las kcal activas de tu dispositivo.')
       :'Introduce los minutos para ver la estimación.';
   }
   form.oninput = preview;
@@ -66,12 +98,15 @@ export async function cardioAction(act,button,api) {
     await api.change(s=>{
       const index=s.history.findIndex(w=>w.id===id), old=s.history[index];
       if (edit==='true' && !old) return;
-      const kg=currentWeight(s,day), activeKcal=cardioEnergy(activity,minutes,kg,manual);
+      const previous=old?.cardio;
+      const retain=keepEstimate(old,day,activity,minutes,km,manual);
+      const kg=retain?old.bodyKg:currentWeight(s,day);
+      const activeKcal=retain?old.activeKcal:cardioEnergy(activity,minutes,kg,manual,ageOnDay(s,day),km);
       const ended=old?.day===day?old.ended:Math.min(Date.now(),parseDay(day).getTime());
       const ms=minutes*60000;
       const record={...old,id,kind:'cardio',name:name||activities[activity][0],day,ended,ms,
         items:[],sets:0,volume:0,hasPhoto:old?.hasPhoto??false,bodyKg:kg,kcal:activeKcal,activeKcal,
-        cardio:{activity,title:name,minutes,km,manual,met:activities[activity][1]}};
+        cardio:{activity,title:name,minutes,km,manual,met:retain?previous.met:manual==null?activityMet(activity,minutes,km):null}};
       if (index===-1) s.history.push(record); else s.history[index]=record;
       s.history.sort((a,b)=>b.ended-a.ended);
       const gym=s.habits.find(h=>h.id==='gym');

@@ -55,7 +55,8 @@ function addRecord(tag,sources){
   if(attrs.get('type')!=='HKQuantityTypeIdentifierStepCount')return;
   const source=unescapeXML(attrs.get('sourceName')||'Fuente sin nombre');
   const value=Number(attrs.get('value')), date=(attrs.get('startDate')||'').match(/^(\d{4}-\d\d-\d\d)[ T]/)?.[1];
-  if(!date || dayKey(parseDay(date))!==date || !Number.isFinite(value)||value<0||!attrs.get('value'))return;
+  if(!date || dayKey(parseDay(date))!==date || !Number.isSafeInteger(value)||value<0||
+    !attrs.get('value')?.trim() || (attrs.has('unit') && attrs.get('unit')!=='count'))return;
   if(!sources.has(source))sources.set(source,new Map());
   const totals=sources.get(source);totals.set(date,(totals.get(date)||0)+value);
 }

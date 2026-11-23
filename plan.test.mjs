@@ -2,6 +2,17 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {nutritionDay} from './dist/profile.js';
 
+test('la solución reproduce el cambio de peso del modelo con ingesta constante desde el inicio',()=>{
+  const from='2026-11-23', deadline='2027-11-23';
+  const profile={from,age:40,heightCm:180,weightKg:80,goalKg:75,activity:'1.4',sex:'male',deadline};
+  const s={profile,weights:{'2027-02-01':79}};
+  const first=nutritionDay(s,from), later=nutritionDay(s,'2027-02-01');
+  const predictedKg=80+(first.base-first.maintenance)/22*(1-Math.exp(-365*22/9100));
+  assert.ok(Math.abs(predictedKg-75)<1e-8);
+  assert.equal(first.base,later.base);
+  assert.ok(later.maintenance<first.maintenance);
+});
+
 const day='2026-11-23';
 const adult={from:day, age:40, heightCm:180, weightKg:80, activity:'1.4', sex:'male'};
 const evaluate=(profile,state={})=>nutritionDay({profile,...state},day);

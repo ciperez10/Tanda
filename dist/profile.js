@@ -24,7 +24,8 @@ function calculatedDay(s, key, p) {
   const kg=currentWeight(s,key)??p?.weightKg;
   if (!p || ![kg,p.heightCm,p.age].every(positive) || !['female','male'].includes(p.sex)) return stop('Completa peso, estatura, edad y sexo en tu perfil.');
   if (p.age < 20 || p.age > 78 || p.special) return stop('Este cálculo combina referencias para adultos de 20 a 78 años fuera del embarazo y la lactancia.');
-  const rest = 10*kg+6.25*p.heightCm-5*p.age+(p.sex==='male'?5:-161);
+  const restingAt = weight => 10*weight+6.25*p.heightCm-5*p.age+(p.sex==='male'?5:-161);
+  const rest = restingAt(kg);
   if(rest<=0)return stop('Revisa las medidas y unidades de tu perfil.');
   result.rest=rest;
   if(!activities[p.activity])return stop('Elige tu actividad fuera del gimnasio en Mi perfil.');
@@ -33,27 +34,31 @@ function calculatedDay(s, key, p) {
   const delta = p.weightKg-p.goalKg;
   const heightM = p.heightCm/100;
   if (Math.min(kg,p.goalKg)/(heightM*heightM) < 18.5) return stop('Se necesita valoración individual para calcular una meta con este peso y estatura.');
-  let deficit=0;
+  let base=result.maintenance;
   const reached=delta>0 ? kg<=p.goalKg : delta<0 && kg>=p.goalKg;
   if (delta!==0 && !reached) {
     if (!p.deadline) return stop('Elige una fecha para alcanzar tu peso objetivo.');
     const days=dayNumber(p.deadline)-dayNumber(p.planStart||p.from);
     if (!(days>0) || key>p.deadline) return stop('Actualiza el peso, el objetivo y la fecha de tu plan.');
-    // Population-level approximation of Hall et al., 2011 (24 kcal/day per kg, one-year half-time).
-    deficit=24*delta/(1-Math.pow(0.5,days/365));
-    const limit=delta<0?500:Math.min(750,result.maintenance-Math.max(rest,p.sex==='male'?1500:1200));
-    if (Math.abs(deficit)>limit || delta/days*7>0.9) {
-      const minimumChange=24*Math.abs(delta);
+    // Hall–Chow linearized model under a sustained intake change from initial energy balance.
+    const expenditurePerKg=22, energyDensity=9100;
+    const timeConstant=energyDensity/expenditurePerKg;
+    const intakeChange=expenditurePerKg*delta/-Math.expm1(-days/timeConstant);
+    const initialMaintenance=restingAt(p.weightKg)*Number(p.activity);
+    const limit=delta<0?500:Math.min(750,initialMaintenance-Math.max(rest,p.sex==='male'?1500:1200));
+    if (Math.abs(intakeChange)>limit || delta/days*7>0.9) {
+      const minimumChange=expenditurePerKg*Math.abs(delta);
       if(limit>minimumChange){
-        const minDays=Math.ceil(Math.max(Math.log1p(-minimumChange/limit)/Math.log(.5)*365,delta*7/.9));
+        const minDays=Math.ceil(Math.max(-timeConstant*Math.log1p(-minimumChange/limit),delta*7/.9));
         const suggested=dayKey(addDays(parseDay(p.planStart||p.from),minDays));
         result.suggestedDate=suggested;
         return stop('Para este peso objetivo, amplía el plazo al '+dateText(suggested)+' o después.');
       }
       return stop('Elige un peso objetivo intermedio más cercano para calcular una meta moderada.');
     }
+    base=initialMaintenance-intakeChange;
   }
-  const base=rest*Number(p.activity)-deficit;
+  const deficit=result.maintenance-base;
   if (base<Math.max(rest,p.sex==='male'?1500:1200)) return stop('Este objetivo produciría una ingesta demasiado baja para la estimación. Revisa el plazo y el peso objetivo.');
   const kcal=Math.round(base+knownBurn);
   const reason=burned===null?'La meta suma las calorías activas conocidas. Quedan entrenamientos de este día sin una estimación.':'';
@@ -105,6 +110,7 @@ function measures(api,key) {
     ${row('Media de los últimos 7 días',mean.count?num(mean.kg,2)+' kg · '+mean.count+' de 7 días':'Sin pesajes')}
     ${weightChart(s,key,p?.goalKg)}<h3>Cómo se calcula tu día</h3>
     ${row('Reposo estimado',energy(t.rest))}${row('Sin entrenar, con actividad cotidiana',energy(t.maintenance))}
+    ${t.rest!=null?`<details class="credits"><summary>Datos usados para el gasto</summary><p>Mifflin–St Jeor · ${num(kg,2)} kg · ${num(p.heightCm,1)} cm · ${num(p.age)} años · ecuación ${p.sex==='male'?'masculina':'femenina'}.</p>${t.maintenance!=null?`<p>Actividad cotidiana seleccionada · ${activities[p.activity]} · factor ×${num(Number(p.activity),1)}. Para el total de 24 horas se suman las calorías activas registradas.</p>`:''}</details>`:''}
     ${p?.overrides?.kcal?row('Base fijada por ti',energy(t.base)):row(t.deficit<0?'Superávit estimado':'Déficit estimado',energy(Number.isFinite(t.deficit)?Math.abs(t.deficit):null))+row('Meta antes del ejercicio',energy(t.base))}
     ${row('Entrenamiento registrado',energy(t.knownBurn)+(t.burned==null?' · parcial':''))}${row('Meta del día',energy(t.kcal))}
     <p class="plan-muted">${esc(t.reason||'La actividad cotidiana y el gasto del ejercicio son estimaciones. Los pasos se muestran por separado.')}</p>
@@ -123,7 +129,8 @@ function profileForm(p, next=false) {
   ${next?'':'<button type="button" class="button wide" data-act="profile-plan">Ver mi plan</button><button type="button" class="button wide" data-act="profile-goals">Editar objetivos nutricionales</button>'}
   <details class="credits"><summary>Cómo se estiman tus metas</summary>
   <p>El peso objetivo y el plazo los eliges tú. Estimamos el gasto en reposo con edad, estatura, peso y sexo. Multiplicamos por un factor de actividad cotidiana de 1,4, 1,6 o 1,8 según tu elección. Añadimos las calorías activas de tus sesiones una vez. <a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener">Mifflin–St Jeor</a> · <a href="https://www.niddk.nih.gov/bwp" target="_blank" rel="noopener">NIDDK</a></p>
-  <p>Para el cambio de peso usamos una aproximación poblacional de 24 kcal por día por kilo de cambio a largo plazo, con un año para la mitad del cambio esperado. La fecha es orientativa. Para ganar peso, el plan limita el aporte adicional a 500 kcal diarias. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3880593/" target="_blank" rel="noopener">Hall y colaboradores</a> · <a href="https://www.nhs.uk/live-well/healthy-weight/managing-your-weight/healthy-ways-to-gain-weight/" target="_blank" rel="noopener">NHS</a></p>
+  <p>Para estimar una meta de comida usamos el modelo linealizado de Hall y Chow. Parte de un peso inicialmente estable y supone actividad habitual constante. Utiliza dos promedios poblacionales: 9.100 kcal/kg de cambio de peso y 22 kcal/día por kg de cambio. Es una aproximación para cambios modestos de peso. El gasto individual y la fecha real pueden diferir. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3127505/" target="_blank" rel="noopener">Hall y Chow, ecuación y parámetros</a></p>
+  <p>Como márgenes de planificación, Tanda limita el ajuste inicial a 750 kcal diarias de reducción o 500 de aumento y comprueba la ingesta resultante. Tus necesidades individuales pueden variar. <a href="https://www.nhs.uk/live-well/healthy-weight/managing-your-weight/healthy-ways-to-gain-weight/" target="_blank" rel="noopener">NHS, aumento de peso</a></p>
   <p>Como reparto orientativo usamos 50 % de carbohidratos, 20 % de proteína y 30 % de grasa. La meta de agua bebida y el límite de azúcar total son personales. <a href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html" target="_blank" rel="noopener">Rangos de referencia</a></p></details></form>`;
 }
 export async function profileAction(act,button,api) {

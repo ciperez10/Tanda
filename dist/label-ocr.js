@@ -35,7 +35,16 @@ export function parseNutritionLabel(text) {
     else found.set(name,{name,value,line});
   }
   const hundred=joined.match(perHundred);
-  let ambiguousBasis=!!(hundred&&perPortion.test(joined));
+  // "4 servings per container" is a count, not a nutrient column heading.
+  const packageColumn=rows.some(row=>{
+    const heading=normalize(row);
+    return /\b(?:per\s+(?:package|container)|por\s+envase)\b/.test(heading) &&
+      !/\b(?:servings|porciones|raciones)\s+(?:per|por)\b/.test(heading);
+  });
+  let ambiguousBasis=!!(hundred&&perPortion.test(joined)) ||
+    (packageColumn && (!!hundred||perPortion.test(joined)));
+  const hundredUnits=new Set([...joined.matchAll(/\b(?:por|per)\s*100\s*(g|ml)\b/g)].map(m=>m[1]));
+  if(hundredUnits.size>1)ambiguousBasis=true;
   // Prepared/unprepared columns may have different serving bases even without "100 g".
   if(/\b(?:preparado|as prepared)\b/.test(joined)&&/\b(?:sin preparar|en seco|as packaged|unprepared)\b/.test(joined))ambiguousBasis=true;
   for(const original of rows){
@@ -47,9 +56,10 @@ export function parseNutritionLabel(text) {
     if(serving){
       const descriptor=line.slice(serving[0].length).trim();
       if(/^\d/.test(descriptor)&&/\b(?:g|kg|mg|ml|l|oz|tazas?|cups?|unidades?|piezas?|pieces?|gramos?|grams?|cucharadas?|rebanadas?|slices?)\b/.test(descriptor.replace(/(\d)([a-z])/g,'$1 $2'))&&descriptor.length<=80){
-        if(!hundred)offer('serving',original.slice(serving[0].length).trim(),original);
-        const sizes=[...descriptor.matchAll(/(\d+(?:[.,]\d+)?)\s*(?:g|gramos?|grams?)\b/g)];
-        if(!hundred&&sizes.length===1)offer('grams',amount(sizes[0][1]),original);
+        if(!hundred&&!packageColumn)offer('serving',original.slice(serving[0].length).trim(),original);
+        const mass=descriptor.match(/^(\d+(?:[.,]\d+)?)\s*(?:g|gramos?|grams?)$/) ||
+          descriptor.match(/\(\s*(\d+(?:[.,]\d+)?)\s*(?:g|gramos?|grams?)\s*\)$/);
+        if(!hundred&&!packageColumn&&mass)offer('grams',amount(mass[1]),original);
       }
     }
     if(ambiguousBasis||/[<>≤≥]|menos de|less than|trazas/.test(line))continue;
@@ -78,6 +88,10 @@ export function parseNutritionLabel(text) {
   if(hundred&&!ambiguousBasis){
     offer('serving','100 '+hundred[1],hundred[0]);
     if(hundred[1]==='g')offer('grams',100,hundred[0]);
+  }
+  if(packageColumn&&!ambiguousBasis){
+    found.delete('pack');
+    offer('serving','1 envase completo','Valores por envase');
   }
   return {fields:[...found.values()],ambiguousBasis};
 }

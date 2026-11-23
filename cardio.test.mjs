@@ -4,8 +4,21 @@ import {cardioAction,cardioEnergy} from './dist/cardio.js';
 import {nutritionDay} from './dist/profile.js';
 import {markedDays} from './dist/habits.js';
 
+test('velocidad observada, población y rangos publicados limitan la estimación',()=>{
+  const km=mph=>mph*1.609344/2;
+  assert.equal(cardioEnergy('runFlat',30,70,null,19,km(5)),276);
+  assert.equal(cardioEnergy('runFlat',30,70,null,59,km(6)),305);
+  assert.equal(cardioEnergy('walkFlat',30,70,null,40,km(3)),103);
+  assert.equal(cardioEnergy('runFlat',30,70,null,40,km(5.4)),null);
+  assert.equal(cardioEnergy('walkFlat',30,70,null,40,null),null);
+  for(const age of [undefined,18,60]) {
+    assert.equal(cardioEnergy('jog',30,70,null,age),null);
+    assert.equal(cardioEnergy('jog',30,70,150,age),150);
+  }
+});
+
 test('el gasto neto del trote descuenta el reposo y respeta las lecturas manuales',()=>{
-  assert.equal(cardioEnergy('jog',30,70,null),239);
+  assert.equal(cardioEnergy('jog',30,70,null,40),239);
   assert.equal(cardioEnergy('jog',30,70,0),0);
   assert.equal(cardioEnergy('other',30,null,123),123);
   assert.equal(cardioEnergy('run',30,null,null),null);
@@ -13,7 +26,7 @@ test('el gasto neto del trote descuenta el reposo y respeta las lecturas manuale
 });
 
 test('guardar, reintentar y editar cardio actualiza una sola sesión y su día',async()=>{
-  const state={history:[],weights:{'2026-01-01':70},habits:[{id:'gym',days:[],omitted:['2026-01-02']}]};
+  const state={profile:{age:40,from:'2026-01-01'},history:[],weights:{'2026-01-01':70},habits:[{id:'gym',days:[],omitted:['2026-01-02']}]};
   const api={state,change:async fn=>fn(state),close(){},render(){},pulse(){},toast(){}};
   const fields={day:{value:'2026-01-02'},activity:{value:'jog'},title:{value:'Parque'},
     minutes:{valueAsNumber:30},km:{value:'4',valueAsNumber:4},energy:{value:''}};
