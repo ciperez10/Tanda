@@ -1,0 +1,60 @@
+import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
+import { dirname, join, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), 'dist');
+async function walk(dir) {
+  const files = [];
+  for (const entry of await readdir(dir, {withFileTypes:true})) {
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) files.push(...await walk(path));
+    else if (entry.name !== 'sw.js') files.push(path);
+  }
+  return files;
+}
+const files = (await walk(root)).sort();
+const paths = files.map(p => './' + relative(root, p).replaceAll('\\', '/'));
+const hash = createHash('sha256');
+for (let i=0; i<files.length; i++) hash.update(paths[i]).update(await readFile(files[i]));
+const revision = hash.digest('hex').slice(0, 14);
+const worker = [
+  'const PREFIX = "tanda-offline:" + self.registration.scope + ":";',
+  'const CACHE = PREFIX + ' + JSON.stringify(revision) + ';',
+  'const FILES = ' + JSON.stringify(paths, null, 2) + ';',
+  'const home = new URL("./index.html", self.registration.scope).href;',
+  'const urls = new Set(FILES.map(p => new URL(p, self.registration.scope).href));',
+  'self.addEventListener("install", event => {',
+  '  event.waitUntil((async () => {',
+  '    const cache = await caches.open(CACHE);',
+  '    await Promise.all([...urls].map(async url => {',
+  '      const response = await fetch(new Request(url, {cache:"reload", credentials:"same-origin"}));',
+  '      const isHTML = (response.headers.get("Content-Type") || "").includes("text/html");',
+  '      if (!response.ok || (isHTML && url !== home)) throw new Error("Recurso sin descargar");',
+  '      await cache.put(url, response);',
+  '    }));',
+  '    await self.skipWaiting();',
+  '  })());',
+  '});',
+  'self.addEventListener("activate", event => {',
+  '  event.waitUntil((async () => {',
+  '    for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);',
+  '    await self.clients.claim();',
+  '  })());',
+  '});',
+  'self.addEventListener("fetch", event => {',
+  '  const req = event.request;',
+  '  if (req.method !== "GET") return;',
+  '  const url = new URL(req.url);',
+  '  if (url.origin !== self.location.origin) return;',
+  '  const root = new URL("./", self.registration.scope).pathname;',
+  '  const isHome = req.mode === "navigate" && [root,root+"index.html"].includes(url.pathname);',
+  '  url.search = ""; url.hash = "";',
+  '  if (isHome || urls.has(url.href)) {',
+  '    event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(isHome ? home : url.href)) || fetch(req)));',
+  '  }',
+  '});',
+  ''
+].join('\n');
+await writeFile(join(root, 'sw.js'), worker);
+console.log(paths.length + ' recursos locales · ' + revision);

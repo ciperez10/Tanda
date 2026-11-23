@@ -1,0 +1,109 @@
+import { CATALOG, TYPES, addDays, clock, countWeek, dayKey, duration, fromKg, fullDate, grouped, num, parseDay, plural, shortDate, totals, weekStart, weightText } from './model.js';
+import { habitStreak, habitsPage, markedDays, ruleAt } from './habits.js';
+import { brandMark, btn, cap, esc, ib, ic, photo, thumb } from './ui.js';
+
+export function offlineText(status) {
+  return {ready:'Lista sin conexión', pending:'Preparando modo sin conexión', error:'Modo sin conexión pendiente'}[status];
+}
+function nav(active, mobile) {
+  return `<nav class="${mobile?'bottom-nav':'top-nav'}" aria-label="${mobile?'Navegación móvil':'Navegación principal'}">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['historial','history','Historial']].map(([id,icon,label])=>`<button data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
+}
+const dateLine = () => cap(new Intl.DateTimeFormat('es-DO', {weekday:'long', day:'numeric', month:'long'}).format(new Date()));
+function weekPanel(s) {
+  const h=s.habits.find(x=>x.id==='gym'), marked=markedDays(h,s.history), today=new Date(), key=dayKey(today), start=weekStart(today);
+  const count=countWeek([...marked],start), target=ruleAt(h,key).n, st=habitStreak(h,marked,key);
+  const days=Array.from({length:7},(_,i)=>{
+    const d=addDays(start,i), k=dayKey(d);
+    return `<div class="day-cell ${k===key?'today':''} ${marked.has(k)?'marked':''}" aria-label="${shortDate(d)}${marked.has(k)?', entrenado':''}"><small>${['Lu','Ma','Mi','Ju','Vi','Sá','Do'][i]}</small><b>${marked.has(k)?ic('check',18):d.getDate()}</b></div>`;
+  }).join('');
+  return `<aside class="home-side"><section class="panel week-panel"><div class="panel-title"><h2>Mi semana</h2><span class="square-icon">${ic('calendar')}</span></div>
+    <p class="week-range">${shortDate(start)} – ${shortDate(addDays(start,6))}</p>
+    <div class="week-value"><b>${count}</b><span>/ ${target}</span></div><p class="week-label">Días de gimnasio</p>
+    <div class="goal-bars" aria-label="${count} de ${target} días">${Array.from({length:target},(_,i)=>`<i class="${i<count?'filled':''}"></i>`).join('')}</div>
+    <div class="week-strip">${days}</div><button class="panel-link" data-act="nav" data-to="habitos">Ver mis hábitos ${ic('right',16)}</button></section>
+    <section class="streak-card"><div class="streak-icon">${ic('fire',35)}</div><div><h2>Racha de gimnasio</h2><p><b>${st.current}</b> ${plural(st.current,'día','días')}</p></div></section></aside>`;
+}
+const counts = items => ({count:items.length, sets:items.reduce((n,x)=>n+x.sets.length,0)});
+export function itemList(items, active) {
+  let index=0;
+  return grouped(items).map(block=>`<div class="exercise-block ${block.length>1?'super':''}">${block.length>1?`<div class="group-label">${ic('link',14)} Superserie</div>`:''}
+    ${block.map(x=>{const e=CATALOG[x.code]; ++index;
+      return `<button class="exercise-row" data-act="${active?'jump-exercise':'preview'}" data-id="${x.id}"><span class="row-n">${String(index).padStart(2,'0')}</span>${thumb(x.code)}<span class="row-title"><strong>${esc(e.name)}</strong><small>${esc(e.gear)} <i>·</i> ${x.sets.length} ${plural(x.sets.length,'serie','series')}</small></span>${ic('right',17)}</button>`;}).join('')}</div>`).join('');
+}
+function home(s) {
+  const a=s.active, plan=a||s.routine, c=counts(plan.items);
+  return `<div class="page-head"><div><div class="date-line">${ic('calendar',16)}${dateLine()}</div><h1>Mi entrenamiento</h1></div></div>
+    <div class="dashboard"><div class="home-main"><section class="routine-hero"><div class="hero-top"><span class="hero-tag"><i></i>${a?'Sesión en curso':'Rutina actual'}</span>
+      ${!a?btn('routines','Cambiar rutina','replace','hero-change'):''}</div><div class="hero-content"><h2>${esc(plan.name)}</h2>
+      <div class="hero-meta"><span>${ic('train',17)}${c.count} ${plural(c.count,'ejercicio','ejercicios')}</span><i></i><span>${ic('layers',17)}${c.sets} ${plural(c.sets,'serie','series')}</span></div>
+      ${btn(a?'resume':'start',a?'Continuar sesión':'Iniciar entrenamiento','play','button primary hero-cta',!plan.items.length&&!a?'disabled':'')}</div></section>
+      <section class="panel routine-list"><div class="panel-title"><h2>Orden de ejercicios</h2>${btn('catalog','Añadir','plus','button small',`data-context="${a?'active':'routine'}"`)}</div>
+      ${itemList(plan.items,!!a) || '<p class="empty compact">Añade el primer ejercicio de tu rutina.</p>'}</section></div>${weekPanel(s)}</div>`;
+}
+export function movement(item, frame) {
+  const e=CATALOG[item.code];
+  return `<div class="movement-photo"><img src="${photo(item.code,frame)}" alt="${esc(e.name)}, posición ${frame} de 2"><button class="frame-button" data-act="frame" aria-label="Ver la otra posición de ${esc(e.name)}">${ic('replace',15)} Posición ${frame}/2</button></div>`;
+}
+export function actions(item,ctx) {
+  const attrs=`data-id="${item.id}" data-context="${ctx}"`;
+  return `<div class="exercise-actions">${btn('rest-config',clock(item.rest*1000),'timer','button small',attrs)}${btn('remove-exercise','Borrar','trash','button small',attrs)}${btn('more','Más','dots','button small',attrs)}</div>`;
+}
+function carousel(a) {
+  let index=0;
+  return `<div class="exercise-scroll" aria-label="Orden de ejercicios">${grouped(a.items).map(group=>`<div class="sequence-group ${group.length>1?'super':''}" ${group.length>1?'role="group" aria-label="Superserie"':''}>${group.map(x=>{
+    const active=x.id===a.selected, n=++index;
+    return `<button class="sequence-item ${active?'selected':''}" data-act="select-exercise" data-id="${x.id}" aria-pressed="${active}" aria-label="Ejercicio ${n}, ${esc(CATALOG[x.code].name)}"><img src="${photo(x.code)}" alt=""><span>${n}</span></button>`;
+  }).join('')}</div>`).join('')}${ib('catalog','plus','Añadir ejercicio','data-context="active"')}</div>`;
+}
+function setsPanel(item) {
+  const attrs=`data-id="${item.id}"`;
+  const completed=item.sets.filter(s=>s.done).length;
+  return `<section class="panel sets-panel"><div class="panel-title"><h2>Series</h2><div class="segmented" aria-label="Unidad de peso">${['lbs','kg'].map(u=>`<button data-act="unit" ${attrs} data-value="${u}" class="${item.unit===u?'on':''}" aria-pressed="${item.unit===u}">${u}</button>`).join('')}</div></div>
+    <div class="set-grid set-head"><span>Serie</span><span>Peso (${item.unit})</span><span>Repes</span><span class="sr">Completada</span></div>
+    ${item.sets.map((s,i)=>{const a=`${attrs} data-set="${s.id}"`;
+    return `<div class="set-grid set-row ${s.done?'checked':''}"><button class="set-type ${s.type}" data-act="set-type" ${a} aria-label="Tipo de la serie ${i+1}, ${TYPES[s.type].name}">${s.type==='normal'?i+1:TYPES[s.type].mark}</button>
+      <input class="number-box" data-field="weight" inputmode="decimal" autocomplete="off" ${a} aria-label="Peso de la serie ${i+1} en ${item.unit}" value="${weightText(s.kg,item.unit)}">
+      <input class="number-box" data-field="reps" inputmode="numeric" autocomplete="off" ${a} aria-label="Repeticiones de la serie ${i+1}" value="${s.reps??''}">
+      <button class="set-check" data-act="toggle-set" ${a} aria-pressed="${s.done}" aria-label="${s.done?'Desmarcar':'Completar'} serie ${i+1}">${ic('check',19)}</button></div>`;
+    }).join('')}
+    ${btn('add-set','Añadir serie','plus','button add-set',attrs)}<p class="set-count">${completed} de ${item.sets.length} completadas</p></section>`;
+}
+function session(s,ui) {
+  const a=s.active, item=a.items.find(x=>x.id===a.selected)||a.items[0];
+  return `<div class="session-head"><div>${btn('home','Entrenar','left','back-link')}<h1>${esc(a.name)}</h1></div><div class="session-tools"><span class="timer-label">${ic('timer',18)}<b data-elapsed>${clock(Date.now()-a.started)}</b></span>${btn('finish','Terminar','check','button primary')}</div></div>
+    ${carousel(a)}${item?`<div class="session-grid"><section class="panel current-exercise">${movement(item,ui.frame)}<div class="exercise-info"><div class="detail-date">Ejercicio ${a.items.indexOf(item)+1} de ${a.items.length}${item.group?' · Superserie':''}</div><h2>${esc(CATALOG[item.code].name)}</h2><p>${esc(CATALOG[item.code].gear)} <i>·</i> ${esc(CATALOG[item.code].muscle)}</p>${actions(item,'active')}</div></section>${setsPanel(item)}</div>`:`<div class="empty">${ic('train',34)}<h2>Añade tu primer ejercicio</h2>${btn('catalog','Elegir ejercicio','plus','button primary','data-context="active"')}</div>`}
+    <div class="rest-dock" id="rest-dock" ${!a.restEnd||a.restEnd<=Date.now()?'hidden':''}><div class="rest-title">${ic('moon',21)}<span>Descanso<b data-rest>00:00</b></span></div>
+    <button data-act="adjust-rest" data-value="-15" aria-label="Restar 15 segundos">−15 s</button><button data-act="adjust-rest" data-value="15" aria-label="Sumar 15 segundos">+15 s</button><button class="rest-skip" data-act="skip-rest" aria-label="Omitir descanso">${ic('skip',20)}</button></div>`;
+}
+function metrics(m,unit) {
+  return `<div class="metrics">${[['timer','Duración',duration(m.ms)],['train','Volumen',num(fromKg(m.volume,unit))+' '+unit],['layers','Series',m.sets],['fire','Kcal est.',num(m.kcal,0)]].map(([icon,label,value])=>`<div>${ic(icon,18)}<small>${label}</small><strong>${value}</strong></div>`).join('')}</div>`;
+}
+function photoInput(w) {
+  return `<label class="progress-photo ${w.hasPhoto?'with-photo':''}">${w.hasPhoto?`<img data-photo="${w.id}" alt="Foto de progreso de ${esc(w.name)}">`:''}<span>${ic('camera',22)} ${w.hasPhoto?'Cambiar foto':'Añadir foto de progreso'}</span><input type="file" accept="image/*" data-field="photo" data-id="${w.id}" aria-label="${w.hasPhoto?'Cambiar':'Añadir'} foto de progreso"></label>`;
+}
+function summary(s) {
+  const a=s.active, m=totals(a,s.settings.bodyKg);
+  return `<div class="narrow"><div class="page-head"><div>${btn('back-session','Volver a la sesión','left','back-link')}<h1>Resumen de sesión</h1></div></div>
+    <section class="panel summary-panel"><div class="summary-title"><span class="square-icon accent">${ic('check',22)}</span><h2>Entrenamiento completado</h2></div>
+    <label class="field-label">Nombre del entrenamiento<input data-field="workout-name" value="${esc(a.name)}" maxlength="80"></label>${metrics(m,s.settings.unit)}
+    <div class="summary-date">${ic('calendar',18)} ${fullDate(new Date(a.ended))}</div>
+    <p class="kcal-help">Calorías estimadas con ${num(s.settings.bodyKg)} kg. <button type="button" data-act="settings">Ajustar peso</button></p>
+    ${photoInput(a)}${btn('save-workout','Guardar entrenamiento','check','button primary wide')}${btn('discard','Descartar sesión','','text-danger wide')}</section></div>`;
+}
+function historyPage(s,ui) {
+  const list=ui.historyTab==='photos'?s.history.filter(w=>w.hasPhoto):s.history;
+  return `<div class="page-head"><div><div class="date-line">${ic('history',16)}${s.history.length} ${plural(s.history.length,'sesión guardada','sesiones guardadas')}</div><h1>Mi historial</h1></div><div class="segmented filter">${[['sessions','Sesiones'],['photos','Fotos']].map(([v,label])=>`<button data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${label}</button>`).join('')}</div></div>
+    ${list.length?`<div class="history-list ${ui.historyTab==='photos'?'photo-gallery':''}">${list.map(w=>ui.historyTab==='photos'?`<button class="gallery-photo" data-act="record" data-id="${w.id}"><img data-photo="${w.id}" alt="Foto de ${esc(w.name)}"><span>${shortDate(parseDay(w.day))} · ${esc(w.name)}</span></button>`:`<button class="history-row panel" data-act="record" data-id="${w.id}"><span class="history-date"><small>${new Intl.DateTimeFormat('es-DO',{month:'short'}).format(parseDay(w.day))}</small><b>${parseDay(w.day).getDate()}</b></span><span class="row-title"><strong>${esc(w.name)}</strong><small>${duration(w.ms)} <i>·</i> ${num(fromKg(w.volume,s.settings.unit))} ${s.settings.unit} <i>·</i> ${w.sets} ${plural(w.sets,'serie','series')}</small></span>${w.hasPhoto?ic('photo',18):''}${ic('right',17)}</button>`).join('')}</div>`:
+    `<section class="panel empty">${ic(ui.historyTab==='photos'?'camera':'history',38)}<h2>${ui.historyTab==='photos'?'Tus fotos de progreso':'Tu primera sesión empieza aquí'}</h2><p>${ui.historyTab==='photos'?'Añade una foto al terminar un entrenamiento para verla aquí.':'Al guardar un entrenamiento podrás volver a ver sus series, pesos y duración.'}</p>${btn('nav','Ir a entrenar','train','button','data-to="entrenar"')}</section>`}`;
+}
+function recordPage(s,w) {
+  return `<div class="narrow"><div class="page-head"><div>${btn('nav','Historial','left','back-link','data-to="historial"')}<h1>${esc(w.name)}</h1></div></div><section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">Estimación de calorías con ${num(w.bodyKg)} kg de peso corporal.</p>
+    <h2>Series completadas</h2><div class="record-exercises">${grouped(w.items).map(group=>`<div class="exercise-block ${group.length>1?'super':''}">${group.length>1?'<div class="group-label">Superserie</div>':''}${group.map(x=>`<div class="record-exercise">${thumb(x.code)}<div><strong>${esc(CATALOG[x.code].name)}</strong>${x.sets.map((t,i)=>`<small>${i+1}. ${TYPES[t.type].name} · ${num(fromKg(t.kg,x.unit),2)} ${x.unit} × ${t.reps}</small>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>${photoInput(w)}</section></div>`;
+}
+export function page(s,route,arg,ui) {
+  const active=route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';
+  const main=route==='habitos'?habitsPage(s,ui):route==='historial'?historyPage(s,ui):route==='registro'?recordPage(s,s.history.find(w=>w.id===arg)):route==='resumen'?summary(s):route==='sesion'?session(s,ui):home(s);
+  return `<header class="app-header"><div class="header-inner"><button class="brand" data-act="home" aria-label="Tanda, inicio">${brandMark}<span>Tanda</span></button>${nav(active,false)}
+   <div class="header-tools"><button class="offline-label" data-act="settings" aria-label="${offlineText(ui.offline)}">${ic('offline',16)}<span data-offline>${offlineText(ui.offline)}</span></button>${ib('settings','gear','Ajustes')}</div></div></header>
+   <main id="main" class="content ${route==='sesion'?'session-page':''}">${main}</main>${nav(active,true)}`;
+}

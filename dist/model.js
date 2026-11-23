@@ -1,0 +1,171 @@
+export const CATALOG = {
+  goblet:   { name: 'Sentadilla goblet', gear: 'Mancuerna', muscle: 'Cuádriceps', reps: 10 },
+  rdl:      { name: 'Peso muerto rumano', gear: 'Mancuernas', muscle: 'Isquiotibiales', reps: 10 },
+  hipthrust:{ name: 'Hip thrust', gear: 'Barra', muscle: 'Glúteos', reps: 12 },
+  lunge:    { name: 'Zancadas', gear: 'Mancuernas', muscle: 'Cuádriceps', reps: 10 },
+  bench:    { name: 'Press de banca', gear: 'Barra', muscle: 'Pecho', reps: 8 },
+  row:      { name: 'Remo a una mano', gear: 'Mancuerna', muscle: 'Espalda', reps: 10 },
+  shoulder: { name: 'Press de hombros', gear: 'Mancuernas', muscle: 'Hombros', reps: 10 },
+  curl:     { name: 'Curl de bíceps', gear: 'Mancuernas', muscle: 'Bíceps', reps: 12 },
+  pushup:   { name: 'Flexiones', gear: 'Peso corporal', muscle: 'Pecho', reps: 10 },
+  pulldown: { name: 'Jalón al pecho', gear: 'Polea', muscle: 'Espalda', reps: 10 },
+  lateral:  { name: 'Elevaciones laterales', gear: 'Mancuernas', muscle: 'Hombros', reps: 12 },
+  calf:     { name: 'Elevación de talones', gear: 'Mancuernas', muscle: 'Pantorrillas', reps: 15 }
+};
+export const ROUTINES = [
+  { name: 'Tren inferior', ids: ['goblet', 'rdl', 'hipthrust'] },
+  { name: 'Tren superior', ids: ['bench', 'row', 'shoulder', 'curl'] },
+  { name: 'Cuerpo completo', ids: ['goblet', 'pushup', 'row', 'rdl'] }
+];
+export const TYPES = {
+  normal: { name: 'Normal', mark: 'N', detail: 'La serie habitual de trabajo.' },
+  warm:   { name: 'Calentamiento', mark: 'W', detail: 'Una serie de preparación.' },
+  drop:   { name: 'Descendente', mark: 'D', detail: 'La carga baja durante la serie.' },
+  fail:   { name: 'Al fallo', mark: 'F', detail: 'Hasta la última repetición posible.' }
+};
+export const uid = () => crypto.randomUUID();
+export const num = (n, digits = 1) => new Intl.NumberFormat('es-DO', { maximumFractionDigits: digits }).format(n);
+export const plural = (n, one, many) => n === 1 ? one : many;
+const LB = 0.45359237;
+export const inKg = (value, unit) => unit === 'lbs' ? value * LB : value;
+export const fromKg = (value, unit) => unit === 'lbs' ? value / LB : value;
+export const weightText = (kg, unit) => kg == null ? '' : String(Number(fromKg(kg, unit).toFixed(2)));
+export function makeSet(reps, kg = 0, type = 'normal') {
+  return { id: uid(), reps, kg, type, done: false };
+}
+export function makeExercise(code, unit) {
+  return { id: uid(), code, unit, rest: 90, group: null, sets: Array.from({ length: 3 }, () => makeSet(CATALOG[code].reps)) };
+}
+export function makeRoutine(template, unit) {
+  return { name: template.name, items: template.ids.map(code => makeExercise(code, unit)) };
+}
+export function initialState() {
+  return {
+    settings: { unit: 'lbs', bodyKg: 70 },
+    routine: makeRoutine(ROUTINES[0], 'lbs'), active: null, history: [],
+    habits: [{
+      id: 'gym', name: 'Días de gimnasio', type: 'good', color: 'orange', icon: '🏋️',
+      view: 'simple', start: dayKey(new Date()), days: [], omitted: [],
+      rules: [{ from: dayKey(new Date()), mode: 'weekly', n: 3 }]
+    }]
+  };
+}
+export function cleanPlan(items) {
+  return items.map(item => ({ ...item, id: uid(), sets: item.sets.map(s => ({ ...s, id: uid(), done: false })) }));
+}
+export function startSession(state, now = Date.now()) {
+  if (state.active || !state.routine.items.length) return;
+  const items = cleanPlan(state.routine.items);
+  state.active = {
+    id: uid(), name: state.routine.name, items, selected: items[0].id,
+    started: now, ended: null, restEnd: null, restSet: null, hasPhoto: false
+  };
+}
+export function totals(workout, bodyKg) {
+  let volume = 0, sets = 0;
+  for (const item of workout.items) for (const set of item.sets) {
+    if (set.done) { sets++; volume += (set.kg || 0) * set.reps; }
+  }
+  const ms = Math.max(0, (workout.ended ?? Date.now()) - workout.started - (workout.pausedMs || 0));
+  return { sets, volume, ms, kcal: Math.round(3.5 * 0.0175 * bodyKg * ms / 60000) };
+}
+export function finishSession(state, id) {
+  const a = state.active;
+  if (!a || a.id !== id || a.ended == null) return;
+  const metrics = totals(a, state.settings.bodyKg);
+  if (!metrics.sets) return;
+  const record = {
+    id: a.id, name: a.name.trim() || 'Mi entrenamiento', started: a.started, ended: a.ended,
+    day: dayKey(new Date(a.ended)), bodyKg: state.settings.bodyKg, ...metrics, hasPhoto: a.hasPhoto,
+    items: a.items.map(item => ({ ...item, sets: item.sets.filter(s => s.done) })).filter(item => item.sets.length)
+  };
+  state.history.unshift(record);
+  const gym = state.habits.find(h => h.id === 'gym');
+  if (gym) gym.omitted = (gym.omitted || []).filter(d => d !== record.day);
+  state.routine = { name: record.name, items: cleanPlan(a.items) };
+  state.active = null;
+}
+export function grouped(items) {
+  const result = [];
+  for (const item of items) {
+    const last = result[result.length - 1];
+    if (item.group && last?.[0].group === item.group) last.push(item);
+    else result.push([item]);
+  }
+  return result;
+}
+export function tidyGroups(items) {
+  const counts = new Map();
+  for (const x of items) counts.set(x.group, (counts.get(x.group) || 0) + 1);
+  for (const x of items) if (x.group && counts.get(x.group) < 2) x.group = null;
+}
+export function setGroup(plan, anchorId, ids) {
+  const chosen = plan.items.filter(x => ids.includes(x.id));
+  const anchor = plan.items.find(x => x.id === anchorId);
+  if (!anchor || !chosen.includes(anchor) || chosen.length < 2) return;
+  const old = anchor.group;
+  const group = uid();
+  const first = plan.items.findIndex(x => chosen.includes(x));
+  if (old) for (const x of plan.items) if (x.group === old) x.group = null;
+  for (const x of chosen) x.group = group;
+  const before = plan.items.slice(0, first);
+  const after = plan.items.slice(first).filter(x => x.group !== group);
+  plan.items = [...before, ...chosen, ...after];
+  // A moved partner can divide another group. Keep its remaining partners together.
+  const seen = new Set();
+  plan.items = plan.items.flatMap(x => {
+    if (!x.group) return [x];
+    if (seen.has(x.group)) return [];
+    seen.add(x.group);
+    return plan.items.filter(y => y.group === x.group);
+  });
+  tidyGroups(plan.items);
+}
+export function moveBlock(plan, id, delta) {
+  const blocks = grouped(plan.items);
+  const index = blocks.findIndex(block => block.some(x => x.id === id));
+  if (index < 0 || !blocks[index + delta]) return;
+  [blocks[index], blocks[index + delta]] = [blocks[index + delta], blocks[index]];
+  plan.items = blocks.flat();
+}
+export function toggleSet(a, item, set, now = Date.now()) {
+  if (!set.done && (!Number.isInteger(set.reps) || set.reps < 1 || set.kg == null)) return false;
+  set.done = !set.done;
+  if (!set.done) {
+    if (a.restSet === set.id) { a.restEnd = null; a.restSet = null; }
+    return true;
+  }
+  if (item.group) {
+    const partners = a.items.filter(x => x.group === item.group);
+    const at = partners.indexOf(item);
+    const completed = item.sets.filter(s => s.done).length;
+    const next = [...partners.slice(at + 1), ...partners.slice(0, at)].find(x => x.sets.some(s => !s.done) && x.sets.filter(s => s.done).length < completed);
+    if (next) { a.selected = next.id; a.restEnd = null; a.restSet = null; return true; }
+  }
+  a.restEnd = item.rest ? now + item.rest * 1000 : null;
+  a.restSet = a.restEnd ? set.id : null;
+  return true;
+}
+export function clock(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const pad = n => String(n).padStart(2, '0');
+  const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60;
+  return (h ? h + ':' : '') + pad(m) + ':' + pad(total % 60);
+}
+export function duration(ms) {
+  const sec = Math.floor(ms / 1000);
+  if (sec < 60) return sec + ' s';
+  const min = Math.floor(sec / 60);
+  return min < 60 ? min + ' min' : Math.floor(min / 60) + ' h ' + min % 60 + ' min';
+}
+export const shortDate = d => new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'short' }).format(d);
+export const fullDate = d => new Intl.DateTimeFormat('es-DO', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit' }).format(d);
+export const dayKey = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+export const parseDay = key => new Date(key + 'T12:00:00');
+export function addDays(d, days) { const a = new Date(d); a.setDate(a.getDate() + days); return a; }
+export function weekStart(d) { return addDays(d, -((d.getDay() + 6) % 7)); }
+export const dayNumber = key => Date.parse(key + 'T00:00:00Z') / 86400000;
+export const countWeek = (dates, start) => {
+  const first = dayKey(start), last = dayKey(addDays(start, 6));
+  return dates.filter(d => d >= first && d <= last).length;
+};

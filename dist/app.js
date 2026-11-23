@@ -1,0 +1,422 @@
+import { CATALOG, ROUTINES, TYPES, addDays, clock, dayKey, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, setGroup, startSession, tidyGroups, toggleSet, uid } from './model.js';
+import { changeState, photoBlob, readPhoto, readState } from './db.js';
+import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
+import { filterCatalog, planFor, sheetContent } from './dialogs.js';
+import { offlineText, page } from './views.js';
+
+const app = document.getElementById('app'), sheet = document.getElementById('sheet');
+const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', flash: '' };
+let state, modal, trigger, edits = Promise.resolve(), photoJob, toastTimer, flashTimer;
+let lastDay = ui.day, channel;
+try { channel = new BroadcastChannel('tanda-journal'); } catch {}
+const photoURLs = new Map();
+function toast(message) {
+  if (sheet.open) {
+    let note=sheet.querySelector('.sheet-notice');
+    if (!note) { note=document.createElement('p'); note.className='sheet-notice'; note.setAttribute('role','status'); sheet.append(note); }
+    note.textContent=message; note.scrollIntoView({block:'nearest'}); return;
+  }
+  const node = document.getElementById('toast');
+  node.textContent = message; node.classList.add('visible');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove('visible'), 3000);
+}
+function saveError(err) {
+  if (err?.name === 'QuotaExceededError') toast('El dispositivo está lleno. Libera espacio y vuelve a guardar.');
+  else toast('No se pudo guardar el cambio. Vuelve a intentarlo.');
+}
+function change(edit) {
+  const job = edits.then(() => changeState(edit)).then(result => {
+    state = result; channel?.postMessage('changed');
+  });
+  edits = job.catch(() => {});
+  return job;
+}
+function path() {
+  let [route,arg] = location.hash.slice(1).split('/');
+  if (!route) route = state.active ? state.active.ended == null ? 'sesion' : 'resumen' : 'entrenar';
+  if (route === 'sesion' || route === 'resumen') route = state.active ? state.active.ended == null ? 'sesion' : 'resumen' : 'entrenar';
+  if (route === 'registro' && !state.history.some(w=>w.id===arg)) route='historial';
+  if (!['entrenar','sesion','resumen','habitos','historial','registro'].includes(route)) route='entrenar';
+  return [route,arg];
+}
+function moveTo(route, replace = false) {
+  closeSheet(false);
+  if (location.hash !== '#'+route) history[replace?'replaceState':'pushState'](null,'','#'+route);
+  ui.frame=1; render(); window.scrollTo(0,0);
+}
+function tick() {
+  const a=state?.active, now=Date.now(), elapsed=app.querySelector('[data-elapsed]');
+  if (elapsed && a) elapsed.textContent=clock(now-a.started-(a.pausedMs||0));
+  const dock=document.getElementById('rest-dock');
+  if (dock && a) {
+    dock.hidden=!a.restEnd || a.restEnd<=now;
+    if (!dock.hidden) dock.querySelector('[data-rest]').textContent=clock(Math.ceil((a.restEnd-now)/1000)*1000);
+    document.body.classList.toggle('resting',!dock.hidden);
+  } else document.body.classList.remove('resting');
+  const today=dayKey(new Date());
+  if (today!==lastDay) { if(ui.day===lastDay) ui.day=today; lastDay=today; if(state) render(); }
+}
+async function attachPhotos() {
+  const imgs=[...app.querySelectorAll('img[data-photo]')];
+  const ids=new Set(imgs.map(el=>el.dataset.photo));
+  for (const [id,url] of photoURLs) if (!ids.has(id)) { URL.revokeObjectURL(url); photoURLs.delete(id); }
+  for (const img of imgs) {
+    const id=img.dataset.photo;
+    if (!photoURLs.has(id)) {
+      const blob=await readPhoto(id);
+      if (!blob || !img.isConnected) continue;
+      if (!photoURLs.has(id)) photoURLs.set(id,URL.createObjectURL(blob));
+    }
+    img.src=photoURLs.get(id);
+  }
+}
+function render() {
+  const [route,arg]=path();
+  const prior=app.querySelector('.exercise-scroll')?.scrollLeft||0;
+  app.innerHTML=page(state,route,arg,ui);
+  const scroller=app.querySelector('.exercise-scroll');
+  if (scroller) {
+    scroller.scrollLeft=prior;
+    const current=scroller.querySelector('.selected');
+    if(current) {
+      const bounds=scroller.getBoundingClientRect(), pos=current.getBoundingClientRect();
+      if(pos.right>bounds.right) scroller.scrollLeft+=pos.right-bounds.right+8;
+      if(pos.left<bounds.left) scroller.scrollLeft+=pos.left-bounds.left-8;
+    }
+  }
+  tick(); attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
+}
+function repaintSheet() {
+  if (!modal) return;
+  const content=sheetContent(state,modal,ui);
+  if (!content) { closeSheet(); return; }
+  sheet.className=modal.kind==='habit-detail'?'detail-sheet':'';
+  if (modal.kind==='habit-detail') sheet.style.setProperty('--detail-hc',colors[state.habits.find(h=>h.id===modal.id).color]);
+  sheet.innerHTML=content;
+}
+function openSheet(d) {
+  if (!sheet.open) trigger=document.activeElement;
+  modal=d; repaintSheet();
+  if (!sheet.open) { sheet.showModal(); document.body.classList.add('dialog-open'); }
+  sheet.scrollTop=0;
+}
+function closeSheet(restore=true) {
+  modal=null;
+  if(sheet.open) sheet.close();
+  document.body.classList.remove('dialog-open');
+  if(restore && trigger?.isConnected) trigger.focus({preventScroll:true});
+  trigger=null;
+}
+sheet.addEventListener('cancel',e=>{e.preventDefault();closeSheet();});
+sheet.addEventListener('click',e=>{
+  if(e.target!==sheet) return;
+  const b=sheet.getBoundingClientRect();
+  if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom) closeSheet();
+});
+function confirm(title,message,label,run) { openSheet({kind:'confirm',title,message,label,run}); }
+async function editPlan(ctx,id,fn) {
+  const activeId=state.active?.id;
+  await change(s=>{
+    const p=planFor(s,ctx);
+    if(!p || ctx==='active' && (p.id!==activeId || p.ended!=null)) return;
+    const x=p.items.find(v=>v.id===id);
+    if(id && !x) return;
+    fn(p,x,s);
+  });
+}
+async function editRow(id,set,fn) {
+  await editPlan('active',id,(a,x)=>{
+    const row=x.sets.find(t=>t.id===set); if(row) fn(a,x,row);
+  });
+}
+const decimal = raw => {
+  const val=String(raw).trim().replace(',','.');
+  return /^\d+(?:\.\d*)?$/.test(val) && Number.isFinite(Number(val)) ? Number(val) : null;
+};
+function redrawDone() { closeSheet(false); render(); }
+function notifyFlash(id) {
+  ui.flash=id;
+  clearTimeout(flashTimer);
+  flashTimer=setTimeout(()=>{ui.flash='';document.querySelectorAll('.celebrate').forEach(el=>el.classList.remove('celebrate'));},800);
+}
+async function checkHabit(input) {
+  const id=input.dataset.habitCheck, key=input.dataset.day, wanted=input.checked;
+  if (navigator.vibrate) navigator.vibrate(15);
+  await change(s=>{
+    const h=s.habits.find(x=>x.id===id); if(!h) return;
+    if(markedDays(h,s.history).has(key)!==wanted) toggleHabit(h,s.history,key);
+  });
+  const h=state.habits.find(x=>x.id===id);
+  const achieved=h && (h.type==='bad'?!wanted:wanted);
+  if (achieved) notifyFlash(id); else ui.flash='';
+  render();
+  if(modal?.kind==='habit-detail') repaintSheet();
+  const scope=sheet.open?sheet:app;
+  const similar=[...scope.querySelectorAll('[data-habit-check]')].find(x=>x.dataset.habitCheck===id&&x.parentElement.className===input.parentElement.className);
+  similar?.focus({preventScroll:true});
+}
+async function chooseExercise(code,d) {
+  await editPlan(d.context,d.replace?d.id:null,(p,old,s)=>{
+    const x=makeExercise(code,old?.unit||s.settings.unit);
+    if(old) {
+      Object.assign(x,{id:old.id,group:old.group,rest:old.rest});
+      p.items[p.items.indexOf(old)]=x;
+      if(old.sets.some(t=>t.id===p.restSet)) {p.restEnd=null;p.restSet=null;}
+    } else p.items.push(x);
+    if(d.context==='active') p.selected=x.id;
+  });
+  ui.frame=1; redrawDone();
+}
+async function handle(button) {
+  const {act,id,set,value,context,day,to}=button.dataset;
+  const ctx=context || modal?.context || 'routine';
+  const item=planFor(state,ctx)?.items.find(x=>x.id===id);
+  switch(act) {
+    case 'close': closeSheet(); return;
+    case 'confirm': { const run=modal.run; closeSheet(false); await run(); return; }
+    case 'home': moveTo('entrenar'); return;
+    case 'nav': moveTo(to==='entrenar' && state.active ? 'sesion' : to); return;
+    case 'resume': moveTo('sesion'); return;
+    case 'settings': openSheet({kind:'settings'}); return;
+    case 'retry-offline': closeSheet(); await prepareOffline(); return;
+    case 'routines': openSheet({kind:'routines'}); return;
+    case 'choose-routine': {
+      const template=value==='blank'?{name:'Mi rutina',ids:[]}:ROUTINES[Number(value)];
+      if(!template) return;
+      confirm('Cambiar de rutina','Se sustituirán los ejercicios de la rutina preparada. Tus sesiones guardadas se conservan.','Usar esta rutina',async()=>{
+        await change(s=>{if(!s.active)s.routine=makeRoutine(template,s.settings.unit);});
+        render(); if(!template.ids.length)openSheet({kind:'catalog',context:'routine'});
+      }); return;
+    }
+    case 'start': await change(s=>startSession(s)); moveTo('sesion'); return;
+    case 'catalog': openSheet({kind:'catalog',context:ctx}); return;
+    case 'replace': openSheet({kind:'catalog',context:ctx,id,replace:true}); return;
+    case 'choose-exercise': {
+      const d=modal; if(!d||!CATALOG[value])return;
+      const old=planFor(state,d.context)?.items.find(x=>x.id===d.id);
+      if(d.replace && old?.sets.some(t=>t.done)) {
+        confirm('Reemplazar ejercicio','Se sustituirán también las series que ya marcaste de este ejercicio.','Reemplazar',()=>chooseExercise(value,d));
+      } else await chooseExercise(value,d);
+      return;
+    }
+    case 'preview': ui.frame=1; openSheet({kind:'preview',context:'routine',id}); return;
+    case 'frame': ui.frame=ui.frame===1?2:1; if(modal)repaintSheet();else render(); return;
+    case 'more': openSheet({kind:'more',id,context:ctx}); return;
+    case 'group': {
+      if(planFor(state,ctx).items.length<2){toast('Añade otro ejercicio para crear una superserie.');return;}
+      openSheet({kind:'group',id,context:ctx});return;
+    }
+    case 'apply-group': {
+      const ids=[...sheet.querySelectorAll('[name="group-item"]:checked')].map(el=>el.value);
+      if(ids.length<2){toast('Elige al menos dos ejercicios.');return;}
+      await editPlan(ctx,id,p=>setGroup(p,id,ids)); redrawDone(); return;
+    }
+    case 'ungroup':
+      await editPlan(ctx,id,(p,x)=>{const group=x.group;for(const v of p.items)if(v.group===group)v.group=null;});redrawDone();return;
+    case 'move': await editPlan(ctx,id,p=>moveBlock(p,id,Number(value)));redrawDone();return;
+    case 'remove-exercise':
+      if(!item)return;
+      confirm('Borrar ejercicio','Se quitará '+CATALOG[item.code].name+' con sus series de esta rutina.','Borrar ejercicio',async()=>{
+        await editPlan(ctx,id,(p,x)=>{
+          const at=p.items.indexOf(x);p.items.splice(at,1);tidyGroups(p.items);
+          if(p.selected===id)p.selected=p.items[Math.min(at,p.items.length-1)]?.id||null;
+          if(x.sets.some(t=>t.id===p.restSet)){p.restEnd=null;p.restSet=null;}
+        });ui.frame=1;render();
+      });return;
+    case 'select-exercise':
+    case 'jump-exercise':
+      await editPlan('active',id,p=>{p.selected=id;});ui.frame=1;
+      if(act==='jump-exercise')moveTo('sesion');else render();return;
+    case 'unit': await editPlan('active',id,(_,x)=>{if(['kg','lbs'].includes(value)) x.unit=value;});render();return;
+    case 'set-type': openSheet({kind:'set-type',context:'active',id,set});return;
+    case 'apply-type': if(TYPES[value]) await editRow(modal.id,modal.set,(_,x,t)=>{t.type=value;});redrawDone();return;
+    case 'delete-set':
+      await editRow(modal.id,modal.set,(a,x,t)=>{x.sets=x.sets.filter(s=>s.id!==t.id);if(a.restSet===t.id){a.restEnd=null;a.restSet=null;}});redrawDone();return;
+    case 'add-set':
+      await editPlan('active',id,(a,x)=>{const last=x.sets.at(-1);x.sets.push(makeSet(last?.reps||CATALOG[x.code].reps,last?.kg||0));});render();return;
+    case 'toggle-set': {
+      let valid=true, prev=state.active?.selected;
+      await editRow(id,set,(a,x,t)=>{valid=toggleSet(a,x,t);});
+      if(!valid)toast('Introduce un peso de 0 o más y al menos una repetición entera.');
+      if(state.active?.selected!==prev)ui.frame=1; render();return;
+    }
+    case 'rest-config': openSheet({kind:'rest-config',context:ctx,id,seconds:item.rest});return;
+    case 'rest-step':
+    case 'rest-preset':
+      modal.seconds=Math.min(3600,Math.max(0,act==='rest-step'?modal.seconds+Number(value):Number(value)));
+      sheet.querySelector('#rest-value').textContent=clock(modal.seconds*1000);return;
+    case 'rest-save': {
+      const d=modal;await editPlan(d.context,d.id,(p,x)=>{x.rest=d.seconds;});redrawDone(); return;
+    }
+    case 'adjust-rest':
+    case 'skip-rest':
+      await editPlan('active',null,a=>{
+        if(!a.restEnd || a.restEnd<=Date.now())return;
+        a.restEnd=act==='skip-rest'?null:Math.max(Date.now(),a.restEnd+Number(value)*1000);
+        if(!a.restEnd||a.restEnd<=Date.now())a.restSet=null;
+      });tick();return;
+    case 'finish': {
+      let valid=false;
+      await editPlan('active',null,a=>{valid=a.items.some(x=>x.sets.some(t=>t.done));if(valid){a.ended=Date.now();a.restEnd=null;a.restSet=null;}});
+      if(valid)moveTo('resumen');else toast('Marca al menos una serie completada para guardar la sesión.');return;
+    }
+    case 'back-session':
+      await change(s=>{const a=s.active;if(a?.ended!=null){a.pausedMs=(a.pausedMs||0)+Date.now()-a.ended;a.ended=null;}});
+      moveTo('sesion',true);return;
+    case 'save-workout': {
+      if(photoJob)await photoJob;
+      await edits;
+      const a=state.active;if(!a)return;
+      await change(s=>finishSession(s,a.id));
+      if(state.history.some(w=>w.id===a.id)){moveTo('registro/'+a.id,true);toast('Entrenamiento guardado en este dispositivo.');}return;
+    }
+    case 'discard': {
+      const id=state.active?.id;
+      confirm('Descartar sesión','Se eliminarán las series y la foto de esta sesión en curso.','Descartar sesión',async()=>{
+        await change((s,photos)=>{if(s.active?.id===id){s.active=null;photos.delete(id);}});
+        moveTo('entrenar',true);
+      });return;
+    }
+    case 'history-tab': ui.historyTab=value;render();return;
+    case 'record': moveTo('registro/'+id);return;
+    case 'today': ui.day=dayKey(new Date());render();return;
+    case 'prev-week':
+    case 'next-week': ui.day=dayKey(addDays(parseDay(ui.day),act==='prev-week'?-7:7));render();return;
+    case 'select-day': ui.day=day;render();return;
+    case 'habit-new': openSheet({kind:'habit-editor',day:ui.day});return;
+    case 'habit-edit': openSheet({kind:'habit-editor',id,day:day||ui.day});return;
+    case 'habit-detail': openSheet({kind:'habit-detail',id,day:day||ui.day});return;
+    case 'habit-remove':
+      confirm('Eliminar hábito','Se eliminará este hábito y su registro de días.','Eliminar hábito',async()=>{
+        await change(s=>{if(id!=='gym')s.habits=s.habits.filter(h=>h.id!==id);});render();
+      });return;
+  }
+}
+document.addEventListener('click',e=>{
+  const button=e.target.closest('button[data-act]');
+  if(button&&!button.disabled&&state) handle(button).catch(saveError);
+});
+async function storeFile(input) {
+  const f=input.files?.[0]; if(!f)return;
+  const id=input.dataset.id;
+  let blob;
+  try{blob=await photoBlob(f);}catch{toast('La foto no se pudo abrir. Elige otra imagen desde Fotos.');return;}
+  const bytes=await blob.arrayBuffer();
+  await change((s,photos)=>{
+    const w=s.active?.id===id?s.active:s.history.find(x=>x.id===id);
+    if(w){photos.put(bytes,id);w.hasPhoto=true;}
+  });
+  const old=photoURLs.get(id);if(old){URL.revokeObjectURL(old);photoURLs.delete(id);}
+  render();toast('Foto guardada.');
+}
+document.addEventListener('input',e=>{
+  const node=e.target, {field,id,set}=node.dataset;
+  if(node.id==='catalog-search') {filterCatalog(node);return;}
+  if(node.name==='habit-name'){sheet.querySelector('#preview-name').textContent=node.value||'Mi hábito';return;}
+  if(field==='workout-name') {
+    const name=node.value, activeId=state.active?.id;
+    change(s=>{if(s.active?.id===activeId)s.active.name=name;}).catch(saveError);return;
+  }
+  if(field!=='weight'&&field!=='reps')return;
+  const raw=decimal(node.value), valid=raw!=null && (field==='weight' || Number.isInteger(raw)&&raw>0);
+  node.setAttribute('aria-invalid',String(!valid));
+  editRow(id,set,(a,x,t)=>{
+    if(field==='weight') t.kg=valid?inKg(raw,x.unit):null;
+    else t.reps=valid?raw:null;
+    if(!valid&&t.done){t.done=false;if(a.restSet===t.id){a.restSet=null;a.restEnd=null;}}
+  }).catch(saveError);
+});
+document.addEventListener('change',e=>{
+  const n=e.target;
+  if(n.matches('[data-habit-check]')){checkHabit(n).catch(err=>{saveError(err);render();if(modal)repaintSheet();});return;}
+  if(n.dataset.field==='photo'){
+    photoJob=storeFile(n).catch(saveError).finally(()=>{photoJob=null;});return;
+  }
+  if(n.dataset.field==='calendar-date' && /^\d{4}-\d\d-\d\d$/.test(n.value)){ui.day=n.value;render();return;}
+  const form=n.closest('#habit-form');if(!form)return;
+  if(n.name==='habit-color')form.querySelector('.habit-preview').style.setProperty('--hc',colors[n.value]);
+  if(n.name==='habit-icon')form.querySelector('#preview-icon').textContent=n.value;
+  if(n.name==='habit-mode') {
+    const today=parseDay(form.dataset.day);
+    form.querySelector('#rule-fields').innerHTML=ruleFields({mode:n.value,n:n.value==='weekly'?3:1,values:[n.value==='monthdays'?today.getDate():today.getDay()]});
+  }
+  if(n.name==='habit-type'){
+    form.querySelector('#type-help').textContent=typeHelp[n.value];
+    form.querySelector('#repeat-fields').hidden=n.value==='task';
+    for(const field of form.querySelectorAll('#repeat-fields input,#repeat-fields select'))field.disabled=n.value==='task';
+  }
+});
+async function submitHabit(form) {
+  const data=new FormData(form), id=form.dataset.id, key=form.dataset.day, name=String(data.get('habit-name')||'').trim();
+  if(!name){toast('Escribe el nombre del hábito.');form.elements['habit-name'].focus();return;}
+  const type=id==='gym'?'good':String(data.get('habit-type'));
+  const mode=id==='gym'?'weekly':type==='task'?'daily':data.get('habit-mode');
+  const rule={mode};
+  if(['weekly','monthly','interval'].includes(mode)){
+    rule.n=Number(data.get('rule-n'));
+    if(!Number.isInteger(rule.n)||rule.n<1||rule.n>(mode==='weekly'?7:mode==='monthly'?31:365)){toast('Revisa la cantidad de días.');return;}
+  }
+  if(['weekdays','monthdays'].includes(mode)){
+    rule.values=data.getAll('ruleday').map(Number);
+    if(!rule.values.length){toast('Selecciona al menos un día de repetición.');return;}
+  }
+  const editKey=key>dayKey(new Date())?key:dayKey(new Date());
+  await change(s=>{
+    let h=id?s.habits.find(x=>x.id===id):newHabit(key);
+    if(!h)return;
+    if(id) addRule(h,rule,editKey); else{h.id=uid();h.rules=[{from:key,...rule}];s.habits.push(h);}
+    Object.assign(h,{name,type,view:data.get('habit-view'),color:data.get('habit-color'),icon:data.get('habit-icon'),description:String(data.get('habit-description')||'').trim()});
+  });
+  redrawDone();toast(id?'Hábito actualizado.':'Hábito creado.');
+}
+async function submitSettings(form) {
+  const data=new FormData(form), kg=decimal(data.get('body-kg')), unit=data.get('unit');
+  if(kg==null||kg<=0){toast('Introduce un peso corporal mayor que cero.');return;}
+  await change(s=>{
+    if(unit!==s.settings.unit)for(const plan of [s.routine,s.active].filter(Boolean))for(const item of plan.items)item.unit=unit;
+    s.settings={unit,bodyKg:kg};
+  });redrawDone();
+}
+document.addEventListener('submit',e=>{
+  e.preventDefault();
+  if(e.target.id==='habit-form')submitHabit(e.target).catch(saveError);
+  if(e.target.id==='settings-form')submitSettings(e.target).catch(saveError);
+});
+async function refresh() {
+  if(!state)return;await edits;
+  const latest=await readState();if(!latest)return;
+  state=latest;
+  if(!sheet.open && !document.activeElement?.matches('input:not([type=checkbox]),select'))render();
+  if(modal?.kind==='habit-detail')repaintSheet();
+}
+channel?.addEventListener('message',()=>refresh().catch(saveError));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh().catch(saveError);}});
+window.addEventListener('hashchange',()=>{if(state){closeSheet(false);ui.frame=1;render();window.scrollTo(0,0);}});
+function setOffline(status) {
+  ui.offline=status;
+  const el=app.querySelector('[data-offline]');
+  if(el){el.textContent=offlineText(status);el.parentElement.setAttribute('aria-label',offlineText(status));}
+  if(modal?.kind==='settings' && !sheet.querySelector('input:focus,select:focus'))repaintSheet();
+}
+async function prepareOffline() {
+  setOffline('pending');
+  let existing;
+  try{
+    if(!('serviceWorker' in navigator))throw new Error('Service Worker no disponible');
+    existing=await navigator.serviceWorker.getRegistration('./');
+    if(existing?.active)setOffline('ready');
+    const reg=await navigator.serviceWorker.register('./sw.js',{scope:'./',updateViaCache:'none'});
+    const watch=()=>{
+      const worker=reg.installing;
+      if(worker)worker.addEventListener('statechange',()=>{if(worker.state==='redundant'&&!reg.active)setOffline('error');});
+    };
+    watch();reg.addEventListener('updatefound',watch);
+    await navigator.serviceWorker.ready;setOffline('ready');
+  }catch{setOffline(existing?.active?'ready':'error');}
+}
+try {
+  state=await readState()||await changeState(()=>{});
+  render();setInterval(tick,500);prepareOffline();
+} catch(err) {
+  app.innerHTML='<main class="empty"><h1>No se pudo abrir el diario</h1><p>Comprueba que Safari dispone de espacio para guardar datos y vuelve a abrir Tanda.</p></main>';
+}

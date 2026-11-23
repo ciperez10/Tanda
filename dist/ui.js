@@ -1,0 +1,40 @@
+export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const paths = {
+  train: '<path d="m6.5 6.5 11 11m-13-6 7-7m1 15 7-7M2 9l7-7m6 20 7-7"/>',
+  habits: '<rect x="3" y="4" width="18" height="17" rx="4"/><path d="M7 2v4m10-4v4M7.8 13l3 3 5.4-6"/>',
+  history: '<path d="M3 11a9 9 0 1 1 2.6 7M3 4v7h7m2-4v6l3.5 2"/>',
+  gear: '<path d="m9.5 3 .6-1h3.8l.6 2 2 .9 2-.5 1.9 3.2-1.3 1.6.1 2.4 1.2 1.7-1.9 3.3-2-.3-2 1.1-.7 2.1h-3.8l-.7-2.1-2-1.1-2 .3-1.9-3.3 1.2-1.7.1-2.4L3.5 8l1.9-3.2 2 .5 2-.9z" transform="translate(0 1)"/><circle cx="12" cy="12" r="3.2"/>',
+  offline:'<rect x="5" y="2.5" width="14" height="19" rx="3"/><path d="m8.5 11.5 2.5 2.5 4.5-5M11 18.5h2"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>', minus:'<path d="M5 12h14"/>',
+  close:'<path d="m6 6 12 12M18 6 6 18"/>', check:'<path d="m4 12 5 5L20 6"/>',
+  calendar:'<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18"/>',
+  timer:'<circle cx="12" cy="14" r="7.8"/><path d="M10 2h4m-2 0v3m6 2 1-1m-7 8 3-4"/>',
+  play:'<path d="M7.5 4.8a.8.8 0 0 1 1.2-.7l11 7.2a.8.8 0 0 1 0 1.4l-11 7.2a.8.8 0 0 1-1.2-.7z" fill="currentColor" stroke="none"/>',
+  layers:'<path d="m3 8 9-5 9 5-9 5zm0 4.5 9 5 9-5M3 17l9 5 9-5"/>',
+  fire:'<path d="M13 2c1 6-4.6 6.4-3 11-2 .1-3.2-1.5-3.6-3-2.7 3.6-3.5 8.2.4 10.8 3.1 2.2 8.9 1.8 11.5-1.8 2.9-4 .6-9.4-1.7-11.2.3 2-1 3.6-2.2 3.6C15.8 8 15.6 5.1 13 2Z" fill="currentColor" stroke="none"/>',
+  dots:'<circle cx="5" cy="12" r="1" fill="currentColor"/><circle cx="12" cy="12" r="1" fill="currentColor"/><circle cx="19" cy="12" r="1" fill="currentColor"/>',
+  left:'<path d="m14 5-7 7 7 7"/>', right:'<path d="m9 5 7 7-7 7"/>', down:'<path d="m5 9 7 7 7-7"/>', up:'<path d="m5 15 7-7 7 7"/>',
+  skip:'<path d="m4 6 6 6-6 6m8-12 6 6-6 6"/>',
+  grid:'<rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/>',
+  list:'<path d="M9 6h12M9 12h12M9 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/>',
+  link:'<path d="m9 15 6-6m-4-2 2-2a4.3 4.3 0 1 1 6 6l-2 2m-4 4-2 2a4.3 4.3 0 1 1-6-6l2-2"/>',
+  replace:'<path d="M3 8h16m-4-4 4 4-4 4M21 16H5m4-4-4 4 4 4"/>',
+  trash:'<path d="M3 6h18M9 6V3h6v3M5.5 6l1 14h11l1-14M10 10v6m4-6v6"/>',
+  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
+  edit:'<path d="m5 15 11.7-11.7 4 4L9 19l-5 1zM15 5l4 4"/>',
+  camera:'<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.2"/>',
+  medal:'<circle cx="12" cy="9" r="6"/><path d="m8 14-1 8 5-3 5 3-1-8"/>',
+  save:'<path d="M4 3h13l3 3v15H4zM8 3v6h7V3M8 21v-6h8v6"/>',
+  moon:'<path d="M20 14A8.5 8.5 0 0 1 10 3a8.8 8.8 0 1 0 10 11Z"/>',
+  undo:'<path d="M3 11h11a6 6 0 0 1 0 12" transform="translate(0 -3)"/><path d="m8 3-5 5 5 5"/>',
+  photo:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',
+  target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>'
+};
+export const ic = (name, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;
+export const brandMark = `<svg class="brand-mark" viewBox="0 0 48 36" aria-hidden="true"><path fill="currentColor" d="M6 4h37l-3.4 8.5H27.9L20.1 32h-9.5l7.8-19.5H2.6zM29.5 17.2h8.6L32.2 32h-8.6z"/></svg>`;
+export const btn = (action, label, icon = '', cls = 'button', attrs = '') => `<button type="button" class="${cls}" data-act="${action}" ${attrs}>${icon ? ic(icon) : ''}<span>${label}</span></button>`;
+export const ib = (action, icon, label, attrs = '') => `<button type="button" class="icon-btn" data-act="${action}" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${ic(icon)}</button>`;
+export const photo = (code, n = 1) => `./assets/exercises/${code}-${n}.webp`;
+export const thumb = (code, alt = '') => `<img class="thumb" src="${photo(code)}" alt="${esc(alt)}" decoding="async">`;
+export const cap = s => s.charAt(0).toLocaleUpperCase('es') + s.slice(1);

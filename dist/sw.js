@@ -1,0 +1,77 @@
+const PREFIX = "tanda-offline:" + self.registration.scope + ":";
+const CACHE = PREFIX + "002d775de6e07e";
+const FILES = [
+  "./app.js",
+  "./assets/barlow-condensed-bold.ttf",
+  "./assets/barlow-condensed-extrabold-italic.ttf",
+  "./assets/barlow-license.txt",
+  "./assets/cover.webp",
+  "./assets/exercises/bench-1.webp",
+  "./assets/exercises/bench-2.webp",
+  "./assets/exercises/calf-1.webp",
+  "./assets/exercises/calf-2.webp",
+  "./assets/exercises/curl-1.webp",
+  "./assets/exercises/curl-2.webp",
+  "./assets/exercises/goblet-1.webp",
+  "./assets/exercises/goblet-2.webp",
+  "./assets/exercises/hipthrust-1.webp",
+  "./assets/exercises/hipthrust-2.webp",
+  "./assets/exercises/lateral-1.webp",
+  "./assets/exercises/lateral-2.webp",
+  "./assets/exercises/lunge-1.webp",
+  "./assets/exercises/lunge-2.webp",
+  "./assets/exercises/pulldown-1.webp",
+  "./assets/exercises/pulldown-2.webp",
+  "./assets/exercises/pushup-1.webp",
+  "./assets/exercises/pushup-2.webp",
+  "./assets/exercises/rdl-1.webp",
+  "./assets/exercises/rdl-2.webp",
+  "./assets/exercises/row-1.webp",
+  "./assets/exercises/row-2.webp",
+  "./assets/exercises/shoulder-1.webp",
+  "./assets/exercises/shoulder-2.webp",
+  "./assets/icon-180.png",
+  "./assets/icon-192.png",
+  "./assets/icon-512.png",
+  "./db.js",
+  "./dialogs.js",
+  "./habits.js",
+  "./index.html",
+  "./manifest.webmanifest",
+  "./model.js",
+  "./styles.css",
+  "./ui.js",
+  "./views.js"
+];
+const home = new URL("./index.html", self.registration.scope).href;
+const urls = new Set(FILES.map(p => new URL(p, self.registration.scope).href));
+self.addEventListener("install", event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.all([...urls].map(async url => {
+      const response = await fetch(new Request(url, {cache:"reload", credentials:"same-origin"}));
+      const isHTML = (response.headers.get("Content-Type") || "").includes("text/html");
+      if (!response.ok || (isHTML && url !== home)) throw new Error("Recurso sin descargar");
+      await cache.put(url, response);
+    }));
+    await self.skipWaiting();
+  })());
+});
+self.addEventListener("activate", event => {
+  event.waitUntil((async () => {
+    for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
+    await self.clients.claim();
+  })());
+});
+self.addEventListener("fetch", event => {
+  const req = event.request;
+  if (req.method !== "GET") return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+  const root = new URL("./", self.registration.scope).pathname;
+  const isHome = req.mode === "navigate" && [root,root+"index.html"].includes(url.pathname);
+  url.search = ""; url.hash = "";
+  if (isHome || urls.has(url.href)) {
+    event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(isHome ? home : url.href)) || fetch(req)));
+  }
+});
