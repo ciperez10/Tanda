@@ -404,7 +404,7 @@ async function handle(button) {
         if(t.done===button.checked)return;
         valid=toggleSet(a,x,t);
         if(valid && !t.done)undoReserve(a,x,t);
-        marked=valid && t.done;
+        marked=valid && t.done && x.code!=='plank';
       });
       if(!valid)toast('Introduce un peso de 0 o más y al menos una repetición entera.');
       if(state.active?.selected!==prev)ui.frame=1; render();

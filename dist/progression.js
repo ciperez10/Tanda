@@ -94,6 +94,7 @@ export function exerciseRecommendation(state,item,history=exerciseHistory(state,
   const floor=Math.min(low,ceiling);
   const maxSets=focus==='muscle'?4:3;
   const fallback={kg:null,reps:floor,sets:Math.min(planned.length || 2,maxSets),applicable:false};
+  if(code==='plank')return {...fallback,reason:'Registra la duración de cada plancha con el cronómetro de la sesión.'};
   if(item.sets?.length && !planned.length)return {...fallback,reason:'Esta rutina solo contiene series especiales.'};
   const mode=modeFor(state,item);
   const bodyweight=['assist','added'].includes(mode)||/peso corporal/i.test(exerciseDef(item)?.gear || '');

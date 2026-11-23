@@ -132,9 +132,11 @@ export function sessionGains(state,workout){
   return results.length?'<section><h3>Avances de esta sesión</h3>'+results.join('')+'</section>':'';
 }
 const setLabel=(t,unit)=>t.kg>0?loadLabel(t.kg,unit)+' × '+t.reps:t.reps+' rep.';
+const holds=sets=>sets.filter(t=>Number.isFinite(t.began)&&t.finished>=t.began).map(t=>Math.round((t.finished-t.began)/1000)+' s').join(' · ');
 export function latestPerformance(state,item){
   const mode=modeFor(state,item),rows=exerciseHistory(state,item.code,mode), row=rows.at(-1);
   if(!row)return '<p class="form-help">Todavía no hay series guardadas para este ejercicio.</p>';
+  if(item.code==='plank')return '<p>Última sesión · '+holds(row.sets)+'</p>';
   const best=bestSet(row.sets,mode), reps=row.sets.reduce((n,t)=>n+t.reps,0);
   const sameLoad=best && rows.at(-2)?.sets.filter(t=>recorded(t)&&Math.abs(best.kg-t.kg)<.00001);
   const difference=sameLoad?.length?best.reps-Math.max(...sameLoad.map(t=>t.reps)):0;
@@ -159,6 +161,7 @@ function loadGraph(rows,unit,mode){
 }
 export function exerciseProgress(state,code){
   const mode=state.strengthTraining?.[code]?.loadMode||'standard',rows=exerciseHistory(state,code,mode), unit=state.settings.unit, goal=state.strengthGoals?.[code];
+  if(code==='plank')return rows.slice().reverse().map(r=>'<p>'+shortDate(parseDay(r.day))+' · '+holds(r.sets)+'</p>').join('')||'<p>Registra tu primera plancha para ver su duración.</p>';
   const achieved=goal&&rows.find(r=>r.sets.some(t=>recorded(t)&&(mode==='assist'?t.kg<=goal.kg+1e-8:t.kg+1e-8>=goal.kg)&&t.reps>=goal.reps));
   const status=goal?'<section class="lift-card"><h3>Meta de fuerza</h3><strong>'+loadLabel(goal.kg,unit)+' × '+goal.reps+'</strong><p>'+(achieved?'Alcanzada el '+shortDate(parseDay(achieved.day)):'Pendiente en tus series normales')+'</p></section>':'';
   if(!rows.length)return status+'<p class="sheet-help">Aquí aparecerán las series de tus sesiones guardadas.</p>';

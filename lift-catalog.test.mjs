@@ -5,8 +5,8 @@ import {illustrated,activeRate,activeMinutes,technique} from './dist/lift-catalo
 import {CATALOG,totals} from './dist/model.js';
 import {photo} from './dist/ui.js';
 
-test('las 13 referencias tienen ficha, técnica, foto offline y categoría energética',()=>{
-  assert.equal(illustrated.size,13);
+test('las 30 referencias tienen ficha, técnica, foto offline y categoría energética',()=>{
+  assert.equal(illustrated.size,30);
   for(const code of illustrated){
     assert.ok(CATALOG[code] && technique[code]);
     assert.ok(existsSync(new URL(photo(code),new URL('./dist/',import.meta.url))));

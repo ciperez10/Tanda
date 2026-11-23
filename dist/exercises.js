@@ -40,7 +40,7 @@ function energyInfo(code,e,state,details=false){
   const label=rate==null?(met?'Añade tu peso para estimar kcal/min':'Tasa pendiente'):num(rate,2)+' kcal activas/min';
   if(!details)return label;
   if(!met)return '<p class="form-help">'+label+'</p>';
-  const category=met===5?'Sentadilla con carga':met===3.8?'Calistenia moderada':'Entrenamiento con resistencias variadas, 8–15 repeticiones';
+  const category=({2.8:'Calistenia ligera',3:'Resistencia con peso corporal, general',3.5:'Entrenamiento con resistencias variadas',3.8:'Calistenia moderada',5:'Sentadilla con carga',6.5:'Resistencia con peso corporal, intensa',7.5:'Calistenia vigorosa'})[met];
   return '<p class="form-help">'+label+(e.rate!=null?' · tasa personal':' · estimación')+'. Referencia de grupo: '+category+' ('+num(met)+' MET). Se descuenta 1 MET de reposo. <a href="https://pacompendium.com/conditioning-exercise/" target="_blank" rel="noopener">Compendium 2024</a></p>';
 }
 function library(api){
