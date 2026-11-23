@@ -97,10 +97,9 @@ if(typeof customElements!=='undefined'&&!customElements.get('food-carousel')){
 }
 function summaryPages(s,key,day,totals,goal){
   const remaining=goal.kcal!=null&&totals.kcal!=null?goal.kcal-totals.kcal:null;
-  const summary=remaining==null?'Calorías registradas':remaining<0?'Calorías sobre la meta':'Calorías restantes';
   const steps=stepsDay(s,key), sessions=(s.history||[]).filter(w=>w.day===key).length;
   const slides=[
-    `<div class="fd-energy-content fd-card"><div><div class="food-energy"><b>${remaining==null?(totals.kcal==null?'—':num(totals.kcal,0)):num(Math.abs(remaining),0)}</b> kcal</div><h2>${summary}</h2><small>${goal.kcal==null?'Meta pendiente':`${unit(totals.kcal,'kcal')} de ${unit(goal.kcal,'kcal')}`}</small></div>${arc('kcal',totals.kcal,goal.kcal,'fire')}</div>
+    `<div class="fd-energy-content fd-card"><div><h2>Meta de comida del día</h2><div class="food-energy"><b>${goal.kcal==null?'—':num(goal.kcal,0)}</b> kcal</div><small>${remaining==null?(goal.kcal==null?'Consulta tu plan':'Faltan calorías por registrar'):num(Math.abs(remaining),0)+' kcal '+(remaining<0?'por encima de la meta':'disponibles')}</small></div>${arc('kcal',totals.kcal,goal.kcal,'fire')}</div>
     <div class="fd-macros">${miniCard('Proteína','protein',totals.protein,goal.protein,'train')}${miniCard('Carbohidratos','carbs',totals.carbs,goal.carbs,'layers')}${miniCard('Grasas','fat',totals.fat,goal.fat,'target')}</div>`,
     `<section class="fd-card fd-nutrients"><div class="panel-title"><h2>Nutrientes</h2>${btn('profile-goals','Editar metas','edit','fd-link')}</div>
     ${[['fiber','Fibra'],['sugar','Azúcar total'],['sodium','Sodio']].map(([id,label])=>{const u=id==='sodium'?'mg':'g';const n=totals[id],t=goal[id];return `<div class="fd-nutrient">${arc(id,n,t,'target')}<span>${label}</span><b>${unit(n,u)}<small>${t==null?'Sin meta':'de '+unit(t,u)}</small></b></div>`;}).join('')}
@@ -110,6 +109,19 @@ function summaryPages(s,key,day,totals,goal){
     <div class="fd-card fd-water"><span aria-hidden="true">💧</span><div><small>Agua bebida</small><b>${num(day.water)} ml</b>${goal.water==null?'':`<small>de ${num(goal.water)} ml</small>`}</div>${btn('food-water','Registrar agua','','fd-pill')}</div>`
   ];
   return `<food-carousel aria-label="Resumen diario"><div class="fd-track food-meters">${slides.map((html,i)=>`<section class="fd-slide" aria-label="${slideNames[i]}">${html}</section>`).join('')}</div><div class="fd-pages" aria-label="Páginas del resumen">${slideNames.map((name,i)=>`<button data-act="food-slide" data-slide="${i}" aria-label="${name}" title="${name}" aria-pressed="${rememberedSlide===i}">${ic(['fire','layers','train'][i],16)}<span>${['Energía','Nutrientes','Actividad'][i]}</span></button>`).join('')}</div></food-carousel>`;
+}
+function energyBalance(day,consumed,goal){
+  const total=goal.maintenance!=null && goal.burned!=null ? goal.maintenance+goal.burned : null;
+  const diff=total!=null && day.entries.length && consumed!=null ? Math.round(total-consumed) : null;
+  const row=(label,n)=>`<div><dt>${label}</dt><dd>${Number.isFinite(n)?num(Math.round(n),0)+' kcal':'Pendiente'}</dd></div>`;
+  return `<section class="fd-card fd-balance"><h2>Balance del día</h2><dl>
+    ${row('Gasto sin ejercicio',goal.maintenance)}
+    ${goal.rest!=null?`<div class="fd-rest"><dt>De los cuales, en reposo</dt><dd>${num(Math.round(goal.rest),0)} kcal</dd></div>`:''}
+    ${row('Ejercicio registrado'+(goal.burned==null?' · parcial':''),goal.knownBurn)}
+    ${row('Gasto total estimado · 24 h',total)}
+    ${row('Comida registrada',consumed)}
+    </dl><strong>${diff==null?(day.entries.length?'Balance pendiente':'Sin comidas registradas'):diff===0?'Gasto e ingesta iguales':num(Math.abs(diff),0)+' kcal '+(diff>0?'por debajo del gasto':'por encima del gasto')}</strong>
+    ${diff!=null&&!day.complete?'<small>Provisional · diario de comida abierto</small>':''}</section>`;
 }
 export function foodPage(s,ui){
   const today=dayKey(new Date()), key=ui.foodDay||today, d=parseDay(key);
@@ -122,6 +134,7 @@ export function foodPage(s,ui){
   return `<div class="food-layout"><div class="fd-head"><h1>Alimentación</h1><div><button class="fd-pill fd-legend-trigger" data-act="food-legend" aria-label="Colores de los anillos"><i class="fd-ring fd-ring-empty"></i></button><button class="fd-pill fd-streak" data-act="food-streak" aria-label="Racha de comida de ${streak} días">${ic('fire',19)} ${streak}</button></div></div>
   <section class="fd-calendar" aria-label="Calendario de comidas"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(end)}</span><div>${ib('food-prev','left','Semana anterior')}${action('today','Hoy','')}${ib('food-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>
   ${summaryPages(s,key,day,totals,goal)}
+  ${energyBalance(day,totals.kcal,goal)}
   <div class="fd-plan-actions">${btn('profile-measures','Peso e IMC','list','fd-pill',`data-day="${key}"`)}${btn('profile-plan','Mi plan','target','fd-pill',`data-day="${key}"`)}</div>${goal.reason?`<p class="fd-reason">${esc(goal.reason)}</p>`:''}
   <section class="food-log"><div class="panel-title"><strong>${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</strong>${day.entries.length&&key<=today?touchToggle('data-act="food-complete"',!!day.complete,day.complete?'Reabrir día':'Completar día','check','day-check'):''}</div><div class="panel-title"><h2>Comidas del día</h2>${btn('food-add','Añadir comida','plus','button primary small fd-add')}</div>
   ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${e.grams!=null?num(e.grams,2)+' g':num(e.qty,3)+' × '+esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div></div>`}</section>

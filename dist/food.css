@@ -58,3 +58,10 @@ food-carousel{display:block;min-width:0}.fd-track.food-meters{display:flex;overf
 .food-inputs .field-label{margin:5px 0}
 .food-facts{margin:12px 0}.food-facts div{border-bottom:1px solid var(--line);padding:6px 0}.food-facts dt{font-size:.82rem;color:var(--muted)}.food-facts dd{margin:2px 0 0}
 .fd-ring.fd-ring-partial{border-style:dashed;border-color:#557493}.food-log>.panel-title:first-child{align-items:center;gap:10px;margin:12px 0}.record-exercise[data-act]{width:100%;text-align:start;color:inherit}
+.fd-balance{padding:16px 18px;margin:12px 0}
+.fd-balance h2{font:650 1.1rem/1.4 var(--body);margin:0}
+.fd-balance dl{margin:9px 0;border-bottom:1px solid var(--line);padding-bottom:8px}
+.fd-balance dl div{display:flex;justify-content:space-between;gap:12px;padding:4px 0}
+.fd-balance dd{margin:0;white-space:nowrap;font-weight:650;font-variant-numeric:tabular-nums}
+.fd-balance .fd-rest{font-size:.8rem;color:var(--muted);padding-left:10px}
+.fd-balance small{display:block;margin-top:3px}

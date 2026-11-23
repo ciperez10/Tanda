@@ -1,0 +1,47 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import {nutritionDay} from './dist/profile.js';
+
+const day='2026-11-23';
+const adult={from:day, age:40, heightCm:180, weightKg:80, activity:'1.4', sex:'male'};
+const evaluate=(profile,state={})=>nutritionDay({profile,...state},day);
+
+test('el gasto puede consultarse con plan pendiente, vencido o manual',()=>{
+  for(const details of [{},{goalKg:78},{goalKg:78,deadline:'2026-10-01'},{overrides:{kcal:2000}}]){
+    const t=evaluate({...adult,...details});
+    assert.equal(t.rest,1730);
+    assert.equal(t.maintenance,2422);
+    assert.equal(t.kcal,details.overrides?2000:null);
+  }
+  const incomplete=evaluate({...adult,activity:null});
+  assert.equal(incomplete.rest,1730);
+  assert.equal(incomplete.kcal,null);
+});
+
+test('metas opuestas ajustan la comida y suman la actividad registrada una vez',()=>{
+  for(const goalKg of [78,82]){
+    const t=evaluate({...adult,goalKg,deadline:'2027-05-23'},{history:[{day,activeKcal:210}]});
+    assert.equal(Math.sign(t.base-t.maintenance),Math.sign(goalKg-adult.weightKg));
+    assert.equal(t.kcal,Math.round(t.base+210));
+  }
+});
+
+test('el plazo sugerido conserva el objetivo y permite confirmar un ritmo moderado',()=>{
+  for(const goalKg of [76,84]){
+    const p={...adult,goalKg,deadline:'2026-11-30'}, t=evaluate(p);
+    assert.equal(t.kcal,null);
+    assert.ok(t.suggestedDate>p.deadline);
+    assert.ok(evaluate({...p,deadline:t.suggestedDate}).kcal>0);
+    assert.equal(p.deadline,'2026-11-30');
+  }
+});
+
+test('el último pesaje cambia el gasto desde su fecha y alcanzar el objetivo detiene el ajuste',()=>{
+  const p={...adult,goalKg:78,deadline:'2027-05-23'};
+  const s={profile:p,weights:{'2026-12-12':78}};
+  assert.equal(nutritionDay(s,day).rest,1730);
+  const reached=nutritionDay(s,'2026-12-12');
+  assert.equal(reached.rest,1710);
+  assert.equal(reached.deficit,0);
+  assert.equal(reached.base,reached.maintenance);
+});

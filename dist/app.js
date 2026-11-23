@@ -7,6 +7,7 @@ import { offlineText, page } from './views.js';
 import {exerciseProgress} from './trends.js';
 import {cleanPlan,weightText} from './model.js';
 import { foodAction } from './food.js';
+import { cardioAction } from './cardio.js';
 import { exerciseAction } from './exercises.js';
 import { profileAction } from './profile.js';
 import { stepsAction } from './steps.js';
@@ -192,6 +193,7 @@ async function handle(button) {
   const ctx=context || modal?.context || 'routine';
   const item=planFor(state,ctx)?.items.find(x=>x.id===id);
   if(act.startsWith('food-'))return foodAction(act,button,featureAPI);
+  if(act.startsWith('cardio-'))return cardioAction(act,button,featureAPI);
   if(act.startsWith('profile-'))return profileAction(act,button,featureAPI);
   if(act.startsWith('steps-'))return stepsAction(act,button,featureAPI);
   if(act.startsWith('ex-'))return exerciseAction(act,button,featureAPI);
