@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "94232836db5fd6";
+const CACHE = PREFIX + "e808bf7b632f64";
 const FILES = [
   "./app.js",
   "./assets/barlow-condensed-bold.ttf",
@@ -74,8 +74,17 @@ self.addEventListener("install", event => {
     await Promise.all([...urls].map(async url => {
       const response = await fetch(new Request(url, {cache:"reload", credentials:"same-origin"}));
       const isHTML = (response.headers.get("Content-Type") || "").includes("text/html");
-      if (!response.ok || (isHTML && url !== home)) throw new Error("Recurso sin descargar");
-      await cache.put(url, response);
+      if (!response.ok || isHTML !== (url === home)) throw new Error("Recurso sin descargar");
+      if (url === home && !(await response.clone().text()).includes('src="./app.js"')) throw new Error("Inicio de Tanda no disponible");
+      // A navigation in manual redirect mode cannot replay a followed redirect chain.
+      if (response.redirected) {
+        const headers = new Headers(response.headers);
+        headers.delete("Content-Encoding");
+        headers.delete("Content-Length");
+        await cache.put(url, new Response(response.body, {status:response.status, statusText:response.statusText, headers}));
+      } else {
+        await cache.put(url, response);
+      }
     }));
     await self.skipWaiting();
   })());

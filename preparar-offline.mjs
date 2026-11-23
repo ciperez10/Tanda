@@ -15,7 +15,8 @@ async function walk(dir) {
 }
 const files = (await walk(root)).sort();
 const paths = files.map(p => './' + relative(root, p).replaceAll('\\', '/'));
-const hash = createHash('sha256');
+// Worker changes must install in a fresh cache even when all asset bytes match.
+const hash = createHash('sha256').update(await readFile(fileURLToPath(import.meta.url)));
 for (let i=0; i<files.length; i++) hash.update(paths[i]).update(await readFile(files[i]));
 const revision = hash.digest('hex').slice(0, 14);
 const worker = [
@@ -30,8 +31,17 @@ const worker = [
   '    await Promise.all([...urls].map(async url => {',
   '      const response = await fetch(new Request(url, {cache:"reload", credentials:"same-origin"}));',
   '      const isHTML = (response.headers.get("Content-Type") || "").includes("text/html");',
-  '      if (!response.ok || (isHTML && url !== home)) throw new Error("Recurso sin descargar");',
-  '      await cache.put(url, response);',
+  '      if (!response.ok || isHTML !== (url === home)) throw new Error("Recurso sin descargar");',
+  '      if (url === home && !(await response.clone().text()).includes(\'src="./app.js"\')) throw new Error("Inicio de Tanda no disponible");',
+  '      // A navigation in manual redirect mode cannot replay a followed redirect chain.',
+  '      if (response.redirected) {',
+  '        const headers = new Headers(response.headers);',
+  '        headers.delete("Content-Encoding");',
+  '        headers.delete("Content-Length");',
+  '        await cache.put(url, new Response(response.body, {status:response.status, statusText:response.statusText, headers}));',
+  '      } else {',
+  '        await cache.put(url, response);',
+  '      }',
   '    }));',
   '    await self.skipWaiting();',
   '  })());',
