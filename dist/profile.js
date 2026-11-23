@@ -35,6 +35,7 @@ function calculatedDay(s, key, p) {
   const heightM = p.heightCm/100;
   if (Math.min(kg,p.goalKg)/(heightM*heightM) < 18.5) return stop('Se necesita valoración individual para calcular una meta con este peso y estatura.');
   let base=result.maintenance;
+  let requestedWeeklyLb=0, projectedWeeklyLb=0, limited=false;
   const reached=delta>0 ? kg<=p.goalKg : delta<0 && kg>=p.goalKg;
   if (delta!==0 && !reached) {
     if (!p.deadline) return stop('Elige una fecha para alcanzar tu peso objetivo.');
@@ -43,26 +44,22 @@ function calculatedDay(s, key, p) {
     // Hall–Chow linearized model under a sustained intake change from initial energy balance.
     const expenditurePerKg=22, energyDensity=9100;
     const timeConstant=energyDensity/expenditurePerKg;
-    const intakeChange=expenditurePerKg*delta/-Math.expm1(-days/timeConstant);
+    const response=-Math.expm1(-days/timeConstant)/expenditurePerKg;
+    const intakeChange=delta/response;
     const initialMaintenance=restingAt(p.weightKg)*Number(p.activity);
     const limit=delta<0?500:Math.min(750,initialMaintenance-Math.max(rest,p.sex==='male'?1500:1200));
-    if (Math.abs(intakeChange)>limit || delta/days*7>0.9) {
-      const minimumChange=expenditurePerKg*Math.abs(delta);
-      if(limit>minimumChange){
-        const minDays=Math.ceil(Math.max(-timeConstant*Math.log1p(-minimumChange/limit),delta*7/.9));
-        const suggested=dayKey(addDays(parseDay(p.planStart||p.from),minDays));
-        result.suggestedDate=suggested;
-        return stop('Para este peso objetivo, amplía el plazo al '+dateText(suggested)+' o después.');
-      }
-      return stop('Elige un peso objetivo intermedio más cercano para calcular una meta moderada.');
-    }
-    base=initialMaintenance-intakeChange;
+    if(limit<=0)return stop('Este perfil requiere una valoración individual para planificar un cambio de peso.');
+    const applied=Math.min(Math.abs(intakeChange),limit);
+    base=initialMaintenance-Math.sign(delta)*applied;
+    limited=applied<Math.abs(intakeChange);
+    requestedWeeklyLb=Math.abs(delta)*7/days*lbs;
+    projectedWeeklyLb=applied*response*7/days*lbs;
   }
   const deficit=result.maintenance-base;
   if (base<Math.max(rest,p.sex==='male'?1500:1200)) return stop('Este objetivo produciría una ingesta demasiado baja para la estimación. Revisa el plazo y el peso objetivo.');
   const kcal=Math.round(base+knownBurn);
-  const reason=burned===null?'La meta suma las calorías activas conocidas. Quedan entrenamientos de este día sin una estimación.':'';
-  return {...result,rest,maintenance:rest*Number(p.activity),deficit,base,kcal,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
+  const reason=[limited?'Con estas calorías, el cambio de peso estimado para la fecha elegida es menor que el necesario para alcanzar tu objetivo.':'',burned===null?'La meta suma las calorías activas conocidas. Quedan entrenamientos de este día sin una estimación.':''].filter(Boolean).join(' ');
+  return {...result,rest,maintenance:rest*Number(p.activity),deficit,base,kcal,requestedWeeklyLb,projectedWeeklyLb,limited,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
 }
 
 const fields=[
@@ -202,8 +199,8 @@ function savedPlan(api,key){
   const row=(label,value)=>`<p class="calc-row"><span>${label}</span><b>${value}</b></p>`;
   const editing=key===today();
   api.open('Mi plan',planCard(`<p class="plan-muted">${dateText(key)}</p>
-    ${p?`<h3>Objetivo de peso</h3>${row('Último peso registrado',weight(currentWeight(api.state,key)))}${row('Peso objetivo',weight(p.goalKg))}${p.deadline?row('Fecha objetivo',dateText(p.deadline)):''}
-    <h3>Metas del día</h3>${fields.slice(0,4).map(([k,label,u])=>row(label,Number.isFinite(t[k])?num(t[k])+' '+u:'Pendiente')).join('')}
+    ${p?`<div class="plan-preview">${intakeSummary(p,t,true)}</div><h3>Objetivo de peso</h3>${row('Último peso registrado',weight(currentWeight(api.state,key)))}${row('Peso objetivo',weight(p.goalKg))}${p.deadline?row('Fecha objetivo',dateText(p.deadline)):''}
+    <h3>Metas del día</h3>${fields.slice(1,4).map(([k,label,u])=>row(label,Number.isFinite(t[k])?num(t[k])+' '+u:'Pendiente')).join('')}
     <p class="plan-muted">${esc(t.reason||'La meta diaria incluye las calorías activas registradas para esta fecha.')}</p>`:'<p class="plan-preview">Todavía no hay un plan guardado para esta fecha.</p>'}
     ${editing&&p?.overrides?.kcal&&calculatedDay(api.state,key,p).kcal!=null?action('automatic','Usar calorías de mi objetivo de peso','button wide'):''}
     ${editing?action('configure',p?'Ajustar plan de peso':'Configurar mi plan'):action('plan','Ver plan de hoy')}
@@ -235,23 +232,31 @@ function estimateDeadline(){
   const diff=Math.abs(draft.weightKg-draft.goalKg);
   draft.deadline=dayKey(addDays(parseDay(draft.from),Math.ceil(diff*7/draft.rateKg)));
 }
+function intakeSummary(p,t,withActivity=false){
+  if(t.kcal==null)return `<p>${esc(t.reason||'Completa tu perfil para calcular la meta diaria.')}</p>`;
+  const direction=p.goalKg<p.weightKg?'Pérdida':'Aumento';
+  const pace=p.overrides?.kcal?'Meta de comida fijada por ti.':Number.isFinite(t.projectedWeeklyLb)&&p.goalKg!==p.weightKg?
+    `${direction} media estimada: ${num(t.projectedWeeklyLb,2)} lb por semana.`:'';
+  return `<span>${withActivity?'Meta de comida para este día':'Meta de comida antes del ejercicio'}</span><strong class="intake-value">${num(t.kcal,0)} kcal/día</strong>${pace?`<p>${pace}</p>`:''}${!withActivity&&t.limited&&!p.overrides?.kcal?`<p>${esc(t.reason)}</p>`:''}`;
+}
 function updateSimulation(manualDate=false){
   if(!manualDate)estimateDeadline();
   document.getElementById('plan-deadline').value=draft.deadline;
-  const base=calculatedDay({history:[]},today(),draft), box=document.getElementById('pace-preview'), out=document.getElementById('pace-value');
+  const base=preview(draft), box=document.getElementById('pace-preview'), out=document.getElementById('pace-value');
   out.textContent=num(toUnit(draft.rateKg,draft.planUnit),2)+' '+draft.planUnit+' por semana';
   for(const b of document.querySelectorAll('.pace-presets button')) b.setAttribute('aria-pressed',String(Math.abs(draft.rateKg-Number(b.dataset.rate))<.002));
-  box.innerHTML=`<strong>${dateText(draft.deadline)}</strong><p>${base.kcal==null?esc(base.reason):'Objetivo diario estimado · '+num(preview(draft).kcal)+' kcal'}</p>${base.suggestedDate?action('suggested-date','Usar el plazo sugerido','button wide'):''}`;
+  box.innerHTML=intakeSummary(draft,base);
 }
 function pacePage(api){
   const u=draft.planUnit, lo=0.3/lbs, hi=2/lbs, rate=draft.rateKg;
   const change=draft.goalKg>draft.weightKg?'Aumento':'Pérdida';
   api.open('Ritmo de cambio',planCard(`<div class="plan-steps"><b></b><b></b><i></i></div><h3>¿A qué ritmo quieres alcanzar tu objetivo?</h3>
-  <p class="plan-muted">${change} de peso por semana</p><output class="pace-display" id="pace-value"></output>
+  <div id="pace-preview" class="plan-preview" aria-live="polite"></div>
+  <p class="plan-muted">${change} semanal solicitada</p><output class="pace-display" id="pace-value"></output>
   <input aria-label="${change} semanal en ${u}" id="pace-range" type="range" step="any" min="${toUnit(lo,u)}" max="${toUnit(hi,u)}" value="${toUnit(rate,u)}">
   <div class="pace-presets">${[[0.3,'Gradual'],[1,'Intermedio'],[2,'Rápido']].map(([v,label])=>`<button type="button" data-act="profile-rate" data-rate="${v/lbs}"><b>${num(toUnit(v/lbs,u),2)} ${u}</b><small>${label}</small></button>`).join('')}</div>
   <label class="form-line">Fecha objetivo<input type="date" id="plan-deadline" min="${dayKey(addDays(parseDay(today()),1))}"></label>
-  <div id="pace-preview" class="plan-preview" aria-live="polite"></div><div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('review','Ver mi plan')}</div>`));
+  <div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('review','Ver mi plan')}</div>`));
   document.getElementById('plan-deadline').onchange=e=>{
     const days=dayNumber(e.target.value)-dayNumber(draft.from);
     if(!(days>0)){updateSimulation(true);return;}
@@ -271,7 +276,7 @@ function reviewPage(api){
       ${action(loss!==0?'back-pace':'back-weight',loss!==0?'Cambiar ritmo':'Cambiar peso objetivo')}${action('plan','Ver plan guardado','button wide')}`));return;
   }
   api.open('Tu plan',planCard(`<div class="plan-steps"><b></b><b></b><b></b></div><h3>Tu plan está listo</h3>
-  <p class="plan-preview">${loss!==0?(loss>0?'Perder ':'Ganar ')+num(toUnit(Math.abs(loss),draft.planUnit),2)+' '+draft.planUnit+' para el <strong>'+dateText(draft.deadline)+'</strong>':'Mantener tu peso actual'}</p>
+  <div class="plan-preview">${intakeSummary(draft,t)}</div><p>${loss!==0?'Objetivo elegido · '+num(toUnit(draft.goalKg,draft.planUnit),2)+' '+draft.planUnit+' para el '+dateText(draft.deadline):'Mantener tu peso actual'}</p>
   <div class="plan-rings">${fields.slice(0,4).map(([k,l,u,c])=>`<button type="button" data-act="profile-draft-goals"><span>${l}</span><b style="--ring:${c}">${num(t[k])}<small>${u}</small></b></button>`).join('')}</div>
   <p class="plan-muted">Objetivos diarios antes del ejercicio registrado. ${api.state.profile?.overrides?.kcal&&!draft.overrides.kcal?'Al confirmar, la meta de peso sustituirá tus calorías manuales.':'Puedes tocar una cifra para editarla.'}</p>
   <div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('confirm','Confirmar plan')}</div>`));
@@ -305,11 +310,6 @@ async function planAction(act,button,api){
       if(draft.goalKg===draft.weightKg){draft.deadline=null;reviewPage(api);}else pacePage(api);break;
     case 'profile-rate':draft.rateKg=Number(button.dataset.rate);document.getElementById('pace-range').value=toUnit(draft.rateKg,draft.planUnit);updateSimulation();break;
     case 'profile-review':reviewPage(api);break;
-    case 'profile-suggested-date':{
-      const date=calculatedDay({},today(),draft).suggestedDate;
-      if(date)document.getElementById('plan-deadline').onchange({target:{value:date}});
-      break;
-    }
     case 'profile-automatic':
       await persist(api,(p,s)=>{if(calculatedDay(s,today(),p).kcal==null)return false;p.overrides={...p.overrides};delete p.overrides.kcal;});
       savedPlan(api,today());break;

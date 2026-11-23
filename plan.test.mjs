@@ -37,14 +37,24 @@ test('metas opuestas ajustan la comida y suman la actividad registrada una vez',
   }
 });
 
-test('el plazo sugerido conserva el objetivo y permite confirmar un ritmo moderado',()=>{
+test('un plazo exigente conserva la fecha y muestra calorías y ritmo proyectado',()=>{
   for(const goalKg of [76,84]){
     const p={...adult,goalKg,deadline:'2026-11-30'}, t=evaluate(p);
-    assert.equal(t.kcal,null);
-    assert.ok(t.suggestedDate>p.deadline);
-    assert.ok(evaluate({...p,deadline:t.suggestedDate}).kcal>0);
+    assert.ok(t.kcal>=t.rest);
+    assert.ok(t.limited);
+    assert.ok(t.requestedWeeklyLb>t.projectedWeeklyLb);
+    const expected=Math.abs(t.base-t.maintenance)/22*(-Math.expm1(-7*22/9100))*2.20462262185;
+    assert.ok(Math.abs(t.projectedWeeklyLb-expected)<1e-9);
     assert.equal(p.deadline,'2026-11-30');
   }
+});
+
+test('el ritmo de la captura muestra una meta diaria sin mover el 10 de enero',()=>{
+  const p={...adult,goalKg:adult.weightKg-1.57/2.20462262185*48/7,deadline:'2027-01-10'};
+  const t=evaluate(p);
+  assert.ok(Math.abs(t.requestedWeeklyLb-1.57)<1e-9);
+  assert.equal(t.kcal,1730);
+  assert.ok(t.projectedWeeklyLb>0 && t.projectedWeeklyLb<1.57);
 });
 
 test('el último pesaje cambia el gasto desde su fecha y alcanzar el objetivo detiene el ajuste',()=>{
