@@ -1,5 +1,5 @@
 import {weekCalendar} from './week-calendar.js';
-import {exerciseRecommendation} from './progression.js';
+import {todayRecommendation,pendingWork} from './progression.js';
 import {exerciseHistory} from './trends.js';
 import {historyPage} from './daily-history.js';
 import { cardioDetails } from './cardio.js';
@@ -66,7 +66,7 @@ function carousel(a) {
 export function sessionGuidance(state,item) {
   const history=exerciseHistory(state,item.code);
   const last=history.at(-1);
-  const rec=exerciseRecommendation(state,item,history);
+  const rec=todayRecommendation(state,item,history);
   const load=kg=>kg>0?num(fromKg(kg,item.unit),2)+' '+item.unit:kg===0?'Sin carga externa':'Carga sin registrar';
   const previous=last?.sets.map(set=>{
     const type=TYPES[set.type];
@@ -76,7 +76,8 @@ export function sessionGuidance(state,item) {
   const suggestion=rec.applicable?rec.sets+' '+plural(rec.sets,'serie','series')+' de '+rec.reps+' rep. · '+load(rec.kg):
     special?'Sigue las series especiales de tu rutina':
     rec.kg===null?rec.sets+' '+plural(rec.sets,'serie','series')+' de '+rec.reps+' rep. · elige una carga cómoda':'Repite las cargas y repeticiones de tu última sesión normal';
-  return `<div class="session-guidance"><small>Última sesión${last?' · '+shortDate(parseDay(last.day)):''}</small><p>${previous||'Primer registro de este ejercicio'}</p><small>Objetivo de hoy</small><strong>${suggestion}</strong><details><summary>Por qué se sugiere</summary><p>${esc(rec.reason)}</p></details></div>`;
+  const use=rec.applicable && pendingWork(item).length?btn('use-for-today','Usar para hoy','check','button small',`data-id="${esc(item.id)}"`):'';
+  return `<div class="session-guidance"><small>Última sesión${last?' · '+shortDate(parseDay(last.day)):''}</small><p>${previous||'Primer registro de este ejercicio'}</p><small>Objetivo de hoy</small><strong>${suggestion}</strong>${use}<details><summary>Por qué se sugiere</summary><p>${esc(rec.reason)}</p></details></div>`;
 }
 function setsPanel(state,item) {
   const attrs=`data-id="${item.id}"`;

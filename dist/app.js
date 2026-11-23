@@ -5,7 +5,7 @@ import { filterCatalog, planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
 
 import {exerciseProgress} from './trends.js';
-import {exerciseRecommendation} from './progression.js';
+import {exerciseRecommendation,useForToday} from './progression.js';
 import {cleanPlan,weightText} from './model.js';
 import { foodAction } from './food.js';
 import { cardioAction } from './cardio.js';
@@ -232,6 +232,11 @@ async function handle(button) {
         if(goal)(s.strengthGoals??={})[code]=goal;else if(s.strengthGoals)delete s.strengthGoals[code];
       });
       await handle({dataset:{act:'exercise-progress',code}});return;
+    }
+    case 'use-for-today': {
+      let count=0;
+      await editPlan('active',id,(plan,x,s)=>{if(plan.selected===id)count=useForToday(s,x);});
+      render();toast(count===1?'1 serie pendiente actualizada.':count?count+' series pendientes actualizadas.':'No hay una sugerencia aplicable.');return;
     }
     case 'apply-recommendation': {
       let applied=false;

@@ -99,7 +99,12 @@ export function finishSession(state, id) {
   state.history.unshift(record);
   const gym = state.habits.find(h => h.id === 'gym');
   if (gym) gym.omitted = (gym.omitted || []).filter(d => d !== record.day);
-  const next = cleanPlan(a.items.filter(x => !state.exerciseEdits?.[x.code]?.hidden));
+  const nextItems=a.items.filter(x => !state.exerciseEdits?.[x.code]?.hidden);
+  const next = cleanPlan(!a.todayOverrides?nextItems:nextItems.map(item=>({...item,sets:item.sets.map(set=>{
+    const original=a.todayOverrides[set.id];
+    if(!original)return set;
+    return {...set,kg:set.kg===original.appliedKg?original.kg:set.kg,reps:set.reps===original.appliedReps?original.reps:set.reps};
+  })})));
   for (const x of next) x.definition = {...ORIGINAL[x.code], ...state.exerciseEdits?.[x.code]};
   tidyGroups(next);
   if(a.templateId){

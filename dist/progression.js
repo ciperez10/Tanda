@@ -8,6 +8,39 @@ const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
 const normal = set => set.type == null || set.type === 'normal';
 const comparableLoad = (a,b) => Math.abs(a-b) < 0.00001;
 
+export const pendingWork = item => item.sets.filter(set=>normal(set) && !set.done);
+
+export function todayRecommendation(state,item,history){
+  const advice=exerciseRecommendation(state,item,history);
+  if(!advice.applicable)return advice;
+  const last=item.sets.filter(set=>normal(set) && set.done).at(-1);
+  if(last && Number.isFinite(last.kg) && comparableLoad(last.kg,advice.kg) &&
+      Number.isInteger(last.reps) && last.reps>0 && last.reps<advice.reps){
+    return {...advice,reps:last.reps,reason:'A esta carga, tu última serie normal marcada en el orden del ejercicio tiene '+last.reps+' repeticiones. Puedes repetirlas en las pendientes y ajustar según cómo te sientas.'};
+  }
+  return advice;
+}
+
+export function useForToday(state,item){
+  const advice=todayRecommendation(state,item);
+  if(!advice.applicable)return 0;
+  const pending=pendingWork(item);
+  for(const set of pending){
+    if(!state.active.templateId){
+      const originals=state.active.todayOverrides??={};
+      const previous=originals[set.id];
+      originals[set.id]={
+        kg:previous && previous.appliedKg===set.kg?previous.kg:set.kg,
+        reps:previous && previous.appliedReps===set.reps?previous.reps:set.reps,
+        appliedKg:advice.kg,appliedReps:advice.reps
+      };
+    }
+    set.kg=advice.kg;
+    set.reps=advice.reps;
+  }
+  return pending.length;
+}
+
 export function exerciseRecommendation(state,item,history=exerciseHistory(state,item.code)) {
   const {code}=item, preference=state.strengthTraining?.[code] || {};
   const focus=Object.hasOwn(ranges,preference.focus)?preference.focus:'general';

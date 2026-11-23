@@ -56,3 +56,35 @@ test('guía en sesión: distingue series previas, objetivo y ausencia de histori
   assert.match(sessionGuidance({history:[]},active),/Primer registro.*3 series de 8 rep\. · elige una carga cómoda/s);
   assert.match(sessionGuidance(state([], [set(20),set(22)]),active),/Repite las cargas/);
 });
+
+test('usar para hoy respeta series, historial y rutina al finalizar y al repetir el toque',async()=>{
+  const {initialState,startSession,finishSession,makeSet}=await import('./dist/model.js');
+  const {useForToday,todayRecommendation}=await import('./dist/progression.js');
+  const {sessionGuidance}=await import('./dist/views.js');
+  for(const linked of [true,false]){
+    const s=initialState();
+    s.history=state(three(20,8),three(20,8)).history;
+    const template=s.routine.items[0];
+    template.code='goblet';
+    template.sets=[makeSet(6,20),makeSet(5,8,'warm'),makeSet(10,12),makeSet(4,15,'drop')];
+    if(linked){s.routine.templateId='t';s.savedRoutines=[structuredClone({...s.routine,id:'t'})];}
+    const saved=structuredClone(s.routine);
+    startSession(s);
+    const a=s.active,x=a.items[0];
+    x.sets[0].done=true;
+    assert.equal(todayRecommendation(s,x).reps,6);
+    assert.match(sessionGuidance(s,x),/Usar para hoy/);
+    const snapshot=structuredClone(x.sets);
+    for(let i=0;i<2;i++)assert.equal(useForToday(s,x),1);
+    assert.deepEqual(x.sets,snapshot.map((v,i)=>i===2?{...v,kg:20,reps:6}:v));
+    assert.deepEqual(s.routine,saved);
+    x.sets[2].done=true;
+    assert.doesNotMatch(sessionGuidance(s,x),/Usar para hoy/);
+    a.ended=Date.now();
+    finishSession(s,a.id);
+    assert.equal(s.history[0].items[0].sets[1].kg,20);
+    assert.equal(s.routine.items[0].sets[2].kg,12);
+    assert.equal(s.routine.items[0].sets[2].reps,10);
+    if(linked)assert.deepEqual(s.savedRoutines[0].items,saved.items);
+  }
+});
