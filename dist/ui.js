@@ -1,3 +1,4 @@
+import {illustrated} from './lift-catalog.js';
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const paths = {
   meal:'<path d="M4 3v5a3 3 0 0 0 6 0V3M7 3v18M18 3c-3 3-4 7-3 11h4M19 3v18"/>',
@@ -36,7 +37,7 @@ export const ic = (name, size = 20) => `<svg class="ico" width="${size}" height=
 export const brandMark = `<svg class="brand-mark" viewBox="0 0 48 36" aria-hidden="true"><path fill="currentColor" d="M6 4h37l-3.4 8.5H27.9L20.1 32h-9.5l7.8-19.5H2.6zM29.5 17.2h8.6L32.2 32h-8.6z"/></svg>`;
 export const btn = (action, label, icon = '', cls = 'button', attrs = '') => `<button type="button" class="${cls}" data-act="${action}" ${attrs}>${icon ? ic(icon) : ''}<span>${label}</span></button>`;
 export const ib = (action, icon, label, attrs = '') => `<button type="button" class="icon-btn" data-act="${action}" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${ic(icon)}</button>`;
-export const photo = (code, n = 1) => `./assets/exercises/${code}-${n}.webp`;
+export const photo = (code, n = 1) => `./assets/exercises/${code}-${n===1 && illustrated.has(code)?'ai':n}.webp`;
 export const thumb = (code, alt = '') => `<img class="thumb" src="${photo(code)}" alt="${esc(alt)}" decoding="async">`;
 export const touchToggle=(attrs,checked,label,icon,cls)=>`<label class="touch-toggle ${cls}"><input type="checkbox" switch ${attrs} ${checked?'checked':''} aria-label="${esc(label)}"><span aria-hidden="true">${ic(icon)}${cls==='day-check'?' '+esc(label):''}</span></label>`;
 export const cap = s => s.charAt(0).toLocaleUpperCase('es') + s.slice(1);

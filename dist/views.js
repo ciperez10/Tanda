@@ -1,3 +1,5 @@
+import {newLifts} from './lift-catalog.js';
+import {currentWeight} from './model.js';
 import {weekCalendar} from './week-calendar.js';
 import {todayRecommendation,pendingWork} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
@@ -51,6 +53,7 @@ function home(s,ui) {
 export function movement(item, frame) {
   const e=exerciseDef(item);
   if(e.media||e.custom) return `<div class="movement-photo">${exerciseMedia(item,true)}</div>`;
+  if(Object.hasOwn(newLifts,item.code))return `<div class="movement-photo"><img src="${photo(item.code)}" alt="${esc(e.name)}"></div>`;
   return `<div class="movement-photo"><img src="${photo(item.code,frame)}" alt="${esc(e.name)}, posición ${frame} de 2"><button class="frame-button" data-act="frame" aria-label="Ver la otra posición de ${esc(e.name)}">${ic('replace',15)} Posición ${frame}/2</button></div>`;
 }
 export function actions(item,ctx) {
@@ -110,12 +113,12 @@ function photoInput(w) {
   return `<label class="progress-photo ${w.hasPhoto?'with-photo':''}">${w.hasPhoto?`<img data-photo="${w.id}" alt="Foto de progreso de ${esc(w.name)}">`:''}<span>${ic('camera',22)} ${w.hasPhoto?'Cambiar foto':'Añadir foto de progreso'}</span><input type="file" accept="image/*" data-field="photo" data-id="${w.id}" aria-label="${w.hasPhoto?'Cambiar':'Añadir'} foto de progreso"></label>`;
 }
 function summary(s) {
-  const a=s.active, m=totals(a,s.settings.bodyKg);
+  const a=s.active, m=totals(a,currentWeight(s,dayKey(new Date(a.ended??Date.now())))??s.settings.bodyKg);
   return `<div class="narrow"><div class="page-head"><div>${btn('back-session','Volver a la sesión','left','back-link')}<h1>Resumen de sesión</h1></div></div>
     <section class="panel summary-panel"><div class="summary-title"><span class="square-icon accent">${ic('check',22)}</span><h2>Entrenamiento completado</h2></div>
     <label class="field-label">Nombre del entrenamiento<input data-field="workout-name" value="${esc(a.name)}" maxlength="80"></label>${metrics(m,s.settings.unit)}
     <div class="summary-date">${ic('calendar',18)} ${fullDate(new Date(a.ended))}</div>
-    <p class="kcal-help">${m.kcal==null?'Introduce los minutos activos y la tasa de cada ejercicio completado para estimar las calorías.':'Calorías activas estimadas con las tasas y los minutos que registraste.'} <button type="button" data-act="back-session">Revisar ejercicios</button></p>
+    <p class="kcal-help">${m.kcal==null?'Revisa el tiempo activo y la tasa de cada ejercicio. Las estimaciones por MET necesitan tu peso corporal.':'Estimación de calorías activas según el tiempo de movimiento y la tasa de cada ejercicio.'} <button type="button" data-act="back-session">Revisar ejercicios</button></p>
     ${sessionGains(s,a)}${photoInput(a)}${btn('save-workout','Guardar entrenamiento','check','button primary wide')}${btn('discard','Descartar sesión','','text-danger wide')}</section></div>`;
 }
 function recordPage(s,w) {

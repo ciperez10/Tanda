@@ -1,4 +1,6 @@
+import {newLifts,activeRate,activeMinutes} from './lift-catalog.js';
 const ORIGINAL = {
+  ...newLifts,
   goblet:   { name: 'Sentadilla goblet', gear: 'Mancuerna', muscle: 'Cuádriceps', reps: 10 },
   rdl:      { name: 'Peso muerto rumano', gear: 'Mancuernas', muscle: 'Isquiotibiales', reps: 10 },
   hipthrust:{ name: 'Hip thrust', gear: 'Barra', muscle: 'Glúteos', reps: 12 },
@@ -71,15 +73,15 @@ export function startSession(state, now = Date.now()) {
     started: now, ended: null, restEnd: null, restSet: null, hasPhoto: false
   };
 }
-export function totals(workout) {
+export function totals(workout,bodyKg) {
   let volume = 0, sets = 0;
   for (const item of workout.items) for (const set of item.sets) {
     if (set.done) { sets++; volume += externalVolume(set,item.loadMode); }
   }
   const ms = Math.max(0, (workout.ended ?? Date.now()) - workout.started - (workout.pausedMs || 0));
   const logged = workout.items.filter(x => x.sets.some(t => t.done));
-  const complete = logged.length && logged.every(x => x.minutes > 0 && Number.isFinite(exerciseDef(x).rate));
-  const activeKcal = complete ? Math.round(logged.reduce((k,x) => k + x.minutes * exerciseDef(x).rate, 0)) : null;
+  const estimates=logged.map(x=>{const minutes=activeMinutes(x),rate=activeRate(x.code,exerciseDef(x).rate,bodyKg);return minutes && rate!=null?minutes*rate:null;});
+  const activeKcal=estimates.length && estimates.every(Number.isFinite)?Math.round(estimates.reduce((a,b)=>a+b,0)):null;
   return { sets, volume, ms, kcal: activeKcal, activeKcal };
 }
 export function currentWeight(state,key){
@@ -91,7 +93,7 @@ export function currentWeight(state,key){
 export function finishSession(state, id) {
   const a = state.active;
   if (!a || a.id !== id || a.ended == null) return;
-  const metrics = totals(a);
+  const metrics = totals(a,currentWeight(state,dayKey(new Date(a.ended)))??state.settings?.bodyKg);
   if (!metrics.sets) return;
   const record = {
     id: a.id, name: a.name.trim() || 'Mi entrenamiento', started: a.started, ended: a.ended,
