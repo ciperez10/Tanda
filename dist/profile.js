@@ -4,15 +4,24 @@ import {esc} from './ui.js';
 const positive = n => Number.isFinite(n) && n > 0;
 const activities = {'1.4':'Principalmente sentado', '1.6':'Habitualmente de pie o caminando', '1.8':'Trabajo físico frecuente'};
 
+export function bodyMassIndex(kg,cm) {
+  return positive(kg)&&positive(cm)?kg/(cm/100)**2:null;
+}
+export function weightAverage(weights,key) {
+  const start=dayKey(addDays(parseDay(key),-6));
+  const values=Object.entries(weights||{}).filter(([date,kg])=>date>=start && date<=key && positive(kg));
+  return {count:values.length,kg:values.length?values.reduce((n,[,kg])=>n+kg,0)/values.length:null};
+}
+
 function calculatedDay(s, key, p) {
   const sessions = (s.history || []).filter(w => w.day === key);
   const known = sessions.filter(w => Number.isFinite(w.activeKcal) && w.activeKcal >= 0);
   const knownBurn = known.reduce((n,w) => n+w.activeKcal,0);
   const burned = known.length === sessions.length ? knownBurn : null;
-  const result = {kcal:null,protein:null,carbs:null,fat:null,water:p?.water ?? null,sugar:p?.sugar ?? null,burned,reason:''};
+  const result = {kcal:null,protein:null,carbs:null,fat:null,water:p?.water ?? null,sugar:p?.sugar ?? null,burned,knownBurn,reason:''};
   const stop = reason => ({...result,reason});
   if (!p || ![p.weightKg,p.heightCm,p.age,p.goalKg].every(positive) || !['female','male'].includes(p.sex) || !activities[p.activity]) return stop('Completa tu perfil y tu peso objetivo para estimar tus metas.');
-  if (p.age < 19 || p.age > 78 || p.special) return stop('Este cálculo está previsto para adultos de 19 a 78 años fuera del embarazo y la lactancia.');
+  if (p.age < 20 || p.age > 78 || p.special) return stop('Este cálculo combina referencias para adultos de 20 a 78 años fuera del embarazo y la lactancia.');
   const delta = p.weightKg-p.goalKg;
   const heightM = p.heightCm/100;
   if (Math.min(p.weightKg,p.goalKg)/(heightM*heightM) < 18.5) return stop('Se necesita valoración individual para calcular una meta con este peso y estatura.');
@@ -31,7 +40,7 @@ function calculatedDay(s, key, p) {
   if (base<Math.max(rest,p.sex==='male'?1500:1200)) return stop('Este objetivo produciría una ingesta demasiado baja para la estimación. Revisa el plazo y el peso objetivo.');
   const kcal=Math.round(base+knownBurn);
   const reason=burned===null?'La meta suma las calorías activas conocidas. Quedan entrenamientos de este día sin una estimación.':'';
-  return {...result,kcal,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
+  return {...result,rest,maintenance:rest*Number(p.activity),deficit,base,kcal,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
 }
 
 const fields=[
@@ -44,17 +53,44 @@ const fields=[
 function daily(s,key,p) {
   const result=calculatedDay(s,key,p), custom=p?.overrides||{};
   if (positive(custom.kcal)) {
-    const activity=(s.history||[]).filter(w=>w.day===key && positive(w.activeKcal)).reduce((n,w)=>n+w.activeKcal,0);
-    result.kcal=Math.round(custom.kcal+activity);
+    result.base=custom.kcal;
+    result.kcal=Math.round(custom.kcal+result.knownBurn);
     result.protein=Math.round(result.kcal*.2/4); result.carbs=Math.round(result.kcal*.5/4); result.fat=Math.round(result.kcal*.3/9);
     result.reason=result.burned===null?'Meta personal más las calorías activas conocidas. Hay sesiones sin estimación.':'Meta calórica personal más las calorías activas registradas.';
   }
   for(const [key] of fields.slice(1)) result[key]=custom[key]??result[key]??null;
   return result;
 }
-export function nutritionDay(s,key) {
-  const p=(s.profileVersions||[]).filter(v=>v.from<=key).at(-1)||(s.profile?.from<=key?s.profile:null);
-  return daily(s,key,p);
+const profileAt=(s,key)=>(s.profileVersions||[]).filter(v=>v.from<=key).at(-1)||(s.profile?.from<=key?s.profile:null);
+export function nutritionDay(s,key) {return daily(s,key,profileAt(s,key));}
+
+function weighedPlan(p,kg,key) {
+  if(!positive(kg)||!positive(p?.goalKg)||p.overrides?.kcal)return null;
+  // A maintenance plan stays at maintenance. Once the loss target is met, stop the deficit.
+  const goalKg=p.goalKg===p.weightKg || kg<=p.goalKg ? kg : p.goalKg;
+  return {...p,weightKg:kg,goalKg,deadline:goalKg===kg?null:p.deadline,from:key,planStart:key};
+}
+function measures(api,key) {
+  const s=api.state, p=profileAt(s,key), measured=s.weights?.[key], kg=measured??p?.weightKg;
+  const bmi=bodyMassIndex(kg,p?.heightCm), mean=weightAverage(s.weights,key), t=nutritionDay(s,key);
+  const proposal=key===today()?weighedPlan(p,measured,key):null;
+  const next=proposal?calculatedDay(s,key,proposal):null;
+  const row=(label,value)=>`<p class="calc-row"><span>${label}</span><b>${value}</b></p>`;
+  const energy=n=>Number.isFinite(n)?num(n,0)+' kcal':'Pendiente';
+  const category=bmi<18.5?'Peso bajo':bmi<25?'Peso saludable':bmi<30?'Sobrepeso':'Obesidad';
+  const showCategory=bmi!=null && p.age>=20 && !p.special;
+  api.open('Peso y cálculos',`<div class="plan-flow"><p class="plan-muted">${dateText(key)}</p>
+    <h3>Tu peso e IMC</h3>
+    ${row('IMC con '+(measured!=null?'el pesaje del día':'el peso del perfil'),bmi==null?'Pendiente':num(bmi,1)+' kg/m²')}
+    <p class="plan-muted">${showCategory?category+' · ':''}El IMC divide el peso por la estatura al cuadrado. Es una medida de cribado. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html" target="_blank" rel="noopener">Referencia de los CDC</a></p>
+    ${key<=today()?`<form><label class="form-line">Pesaje del día (kg)<input type="number" required min="0.1" step="any" name="weighing" value="${measured??''}"></label><button type="button" class="button wide" data-act="profile-weigh" data-day="${key}">Guardar pesaje</button></form>`:''}
+    ${row('Media de los últimos 7 días',mean.count?num(mean.kg,2)+' kg · '+mean.count+' de 7 días':'Sin pesajes')}
+    <h3>Cómo se calcula tu día</h3>
+    ${p?.overrides?.kcal?row('Base fijada por ti',energy(t.base)):row('Reposo estimado',energy(t.rest))+row('Mantenimiento'+(p?.activity?' × '+num(Number(p.activity),1):''),energy(t.maintenance))+row('Déficit estimado',energy(t.deficit))+row('Meta antes del ejercicio',energy(t.base))}
+    ${row('Entrenamiento registrado',energy(t.knownBurn)+(t.burned==null?' · parcial':''))}${row('Meta del día',energy(t.kcal))}
+    <p class="plan-muted">${esc(t.reason||'La actividad cotidiana y el gasto del ejercicio son estimaciones. Los pasos se muestran por separado.')}</p>
+    ${next && next.base!=null && (p.weightKg!==measured || p.goalKg!==proposal.goalKg)?`<p>Con tu pesaje de hoy, la base estimada sería <b>${energy(next.base)}</b> al día${proposal.goalKg===measured?' para mantener este peso':' hasta la fecha objetivo actual'}.</p><button class="plan-primary" data-act="profile-apply-weight" data-day="${key}">Usar este peso en mi plan</button>`:next?.reason && next.base==null?`<p>${esc(next.reason)}</p>`:''}
+    <button class="button wide" data-act="profile-open">Editar perfil y consultar fuentes</button></div>`);
 }
 function profileForm(p, next=false) {
   const input=(key,label,attrs='')=>`<label class="form-line">${label}<input name="${key}" type="number" step="any" ${attrs} value="${esc(p[key]??'')}"></label>`;
@@ -76,6 +112,24 @@ function profileForm(p, next=false) {
   <p>Como reparto orientativo usamos 50 % de carbohidratos, 20 % de proteína y 30 % de grasa. La meta de agua bebida y el límite de azúcar total son personales. <a href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html" target="_blank" rel="noopener">Rangos de referencia</a></p></details></form>`;
 }
 export async function profileAction(act,button,api) {
+  if(['profile-measures','profile-weigh','profile-apply-weight'].includes(act)) {
+    const key=button.dataset.day||today();
+    if(act==='profile-weigh'){
+      if(key>today()||!button.form.reportValidity())return true;
+      const kg=button.form.elements.weighing.valueAsNumber;
+      if(!positive(kg))return true;
+      await api.change(s=>{s.weights??={};s.weights[key]=kg;});
+    }
+    if(act==='profile-apply-weight' && key===today()){
+      await persist(api,(p,s)=>{
+        const next=weighedPlan(p,s.weights?.[key],key);
+        if(!next || calculatedDay(s,key,next).base==null)return false;
+        Object.assign(p,next);
+        s.settings.bodyKg=p.weightKg;
+      });
+    }
+    measures(api,key);return true;
+  }
   if (act==='profile-open') {api.open('Mi perfil',profileForm(api.state.profile||{}));return true;}
   if (act!=='profile-save') return planAction(act,button,api);
   const form=button.closest('form');
@@ -171,7 +225,7 @@ function goalPage(api,inPlan){
 async function persist(api,edit){
   const key=today();
   await api.change(s=>{
-    const p={...(s.profile||{}),from:key};edit(p);
+    const p={...(s.profile||{}),from:key};if(edit(p,s)===false)return;
     if(!p.planStart)p.planStart=s.profile?.planStart||s.profile?.from||key;
     s.profile=p;s.profileVersions=[...(s.profileVersions||[]).filter(v=>v.from<key),p];
   });

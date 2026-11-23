@@ -3,7 +3,23 @@ import assert from 'node:assert/strict';
 import { addDays, dayKey, finishSession, fromKg, grouped, inKg, initialState, moveBlock, parseDay, setGroup, startSession, toggleSet, totals } from './dist/model.js';
 import { addRule, due, habitStreak, markedDays, newHabit, succeeded, toggleHabit } from './dist/habits.js';
 import { foodRing } from './dist/food.js';
-import { nutritionDay } from './dist/profile.js';
+import { bodyMassIndex, nutritionDay, weightAverage } from './dist/profile.js';
+
+test('IMC y media semanal solo usan medidas disponibles al día seleccionado',()=>{
+  assert.equal(bodyMassIndex(81,180),25);
+  assert.equal(bodyMassIndex(81,null),null);
+  assert.deepEqual(weightAverage({'2026-11-16':88,'2026-11-17':80,'2026-11-23':82,'2026-11-24':95},'2026-11-23'),{count:2,kg:81});
+  assert.deepEqual(weightAverage({},'2026-11-23'),{count:0,kg:null});
+});
+
+test('desglose de mantenimiento y actividad conocida con una sesión incompleta',()=>{
+  const day='2026-11-23',profile={from:day,sex:'male',weightKg:80,goalKg:80,heightCm:180,age:40,activity:'1.4'};
+  const s={profile,history:[{day,activeKcal:120},{day,activeKcal:null}]};
+  const t=nutritionDay(s,day);
+  assert.equal(t.rest,1730);assert.equal(t.base,2422);assert.equal(t.deficit,0);
+  assert.equal(t.kcal,2542);assert.equal(t.burned,null);assert.equal(t.knownBurn,120);
+  profile.age=19;assert.equal(nutritionDay(s,day).kcal,null);
+});
 
 test('el anillo diario distingue los límites y los datos pendientes',()=>{
   const ring=(kcal,goal=2000)=>foodRing([{qty:1,nutrients:{kcal}}],goal);

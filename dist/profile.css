@@ -42,3 +42,4 @@ dialog:has(.plan-flow) .icon-btn{background:#f0f0f5;color:#282732;border-color:#
 .goal-field input::placeholder{color:#787382}
 .plan-flow details summary{padding:9px 0;cursor:pointer;color:#55515e}
 @media(max-width:700px){dialog:has(.plan-flow){padding:18px 18px calc(22px + env(safe-area-inset-bottom))}}
+.calc-row{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:0;padding:10px 0;border-bottom:1px solid #dedde4}.calc-row b{text-align:right}.fd-plan-actions{flex-wrap:wrap}
