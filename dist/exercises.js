@@ -43,7 +43,7 @@ function editor(code,api){
     <label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
     <label class="field-label">Cambiar imagen o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
     ${e.media?'<label><input type="checkbox" name="original"> Recuperar imágenes originales</label>':''}
-    ${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
+    ${btn('exercise-progress','Progreso y meta de fuerza','history','button wide',`data-code="${code}"`)}${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
 }
 function pruneMedia(s,store,id){
   if(!id)return;

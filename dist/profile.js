@@ -1,4 +1,5 @@
 import {dayKey,dayNumber,parseDay,addDays,num} from './model.js';
+import {weightChart} from './trends.js';
 import {esc} from './ui.js';
 
 const positive = n => Number.isFinite(n) && n > 0;
@@ -85,7 +86,7 @@ function measures(api,key) {
     <p class="plan-muted">${showCategory?category+' · ':''}El IMC divide el peso por la estatura al cuadrado. Es una medida de cribado. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html" target="_blank" rel="noopener">Referencia de los CDC</a></p>
     ${key<=today()?`<form><label class="form-line">Pesaje del día (kg)<input type="number" required min="0.1" step="any" name="weighing" value="${measured??''}"></label><button type="button" class="button wide" data-act="profile-weigh" data-day="${key}">Guardar pesaje</button></form>`:''}
     ${row('Media de los últimos 7 días',mean.count?num(mean.kg,2)+' kg · '+mean.count+' de 7 días':'Sin pesajes')}
-    <h3>Cómo se calcula tu día</h3>
+    ${weightChart(s,key,p?.goalKg)}<h3>Cómo se calcula tu día</h3>
     ${p?.overrides?.kcal?row('Base fijada por ti',energy(t.base)):row('Reposo estimado',energy(t.rest))+row('Mantenimiento'+(p?.activity?' × '+num(Number(p.activity),1):''),energy(t.maintenance))+row('Déficit estimado',energy(t.deficit))+row('Meta antes del ejercicio',energy(t.base))}
     ${row('Entrenamiento registrado',energy(t.knownBurn)+(t.burned==null?' · parcial':''))}${row('Meta del día',energy(t.kcal))}
     <p class="plan-muted">${esc(t.reason||'La actividad cotidiana y el gasto del ejercicio son estimaciones. Los pasos se muestran por separado.')}</p>
@@ -219,7 +220,7 @@ function goalPage(api,inPlan){
   const p=inPlan?draft:api.state.profile||{}, auto=preview({...p,overrides:{}});
   const field=([k,label,u,c])=>`<label class="goal-field"><i style="--ring:${c||'#a3b49f'}"></i><span>${label}<input type="number" name="${k}" step="any" min="${k==='kcal'?1:0}" placeholder="${auto[k]??'Sin meta'}" value="${esc(p.overrides?.[k]??'')}" aria-label="${esc(label)}"></span><small>${u}</small></label>`;
   api.open('Objetivos nutricionales',planCard(`<form id="plan-goals" data-draft="${inPlan}"><h3>Editar objetivos diarios</h3><p class="plan-muted">Escribe tus valores o deja cada campo vacío para usar su estimación. Las calorías se indican antes de sumar el ejercicio.</p>
-  ${[fields[0],fields[2],fields[1],fields[3]].map(field).join('')}<details><summary>Ver nutrientes y agua</summary>${fields.slice(4).map(field).join('')}</details>
+  <details class="credits"><summary>Ver evolución antes de ajustar</summary>${weightChart(api.state,today(),p.goalKg)}</details>${[fields[0],fields[2],fields[1],fields[3]].map(field).join('')}<details><summary>Ver nutrientes y agua</summary>${fields.slice(4).map(field).join('')}</details>
   <div class="plan-buttons">${action('revert','Revertir','plan-secondary')}${action('goals-save','Hecho')}</div></form>`));
 }
 async function persist(api,edit){

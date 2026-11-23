@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "0701413c81234b";
+const CACHE = PREFIX + "2988476aeb23be";
 const FILES = [
   "./app.js",
   "./assets/barlow-condensed-bold.ttf",
@@ -33,6 +33,15 @@ const FILES = [
   "./assets/icon-180.png",
   "./assets/icon-192.png",
   "./assets/icon-512.png",
+  "./assets/label-ocr/LICENSE-core.txt",
+  "./assets/label-ocr/LICENSE-js.txt",
+  "./assets/label-ocr/LICENSE-modelo.txt",
+  "./assets/label-ocr/spa.traineddata",
+  "./assets/label-ocr/tesseract-core-lstm.wasm.js",
+  "./assets/label-ocr/tesseract.min.js",
+  "./assets/label-ocr/tesseract.min.js.LICENSE.txt",
+  "./assets/label-ocr/worker.min.js",
+  "./assets/label-ocr/worker.min.js.LICENSE.txt",
   "./assets/scanner/LICENSE.txt",
   "./assets/scanner/zxing.min.js",
   "./db.js",
@@ -43,6 +52,7 @@ const FILES = [
   "./food.js",
   "./habits.js",
   "./index.html",
+  "./label-ocr.js",
   "./manifest.webmanifest",
   "./model.js",
   "./nutrition-shell.css",
@@ -50,6 +60,7 @@ const FILES = [
   "./profile.js",
   "./steps.js",
   "./styles.css",
+  "./trends.js",
   "./ui.js",
   "./views.js"
 ];

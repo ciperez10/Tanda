@@ -26,7 +26,7 @@ function home(s) {
       <div class="hero-meta"><span>${ic('train',17)}${c.count} ${plural(c.count,'ejercicio','ejercicios')}</span><i></i><span>${ic('layers',17)}${c.sets} ${plural(c.sets,'serie','series')}</span></div>
       ${btn(a?'resume':'start',a?'Continuar sesión':'Iniciar entrenamiento','play','button primary hero-cta',!plan.items.length&&!a?'disabled':'')}</div></section>
       <section class="panel routine-list"><div class="panel-title"><h2>Orden de ejercicios</h2>${btn('catalog','Añadir','plus','button small',`data-context="${a?'active':'routine'}"`)}</div>
-      ${itemList(plan.items,!!a) || '<p class="empty compact">Añade el primer ejercicio de tu rutina.</p>'}</section></div></div>`;
+      ${plan.items.length?btn('save-template','Guardar como rutina','layers','button small'):''}${itemList(plan.items,!!a) || '<p class="empty compact">Añade el primer ejercicio de tu rutina.</p>'}</section></div></div>`;
 }
 export function movement(item, frame) {
   const e=exerciseDef(item);
@@ -87,7 +87,7 @@ function historyPage(s,ui) {
 }
 function recordPage(s,w) {
   return `<div class="narrow"><div class="page-head"><div>${btn('nav','Historial','left','back-link','data-to="historial"')}<h1>${esc(w.name)}</h1></div></div><section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes por falta de tasa o tiempo.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
-    <h2>Series completadas</h2><div class="record-exercises">${grouped(w.items).map(group=>`<div class="exercise-block ${group.length>1?'super':''}">${group.length>1?'<div class="group-label">Superserie</div>':''}${group.map(x=>`<div class="record-exercise">${exerciseMedia(x)}<div><strong>${esc(exerciseDef(x).name)}</strong>${x.sets.map((t,i)=>`<small>${i+1}. ${TYPES[t.type].name} · ${num(fromKg(t.kg,x.unit),2)} ${x.unit} × ${t.reps}</small>`).join('')}</div></div>`).join('')}</div>`).join('')}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
+    <h2>Series completadas</h2><div class="record-exercises">${grouped(w.items).map(group=>`<div class="exercise-block ${group.length>1?'super':''}">${group.length>1?'<div class="group-label">Superserie</div>':''}${group.map(x=>`<button class="record-exercise" data-act="exercise-progress" data-code="${x.code}">${exerciseMedia(x)}<div><strong>${esc(exerciseDef(x).name)}</strong>${x.sets.map((t,i)=>`<small>${i+1}. ${TYPES[t.type].name} · ${num(fromKg(t.kg,x.unit),2)} ${x.unit} × ${t.reps}</small>`).join('')}</div></button>`).join('')}</div>`).join('')}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
 }
 export function page(s,route,arg,ui) {
   const active=route==='comida'?'comida':route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';

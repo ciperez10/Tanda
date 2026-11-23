@@ -143,7 +143,7 @@ export function habitsPage(state, ui) {
    <label class="jump-date">Elegir fecha<input type="date" data-field="calendar-date" value="${key}" aria-label="Elegir fecha"></label></section>
    <section><div class="subhead"><h2>${esc(dateName)}</h2><span class="subtle">${goals.length ? goals.filter(done).length+' de '+goals.length+' logrados' : ''}</span></div><div class="habit-list">
    ${visible.map(h=>habitCard(h,state.history,key,ui.flash)).join('') || '<div class="empty compact">No hay hábitos programados para este día.</div>'}</div>
-   ${oldTasks.length ? `<details class="past-tasks"><summary>Tareas terminadas (${oldTasks.length})</summary>${oldTasks.map(h=>habitCard(h,state.history,h.days[0],ui.flash)).join('')}</details>` : ''}</section></div>`;
+   ${btn('day-nutrition','Alimentación · '+(state.food?.days?.[key]?.complete?'Diario completo':state.food?.days?.[key]?.entries.length?'Diario parcial':'Sin comidas'),'meal','button wide',`data-day="${key}"`)}${oldTasks.length ? `<details class="past-tasks"><summary>Tareas terminadas (${oldTasks.length})</summary>${oldTasks.map(h=>habitCard(h,state.history,h.days[0],ui.flash)).join('')}</details>` : ''}</section></div>`;
 }
 export function habitDetail(h, state, key, flash) {
   const m = markedDays(h,state.history), logged=m.has(key), ok=succeeded(h,m,key), st=habitStreak(h,m,key);

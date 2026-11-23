@@ -16,9 +16,15 @@ Marca las series que completes. **Más** permite reemplazar, reordenar o agrupar
 
 **Terminar** detiene el contador y abre el resumen. Puedes añadir una foto y ajustar el peso corporal antes de **Guardar entrenamiento**. El volumen suma peso × repeticiones de las series marcadas. Las calorías activas se calculan con los datos registrados para los ejercicios. En el historial puedes abrir y eliminar una sesión y su foto.
 
+En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Cambiar rutina**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
+
 ## Alimentación y perfil
 
 En **Comida**, toca una fecha para consultar su balance. El botón **+** permite buscar en tu biblioteca, escanear un código guardado, crear un alimento con los datos de su etiqueta o registrar una combinación. Introduce las raciones que comiste. El calendario y el resumen se actualizan para esa fecha.
+
+Para registrar gramos, indica cuánto pesa una ración o el peso final de toda la receta. Al crear un alimento puedes fotografiar su tabla nutricional. Revisa la imagen, las líneas reconocidas y las unidades antes de usar los valores seleccionados. El lector y su modelo de español están incluidos en la descarga sin conexión.
+
+Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre el día. **Peso e IMC** muestra los pesajes, la media semanal y el objetivo en una gráfica de cuatro semanas. La media de consumo usa los días confirmados con calorías conocidas. El resumen también indica los días parciales y de gimnasio.
 
 En **Configurar mi plan**, completa tu perfil, elige el peso objetivo y ajusta el ritmo o la fecha. La vista previa muestra el plazo y la meta calórica estimados. En **Mis objetivos** puedes ajustar las metas de energía, nutrientes y agua. Las sesiones guardadas aportan sus calorías activas conocidas al día en que entrenaste.
 

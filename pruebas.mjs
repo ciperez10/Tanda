@@ -4,6 +4,34 @@ import { addDays, dayKey, finishSession, fromKg, grouped, inKg, initialState, mo
 import { addRule, due, habitStreak, markedDays, newHabit, succeeded, toggleHabit } from './dist/habits.js';
 import { foodRing } from './dist/food.js';
 import { bodyMassIndex, nutritionDay, weightAverage } from './dist/profile.js';
+import { reviewWeeks, exerciseHistory, exerciseProgress } from './dist/trends.js';
+import { gramsPerServing } from './dist/food.js';
+
+test('la revisión incluye solo días confirmados en la media y cada fecha de gimnasio una vez',()=>{
+  const s=initialState(),day='2026-11-23';
+  const entry=kcal=>({qty:1,nutrients:{kcal}});
+  s.history=[{day},{day}];s.weights={'2026-11-22':81,'2026-11-23':79,'2026-11-24':90};
+  s.food={days:{'2026-11-21':{entries:[entry(450)]},'2026-11-22':{complete:true,entries:[entry(1800)]},[day]:{complete:true,entries:[entry(2000)]}}};
+  const w=reviewWeeks(s,day).at(-1);
+  assert.deepEqual([w.mean,w.meanKcal,w.complete,w.partial,w.gymDays],[80,1900,2,1,1]);
+  s.food.days[day].complete=false;
+  assert.equal(reviewWeeks(s,day).at(-1).meanKcal,1800);
+});
+
+test('convierte por masa declarada y conserva raciones antiguas sin inferir densidad',()=>{
+  assert.equal(gramsPerServing({serving:'40 g'}),40);
+  assert.equal(65/gramsPerServing({serving:'1 taza',grams:40})*160,260);
+  assert.equal(gramsPerServing({serving:'40 ml'}),null);
+});
+
+test('la meta de fuerza exige peso y repeticiones en la misma serie',()=>{
+  const s=initialState();s.strengthGoals={a:{kg:20,reps:10}};
+  const w=(day,sets)=>({day,ended:Date.parse(day),items:[{code:'a',sets}]});
+  s.history=[w('2026-11-23',[{kg:20,reps:10}]),w('2026-11-22',[{kg:30,reps:5},{kg:10,reps:10}])];
+  assert.deepEqual(exerciseHistory(s,'a').map(r=>r.volume),[250,200]);
+  assert.match(exerciseProgress(s,'a'),/Alcanzada/);
+  s.history.shift();assert.match(exerciseProgress(s,'a'),/Pendiente/);
+});
 
 test('IMC y media semanal solo usan medidas disponibles al día seleccionado',()=>{
   assert.equal(bodyMassIndex(81,180),25);

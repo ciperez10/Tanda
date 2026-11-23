@@ -4,6 +4,8 @@ import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHel
 import { filterCatalog, planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
 
+import {exerciseProgress} from './trends.js';
+import {cleanPlan,weightText} from './model.js';
 import { foodAction } from './food.js';
 import { exerciseAction } from './exercises.js';
 import { profileAction } from './profile.js';
@@ -192,11 +194,42 @@ async function handle(button) {
       });return;
     case 'close': closeSheet(); return;
     case 'confirm': { const run=modal.run; closeSheet(false); await run(); return; }
+    case 'day-nutrition': ui.foodDay=day;ui.foodStart=dayKey(addDays(parseDay(day),-5));moveTo('comida');return;
     case 'home': moveTo('entrenar'); return;
     case 'nav': moveTo(to==='entrenar' && state.active ? 'sesion' : to); return;
     case 'resume': moveTo('sesion'); return;
     case 'settings': openSheet({kind:'settings'}); return;
     case 'retry-offline': closeSheet(); await prepareOffline(); return;
+    case 'exercise-progress': {
+      const code=button.dataset.code,goal=state.strengthGoals?.[code],unit=state.settings.unit;
+      featureAPI.open('Progreso · '+(CATALOG[code]?.name||'Ejercicio'),exerciseProgress(state,code)+`<details class="credits"><summary>${goal?'Editar meta de fuerza':'Crear meta de fuerza'}</summary><form><label class="form-line">Carga objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" required></label><label class="form-line">Repeticiones objetivo<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" required></label><button type="button" class="button wide" data-act="strength-save" data-code="${code}" data-unit="${unit}">Guardar meta</button></form></details>`);return;
+    }
+    case 'strength-save': {
+      if(!button.form.reportValidity())return;
+      const {code,unit}=button.dataset,kg=inKg(button.form.elements.load.valueAsNumber,unit),reps=button.form.elements.reps.valueAsNumber;
+      await change(s=>{(s.strengthGoals??={})[code]={kg,reps};});
+      await handle({dataset:{act:'exercise-progress',code}});return;
+    }
+    case 'save-template': {
+      const plan=state.active||state.routine;
+      featureAPI.open('Guardar rutina',`<form><label class="field-label">Nombre<input name="templateName" maxlength="80" required value="${esc(plan.name)}"></label><button type="button" class="button primary wide" data-act="store-template">Guardar rutina</button></form>`);return;
+    }
+    case 'store-template': {
+      const name=button.form.elements.templateName.value.trim();if(!name){toast('Escribe un nombre para tu rutina.');return;}
+      await change(s=>{const plan=s.active||s.routine;if(plan.items.length)(s.savedRoutines??=[]).push({id:uid(),name,items:cleanPlan(plan.items)});});
+      redrawDone();toast('Rutina guardada en Cambiar rutina.');return;
+    }
+    case 'start-template': {
+      await change(s=>{
+        if(s.active)return;
+        const template=s.savedRoutines?.find(r=>r.id===id);if(!template)return;
+        const items=cleanPlan(template.items.filter(x=>CATALOG[x.code]&&!s.exerciseEdits?.[x.code]?.hidden));
+        if(!items.length)return;
+        for(const x of items)x.definition={...CATALOG[x.code],...s.exerciseEdits?.[x.code]};
+        tidyGroups(items);s.routine={name:template.name,items};startSession(s);
+      });
+      if(state.active){closeSheet(false);moveTo('sesion');}else toast('Los ejercicios de esta rutina se eliminaron del catálogo.');return;
+    }
     case 'routines': openSheet({kind:'routines'}); return;
     case 'choose-routine': {
       const template=value==='blank'?{name:'Mi rutina',ids:[]}:ROUTINES[Number(value)];

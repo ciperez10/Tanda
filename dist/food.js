@@ -2,6 +2,7 @@ import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic} from './ui.js';
 import {nutritionDay} from './profile.js';
+import {labelControls,scanLabelIntoForm} from './label-ocr.js';
 
 export const nutrients = [
   ['kcal','Calorías','kcal'], ['protein','Proteína','g'], ['carbs','Carbohidratos','g'],
@@ -11,6 +12,11 @@ export const nutrients = [
   ['calcium','Calcio','mg'], ['iron','Hierro','mg']
 ];
 const emptyLibrary = () => ({foods:[], meals:[], days:{}});
+export function gramsPerServing(f) {
+  if(f.grams>0)return f.grams;
+  const m=/^\s*(\d+(?:[.,]\d+)?)\s*(?:g|gramos?)\s*$/i.exec(f.serving||'');
+  return m?Number(m[1].replace(',','.')):null;
+}
 const emptyDay = () => ({water:0, entries:[]});
 const library = s => s.food || emptyLibrary();
 const diary = (s,key) => library(s).days[key] || emptyDay();
@@ -27,6 +33,7 @@ export function sumNutrition(entries) {
   return total;
 }
 const ringInfo = {
+  partial:['Parcial','Hay comidas registradas. Falta confirmar el día para incluirlo en la media.'],
   green:['Verde','Hasta 100 kcal por encima de tu objetivo, incluidos los días por debajo de la meta.'],
   yellow:['Amarillo','Más de 100 y hasta 200 kcal por encima de tu objetivo.'],
   red:['Rojo','Más de 200 kcal por encima de tu objetivo.'],
@@ -108,7 +115,7 @@ export function foodPage(s,ui){
   const today=dayKey(new Date()), key=ui.foodDay||today, d=parseDay(key);
   const start=ui.foodStart?parseDay(ui.foodStart):addDays(d,-5),end=addDays(start,6);
   const days=Array.from({length:7},(_,i)=>{
-    const date=addDays(start,i),k=dayKey(date),h=foodRing(diary(s,k).entries,nutritionDay(s,k).kcal);
+    const date=addDays(start,i),k=dayKey(date),record=diary(s,k),h=record.entries.length&&!record.complete?'partial':foodRing(record.entries,nutritionDay(s,k).kcal);
     return `<button class="fd-date ${k===key?'selected':''} ${k>today?'future':''}" data-act="food-day" data-day="${k}" aria-label="${shortDate(date)}, ${ringInfo[h][1]}" aria-pressed="${k===key}"><small>${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][date.getDay()]}</small><b class="fd-ring fd-ring-${h}">${date.getDate()}</b></button>`;
   }).join('');
   const day=diary(s,key),totals=sumNutrition(day.entries),goal=nutritionDay(s,key),streak=foodStreak(s,key);
@@ -116,13 +123,13 @@ export function foodPage(s,ui){
   <section class="fd-calendar" aria-label="Calendario de comidas"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(end)}</span><div>${ib('food-prev','left','Semana anterior')}${action('today','Hoy','')}${ib('food-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>
   ${summaryPages(s,key,day,totals,goal)}
   <div class="fd-plan-actions">${btn('profile-measures','Peso e IMC','list','fd-pill',`data-day="${key}"`)}${btn('profile-plan',goal.kcal==null?'Configurar mi plan':'Mi plan','target','fd-pill')}${btn('profile-goals','Mis objetivos','edit','fd-pill')}</div>${goal.reason?`<p class="fd-reason">${esc(goal.reason)}</p>`:''}
-  <section class="food-log"><div class="panel-title"><h2>Registrado recientemente</h2><small>${key===today?'Hoy':shortDate(d)}</small></div>
-  ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${num(e.qty,3)} × ${esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div><p>Toca + para añadir tu primera comida del día.</p></div>`}</section>
+  <section class="food-log"><div class="panel-title"><strong>${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</strong>${day.entries.length&&key<=today?btn('food-complete',day.complete?'Reabrir día':'Completar día',day.complete?'edit':'check','fd-pill'):''}</div><div class="panel-title"><h2>Registrado recientemente</h2><small>${key===today?'Hoy':shortDate(d)}</small></div>
+  ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${e.grams!=null?num(e.grams,2)+' g':num(e.qty,3)+' × '+esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div><p>Toca + para añadir tu primera comida del día.</p></div>`}</section>
   <button class="fd-add" data-act="food-add" aria-label="Añadir comida" title="Añadir comida">${ic('plus',28)}</button></div>`;
 }
 function foodForm(barcode=''){
-  return `<form id="food-editor">${field('name','Nombre del alimento','','maxlength="100" required')}${field('serving','Tamaño de ración','','placeholder="Ej. 30 g o 1 unidad" maxlength="80" required')}
-   ${field('pack','Raciones por envase','','inputmode="decimal" placeholder="Opcional"')}${field('barcode','Código de barras',barcode,'inputmode="numeric" maxlength="32"')}
+  return `<form id="food-editor">${labelControls()}${field('name','Nombre del alimento','','maxlength="100" required')}${field('serving','Tamaño de ración','','placeholder="Ej. 30 g o 1 unidad" maxlength="80" required')}
+   ${field('grams','Gramos por ración (si se conocen)','','inputmode="decimal"')}${field('pack','Raciones por envase','','inputmode="decimal" placeholder="Opcional"')}${field('barcode','Código de barras',barcode,'inputmode="numeric" maxlength="32"')}
    <h3>Valores por ración</h3><p class="form-help">Copia los valores de la etiqueta. Deja en blanco los nutrientes que desconozcas.</p><div class="food-inputs">${nutrients.map(([id,label,u])=>field(id,label+' ('+u+')','','inputmode="decimal" '+(id==='kcal'?'required':''))).join('')}</div>${submit('save','Guardar alimento')}</form>`;
 }
 function directory(s){
@@ -135,16 +142,29 @@ function portion(f,kind){
   return `<form id="food-portion" data-id="${f.id}" data-kind="${kind}"><p>${esc(f.serving)} · ${unit(f.nutrients.kcal,'kcal')} por ración</p>
    ${f.pack!=null?`<p class="form-help">${num(f.pack)} raciones por envase</p>`:''}
    ${f.parts?`<p class="form-help">${f.parts.map(p=>esc(p.name)+' × '+num(p.qty)).join(', ')} · Rinde ${num(f.yield)} raciones.</p>`:''}
-   ${field('qty','Raciones consumidas','1','inputmode="decimal" required')}
-   <details class="credits"><summary>Valores por ración</summary>${details(f.nutrients)}</details>${submit('log','Registrar en el día')}</form>`;
+   ${!gramsPerServing(f)?field('referenceGrams','Peso de una ración para usar gramos (g)','','inputmode="decimal" placeholder="Opcional, según etiqueta o báscula"'):''}
+   <label class="form-line">Registrar en<select name="portionUnit"><option value="servings">Raciones</option><option value="grams">Gramos</option></select></label>${gramsPerServing(f)>0?`<p class="form-help">1 ración = ${num(gramsPerServing(f),2)} g</p>`:''}${field('qty','Cantidad consumida','1','inputmode="decimal" required')}
+   <output class="sheet-help" data-portion-preview data-energy="${f.nutrients.kcal??''}" data-mass="${gramsPerServing(f)??''}" aria-live="polite">${unit(f.nutrients.kcal,'kcal')}</output><details class="credits"><summary>Valores por ración</summary>${details(f.nutrients)}</details>${submit('log','Registrar en el día')}</form>`;
 }
 function recipe(db){
   if(!db.foods.length)return '<p class="form-help">Guarda un alimento para usarlo como ingrediente.</p>'+action('new','Crear alimento','plus');
   return `<form id="food-recipe">${field('name','Nombre de la comida','','maxlength="100" required')}${field('yield','Raciones que rinde la preparación','1','inputmode="decimal" required')}
-  <h3>Ingredientes</h3><p class="form-help">Indica cuántas raciones de cada ingrediente lleva la preparación completa.</p>
+  ${field('cooked','Peso final de toda la receta (g)','','inputmode="decimal" placeholder="Opcional"')}<h3>Ingredientes</h3><p class="form-help">Indica cuántas raciones de cada ingrediente lleva la preparación completa.</p>
   ${db.foods.map(f=>`<label class="form-line"><span>${esc(f.name)}<small class="food-serving">${esc(f.serving)}</small></span><input inputmode="decimal" name="part-${f.id}" aria-label="Raciones de ${esc(f.name)}" placeholder="0"></label>`).join('')}${submit('save-recipe','Guardar combinación')}</form>`;
 }
 const numberValue=v=> { const str=String(v??'').trim().replace(',','.'); if(!str)return null; return /^\d+(?:\.\d+)?$/.test(str)&&Number.isFinite(+str)?+str:NaN; };
+if(typeof document!=='undefined'){
+  const previewPortion=event=>{
+    const form=event.target.closest('#food-portion');
+    if(!form)return;
+    const output=form.querySelector('[data-portion-preview]'),amount=numberValue(form.elements.qty.value);
+    const grams=form.elements.portionUnit.value==='grams',basis=numberValue(output.dataset.mass)||numberValue(form.elements.referenceGrams?.value);
+    const energy=numberValue(output.dataset.energy);
+    output.textContent=validate(amount,true)&&energy!=null&&(!grams||validate(basis,true))?'Esta cantidad: '+unit(energy*(grams?amount/basis:amount),'kcal'):'Indica una cantidad y su peso de referencia.';
+  };
+  document.addEventListener('input',previewPortion);
+  document.addEventListener('change',previewPortion);
+}
 function readForm(id){const form=document.getElementById(id);if(!form?.reportValidity())return null;return new FormData(form);}
 function validate(n,positive=false){return n!=null&&Number.isFinite(n)&&(positive?n>0:n>=0);}
 async function changeFood(api,edit){
@@ -184,6 +204,11 @@ export async function foodAction(act,button,api){
       api.ui.foodStart=dayKey(act==='food-today'?addDays(new Date(),-5):act==='food-day'?start:addDays(start,offset));
       api.render();return;
     }
+    case 'food-complete':{
+      const complete=!diary(api.state,key).complete;
+      await changeFood(api,lib=>{const d=makeDay(lib,key);if(key<=dayKey(new Date())&&d.entries.length)d.complete=complete;});
+      api.render();return;
+    }
     case 'food-legend':api.open('Colores de los anillos',ringLegend());return;
     case 'food-streak':{
       const n=foodStreak(api.state,key);
@@ -204,6 +229,7 @@ export async function foodAction(act,button,api){
         document.getElementById('food-no-results').hidden=!query||found>0;
       };return;
     }
+    case 'food-label':scanLabelIntoForm(button,nutrients);return;
     case 'food-new':api.open('Nuevo alimento',foodForm());return;
     case 'food-portion':{const f=db[kind].find(x=>x.id===button.dataset.id);if(f)api.open(f.name,portion(f,kind));return;}
     case 'food-save':{
@@ -215,7 +241,9 @@ export async function foodAction(act,button,api){
         if((id==='kcal'||n!=null)&&!validate(n)){api.toast('Revisa el valor de '+label.toLowerCase()+'.');return;}
         values[id]=n;
       }
-      const food={id:uid(),name,serving,barcode,pack,nutrients:values};
+      const grams=numberValue(data.get('grams'));
+      if(grams!==null&&!validate(grams,true)){api.toast('Revisa los gramos por ración.');return;}
+      const food={id:uid(),grams,name,serving,barcode,pack,nutrients:values};
       let duplicate=false;
       await changeFood(api,lib=>{duplicate=!!barcode&&lib.foods.some(f=>f.barcode===barcode);if(!duplicate)lib.foods.push(food);});
       if(duplicate){api.toast('Ya hay un alimento con ese código. Búscalo en tu biblioteca.');return;}
@@ -223,9 +251,17 @@ export async function foodAction(act,button,api){
     }
     case 'food-log':{
       const form=document.getElementById('food-portion'),data=readForm('food-portion');if(!data)return;
-      const qty=numberValue(data.get('qty'));if(!validate(qty,true)){api.toast('Indica una cantidad de raciones mayor que cero.');return;}
+      const amount=numberValue(data.get('qty'));if(!validate(amount,true)){api.toast('Indica una cantidad mayor que cero.');return;}
       const id=form.dataset.id, group=form.dataset.kind;
-      await changeFood(api,lib=>{const f=lib[group].find(x=>x.id===id);if(f)makeDay(lib,key).entries.push({id:uid(),source:id,qty,name:f.name,serving:f.serving,nutrients:{...f.nutrients}});});
+      const basis=numberValue(data.get('referenceGrams'));
+      if((basis!=null&&!validate(basis,true))||(data.get('portionUnit')==='grams'&&!gramsPerServing(db[group].find(x=>x.id===id)||{})&&!validate(basis,true))){api.toast('Indica cuántos gramos pesa una ración.');return;}
+      await changeFood(api,lib=>{const f=lib[group].find(x=>x.id===id);if(!f)return;
+        if(basis!=null)f.grams=basis;
+        const grams=data.get('portionUnit')==='grams'?amount:null;
+        const qty=grams==null?amount:grams/gramsPerServing(f);
+        if(!validate(qty,true))return;
+        const day=makeDay(lib,key);day.complete=false;
+        day.entries.push({id:uid(),source:id,qty,grams,name:f.name,serving:f.serving,nutrients:{...f.nutrients}});});
       api.close();api.render();api.toast('Comida registrada.');return;
     }
     case 'food-recipe':api.open('Nueva combinación',recipe(db));return;
@@ -242,7 +278,9 @@ export async function foodAction(act,button,api){
       if(!parts.length){api.toast('Añade al menos un ingrediente.');return;}
       const values=sumNutrition(parts);
       for(const [id] of nutrients)if(values[id]!=null)values[id]/=yieldCount;
-      const meal={id:uid(),name,yield:yieldCount,serving:'1 ración de la preparación',parts:parts.map(({id,name,qty})=>({id,name,qty})),nutrients:values};
+      const cooked=numberValue(data.get('cooked'));
+      if(cooked!=null&&!validate(cooked,true)){api.toast('Revisa el peso final en gramos.');return;}
+      const meal={id:uid(),grams:cooked==null?null:cooked/yieldCount,name,yield:yieldCount,serving:'1 ración de la preparación',parts:parts.map(({id,name,qty})=>({id,name,qty})),nutrients:values};
       await changeFood(api,lib=>lib.meals.push(meal));api.render();api.open(name,portion(meal,'meals'));return;
     }
     case 'food-scan':{
@@ -264,10 +302,10 @@ export async function foodAction(act,button,api){
     }
     case 'food-entry':{
       const e=diary(api.state,key).entries.find(x=>x.id===button.dataset.id);if(!e)return;
-      api.open(e.name,`<p class="sheet-help">${num(e.qty)} × ${esc(e.serving)}</p>${details(sumNutrition([e]))}${btn('food-remove','Quitar de este día','trash','text-danger wide',`data-id="${e.id}"`)}`);return;
+      api.open(e.name,`<p class="sheet-help">${e.grams!=null?num(e.grams,2)+' g · ':''}${num(e.qty,3)} × ${esc(e.serving)}</p>${details(sumNutrition([e]))}${btn('food-remove','Quitar de este día','trash','text-danger wide',`data-id="${e.id}"`)}`);return;
     }
     case 'food-remove':{
-      await changeFood(api,lib=>{const d=makeDay(lib,key);d.entries=d.entries.filter(x=>x.id!==button.dataset.id);});api.close();api.render();return;
+      await changeFood(api,lib=>{const d=makeDay(lib,key);d.complete=false;d.entries=d.entries.filter(x=>x.id!==button.dataset.id);});api.close();api.render();return;
     }
   }
 }
