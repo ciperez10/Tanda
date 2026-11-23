@@ -21,12 +21,15 @@ export function ruleLabel(h, key) {
   return 'Cada día';
 }
 export function due(h, key) {
-  if (key < h.start && h.id !== 'gym') return false;
+  if (key < h.start) return false;
   if (h.type === 'task') return true;
   const r = ruleAt(h, key), d = parseDay(key);
   if (r.mode === 'weekdays') return r.values.includes(d.getDay());
   if (r.mode === 'monthdays') return r.values.includes(d.getDate());
-  if (r.mode === 'interval') return (dayNumber(key) - dayNumber(r.from)) % r.n === 0;
+  if (r.mode === 'interval') {
+    const anchor=r===h.rules[0] || r.from<h.start ? h.start : r.from;
+    return (dayNumber(key) - dayNumber(anchor)) % r.n === 0;
+  }
   return true;
 }
 export function markedDays(h, history) {
@@ -56,7 +59,7 @@ export function habitStreak(h, marked, key) {
   const today = dayKey(new Date()), until = key < today ? key : today;
   if (h.id === 'gym') {
     let last = -Infinity, run = 0, best = 0;
-    for (const k of [...marked].filter(d => d <= until).sort()) {
+    for (const k of [...marked].filter(d => d >= h.start && d <= until).sort()) {
       const n = dayNumber(k); run = n - last <= 3 ? run + 1 : 1; best = Math.max(best, run); last = n;
     }
     return { current: dayNumber(until) - last <= 3 ? run : 0, best };
@@ -132,7 +135,7 @@ export function habitsPage(state, ui) {
     return `<button data-act="select-day" data-day="${k}" class="calendar-day ${k===key?'selected':''} ${k===today?'today':''}" aria-pressed="${k===key}" aria-label="${shortDate(d)}"><span>${weekNames[d.getDay()]}</span><b>${d.getDate()}</b></button>`;
   }).join('');
   const scheduled = state.habits.filter(h => due(h,key));
-  const oldTasks = scheduled.filter(h => h.type==='task' && h.days.some(d => d <= key));
+  const oldTasks = scheduled.filter(h => h.type==='task' && h.days.some(d => d >= h.start && d <= key));
   const visible = scheduled.filter(h=>!oldTasks.includes(h));
   const done = h => succeeded(h,markedDays(h,state.history),key);
   const goals = visible.filter(h => h.type !== 'track');
@@ -143,7 +146,7 @@ export function habitsPage(state, ui) {
    <label class="jump-date">Elegir fecha<input type="date" data-field="calendar-date" value="${key}" aria-label="Elegir fecha"></label></section>
    <section><div class="subhead"><h2>${esc(dateName)}</h2><span class="subtle">${goals.length ? goals.filter(done).length+' de '+goals.length+' logrados' : ''}</span></div>${goals.length?`<progress class="habit-progress" max="${goals.length}" value="${goals.filter(done).length}" aria-label="Hábitos logrados"></progress>`:''}<div class="habit-list">
    ${visible.map(h=>habitCard(h,state.history,key,ui.flash)).join('') || '<div class="empty compact">No hay hábitos programados para este día.</div>'}</div>
-   ${btn('day-nutrition','Alimentación · '+(state.food?.days?.[key]?.complete?'Diario completo':state.food?.days?.[key]?.entries.length?'Diario parcial':'Sin comidas'),'meal','button wide',`data-day="${key}"`)}${oldTasks.length ? `<details class="past-tasks"><summary>Tareas terminadas (${oldTasks.length})</summary>${oldTasks.map(h=>habitCard(h,state.history,h.days[0],ui.flash)).join('')}</details>` : ''}</section></div>`;
+   ${oldTasks.length ? `<details class="past-tasks"><summary>Tareas terminadas (${oldTasks.length})</summary>${oldTasks.map(h=>habitCard(h,state.history,h.days.find(d=>d>=h.start && d<=key),ui.flash)).join('')}</details>` : ''}</section></div>`;
 }
 export function habitDetail(h, state, key, flash) {
   const m = markedDays(h,state.history), logged=m.has(key), ok=succeeded(h,m,key), st=habitStreak(h,m,key);
@@ -177,6 +180,7 @@ export function habitEditor(h,key) {
   const gym=h.id==='gym', rule=ruleAt(h,key);
   return `<form id="habit-form" data-id="${h.id}" data-day="${key}"><div class="habit-preview" style="--hc:${colors[h.color]}"><span id="preview-icon">${esc(h.icon)}</span><strong id="preview-name">${esc(h.name || 'Mi hábito')}</strong></div>
   <label class="field-label">Nombre<input name="habit-name" maxlength="100" required value="${esc(h.name)}" placeholder="Ej. Hacer estiramientos"></label>
+  <label class="form-line">Fecha de inicio<input type="date" name="habit-start" required value="${esc(h.start)}"></label>
   <div class="field-label"><span id="color-label">Color</span><div class="swatches" role="group" aria-labelledby="color-label">${Object.entries(colors).map(([v,hex],i)=>`<label style="--hc:${hex}"><input type="radio" name="habit-color" aria-label="${['Coral','Turquesa','Menta','Azul','Violeta','Rosa','Amarillo'][i]}" value="${v}" ${h.color===v?'checked':''}><span>${ic('check',16)}</span></label>`).join('')}</div></div>
   <div class="field-label"><span id="icon-label">Icono</span><div class="emoji-options" role="group" aria-labelledby="icon-label">${icons.map(v=>`<label><input type="radio" name="habit-icon" aria-label="${esc(v)}" value="${v}" ${h.icon===v?'checked':''}><span>${v}</span></label>`).join('')}</div></div>
   <label class="form-line">Vista de progreso<select name="habit-view">${selectOptions(viewNames,h.view)}</select></label>

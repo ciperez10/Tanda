@@ -204,7 +204,6 @@ async function handle(button) {
       });return;
     case 'close': closeSheet(); return;
     case 'confirm': { const run=modal.run; closeSheet(false); await run(); return; }
-    case 'day-nutrition': ui.foodDay=day;ui.foodStart=dayKey(addDays(parseDay(day),-5));moveTo('comida');return;
     case 'home': moveTo('entrenar'); return;
     case 'nav': moveTo(to==='entrenar' && state.active ? 'sesion' : to); return;
     case 'resume': moveTo('sesion'); return;
@@ -463,6 +462,8 @@ async function submitHabit(form) {
   const data=new FormData(form), id=form.dataset.id, key=form.dataset.day, name=String(data.get('habit-name')||'').trim();
   if(!name){toast('Escribe el nombre del hábito.');form.elements['habit-name'].focus();return;}
   const type=id==='gym'?'good':String(data.get('habit-type'));
+  const start=data.get('habit-start');
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||dayKey(parseDay(start))!==start){toast('Elige una fecha de inicio válida.');return;}
   const mode=id==='gym'?'weekly':type==='task'?'daily':data.get('habit-mode');
   const rule={mode};
   if(['weekly','monthly','interval'].includes(mode)){
@@ -475,10 +476,10 @@ async function submitHabit(form) {
   }
   const editKey=key>dayKey(new Date())?key:dayKey(new Date());
   await change(s=>{
-    let h=id?s.habits.find(x=>x.id===id):newHabit(key);
+    let h=id?s.habits.find(x=>x.id===id):newHabit(start);
     if(!h)return;
-    if(id) addRule(h,rule,editKey); else{h.id=uid();h.rules=[{from:key,...rule}];s.habits.push(h);}
-    Object.assign(h,{name,type,view:data.get('habit-view'),color:data.get('habit-color'),icon:data.get('habit-icon'),description:String(data.get('habit-description')||'').trim()});
+    if(id) addRule(h,rule,editKey<start?start:editKey); else{h.id=uid();h.rules=[{from:start,...rule}];s.habits.push(h);}
+    Object.assign(h,{start,name,type,view:data.get('habit-view'),color:data.get('habit-color'),icon:data.get('habit-icon'),description:String(data.get('habit-description')||'').trim()});
   });
   redrawDone();toast(id?'Hábito actualizado.':'Hábito creado.');
 }
