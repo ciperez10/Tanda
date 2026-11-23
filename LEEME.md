@@ -10,17 +10,17 @@ Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda
 
 ## Registrar una sesión
 
-Toca **Iniciar entrenamiento**. Puedes cambiar de ejercicio desde la tira de imágenes, tocar el número de serie para elegir su tipo y cambiar entre kg y lbs. El peso introducido corresponde a la carga que quieres contabilizar por repetición. Un peso de cero permite registrar ejercicios con el peso corporal.
+En **Entrenar**, toca un ejercicio para editar sus series, el descanso y las notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Toca **Iniciar entrenamiento** y usa la tira de imágenes para cambiar de ejercicio. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs.
 
-Marca las series que completes. **Más** permite reemplazar, reordenar o agrupar ejercicios. Los miembros de una superserie aparecen juntos en verde. Al completar una serie, Tanda pasa al compañero pendiente de la ronda. Después de la ronda empieza el descanso.
+Usa **Iniciar serie** al comenzar el movimiento y **Completar serie** al terminar para medir el tiempo activo. También puedes marcar las series de repeticiones o carga directamente. **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie. **Más** permite reemplazar, reordenar o agrupar ejercicios. En una superserie, Tanda pasa al compañero pendiente antes del descanso.
 
-**Terminar** detiene el contador y abre el resumen. Puedes añadir una foto y ajustar el peso corporal antes de **Guardar entrenamiento**. El volumen suma peso × repeticiones de las series marcadas. Las calorías activas se calculan con los datos registrados para los ejercicios. En el historial puedes abrir y eliminar una sesión y su foto.
+**Terminar** abre el resumen. Puedes revisar el tiempo activo por ejercicio, anotar las calorías activas de tu reloj o añadir una foto antes de **Guardar entrenamiento**. El dato del reloj sustituye la estimación para esa sesión. El volumen suma la carga externa × las repeticiones de las series que registran ambos datos. En **Historial → Actividad** puedes revisar las sesiones y las series por músculo y equipo de los últimos 7, 14, 28 o 90 días.
 
 En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
 
 ## Alimentación y perfil
 
-En **Comida**, toca una fecha para consultar su balance. El botón **+** permite buscar en tu biblioteca, escanear un código guardado, crear un alimento con los datos de su etiqueta o registrar una combinación. Introduce las raciones que comiste. El calendario y el resumen se actualizan para esa fecha.
+En **Comida**, toca una fecha para consultar las calorías registradas, las del ejercicio y cuánto queda de tu meta. Con **Añadir comida** puedes buscar en tu biblioteca, escanear un código guardado, crear un alimento con los datos de su etiqueta o registrar una combinación. Introduce la cantidad que comiste para actualizar el resumen de esa fecha.
 
 Para registrar gramos, indica cuánto pesa una ración o el peso final de toda la receta. Al crear un alimento puedes fotografiar su tabla nutricional. Revisa la imagen, las líneas reconocidas y las unidades antes de usar los valores seleccionados. El lector y su modelo de español están incluidos en la descarga sin conexión.
 

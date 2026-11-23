@@ -1,5 +1,5 @@
 import {harder,modeFor,nextLoad} from './loads.js';
-import {exerciseDef} from './model.js';
+import {exerciseDef,trackingMode} from './model.js';
 import {exerciseHistory} from './trends.js';
 
 // These are Tanda's editable working ranges; recommendations do not infer a 1RM.
@@ -45,11 +45,11 @@ function writeToday(active,set,advice){
 }
 
 export function recordReserve(state,item,set,rir){
-  if(!set.done || !Number.isInteger(rir) || rir<0 || rir>4 || set.rir!=null)return null;
+  if(trackingMode(item)!=='load-reps' || !set.done || !Number.isInteger(rir) || rir<0 || rir>4 || set.rir!=null)return null;
   set.rir=rir;
   if(!normal(set))return null;
   const next=item.sets.slice(item.sets.indexOf(set)+1).find(t=>normal(t) && !t.done);
-  if(!next)return null;
+  if(!next || next.began!=null)return null;
   const pref=state.strengthTraining?.[item.code],goal=state.strengthGoals?.[item.code];
   const [low,high]=ranges[pref?.focus]||ranges.general;
   const ceiling=goal?.reps||high, floor=Math.min(low,ceiling);
@@ -83,7 +83,7 @@ export function undoReserve(active,item,set){
   delete active.reserveChanges[set.id];
 }
 
-export function exerciseRecommendation(state,item,history=exerciseHistory(state,item.code,modeFor(state,item))) {
+export function exerciseRecommendation(state,item,history=exerciseHistory(state,item.code,modeFor(state,item),trackingMode(item))) {
   const {code}=item, preference=state.strengthTraining?.[code] || {};
   const focus=Object.hasOwn(ranges,preference.focus)?preference.focus:'general';
   const goal=state.strengthGoals?.[code], increment=preference.incrementKg;
@@ -94,7 +94,8 @@ export function exerciseRecommendation(state,item,history=exerciseHistory(state,
   const floor=Math.min(low,ceiling);
   const maxSets=focus==='muscle'?4:3;
   const fallback={kg:null,reps:floor,sets:Math.min(planned.length || 2,maxSets),applicable:false};
-  if(code==='plank')return {...fallback,reason:'Registra la duración de cada plancha con el cronómetro de la sesión.'};
+  if(trackingMode(item)==='time')return {...fallback,reason:'Registra la duración de cada serie con el cronómetro de la sesión.'};
+  if(trackingMode(item)!=='load-reps')return {...fallback,reason:'Ajusta el objetivo de cada serie en la configuración del ejercicio.'};
   if(item.sets?.length && !planned.length)return {...fallback,reason:'Esta rutina solo contiene series especiales.'};
   const mode=modeFor(state,item);
   const bodyweight=['assist','added'].includes(mode)||/peso corporal/i.test(exerciseDef(item)?.gear || '');

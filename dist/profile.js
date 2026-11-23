@@ -1,4 +1,4 @@
-import {dayKey,dayNumber,parseDay,addDays,num,currentWeight} from './model.js';
+import {dayKey,dayNumber,parseDay,addDays,num,currentWeight,fromKg,inKg,weightText} from './model.js';
 import {weightChart} from './trends.js';
 import {calibrate} from './adaptive.js';
 import {esc} from './ui.js';
@@ -159,15 +159,20 @@ function bmiCard(bmi,p,kg,measured){
 }
 function measures(api,key) {
   const s=api.state, p=profileAt(s,key), measured=s.weights?.[key], kg=currentWeight(s,key);
+  const unit=s.settings.unit;
   const bmi=bodyMassIndex(kg,p?.heightCm), mean=weightAverage(s.weights,key), t=nutritionDay(s,key);
   const proposal=key===today()?weighedPlan(p,measured,key):null;
   const next=proposal?calculatedDay(s,key,proposal):null;
   const row=(label,value)=>`<p class="calc-row"><span>${label}</span><b>${value}</b></p>`;
   const energy=n=>Number.isFinite(n)?num(n,0)+' kcal':'Pendiente';
-  api.open('Peso y cálculos',`<div class="plan-flow"><p class="plan-muted">${dateText(key)}</p>
+  const weight=n=>num(fromKg(n,unit),2)+' '+unit;
+  const weighings=Object.entries(s.weights||{}).filter(([date,n])=>date<=key&&positive(n)).sort(([a],[b])=>b.localeCompare(a)).slice(0,8);
+  api.open('Peso e IMC',`<div class="plan-flow"><p class="plan-muted">${dateText(key)}</p>
+    ${kg!=null?`<p class="weight-reading"><strong>${weight(kg)}</strong><small>${measured!=null?'Pesaje del día':'Último peso disponible'}</small></p>`:''}
+    ${key<=today()?`<form><label class="form-line">Pesaje del día (${unit})<input type="number" required min="0.1" step="any" name="weighing" value="${weightText(measured,unit)}"></label><button type="button" class="button primary wide" data-act="profile-weigh" data-day="${key}" data-unit="${unit}">Guardar pesaje</button></form>`:''}
+    ${weighings.length?`<details class="credits"><summary>Pesajes recientes</summary>${weighings.map(([date,n])=>row(dateText(date),weight(n))).join('')}</details>`:''}
     ${bmiCard(bmi,p,kg,measured)}
-    ${key<=today()?`<form><label class="form-line">Pesaje del día (kg)<input type="number" required min="0.1" step="any" name="weighing" value="${measured??''}"></label><button type="button" class="button wide" data-act="profile-weigh" data-day="${key}">Guardar pesaje</button></form>`:''}
-    ${row('Media de los últimos 7 días',mean.count?num(mean.kg,2)+' kg · '+mean.count+' de 7 días':'Sin pesajes')}
+    ${row('Media de los últimos 7 días',mean.count?weight(mean.kg)+' · '+mean.count+' de 7 días':'Sin pesajes')}
     ${weightChart(s,key,p?.goalKg)}<h3>Cómo se calcula tu día</h3>
     ${row('Reposo estimado',energy(t.rest))}${row('Sin entrenar, con actividad cotidiana',energy(t.maintenance))}
     ${t.rest!=null?`<details class="credits"><summary>Datos usados para el gasto</summary><p>Mifflin–St Jeor · ${num(kg,2)} kg · ${num(p.heightCm,1)} cm · ${num(p.age)} años · ecuación ${p.sex==='male'?'masculina':'femenina'}.</p>${t.maintenance!=null?`<p>Actividad cotidiana seleccionada · ${activities[p.activity]} · factor ×${num(Number(p.activity),1)}. Para el total de 24 horas se suman las calorías activas registradas.</p>`:''}</details>`:''}
@@ -198,9 +203,14 @@ export async function profileAction(act,button,api) {
     const key=button.dataset.day||today();
     if(act==='profile-weigh'){
       if(key>today()||!button.form.reportValidity())return true;
-      const kg=button.form.elements.weighing.valueAsNumber;
+      const {unit}=button.dataset, input=button.form.elements.weighing;
+      const value=input.value, kg=inKg(input.valueAsNumber,unit);
       if(!positive(kg))return true;
-      await api.change(s=>{s.weights??={};s.weights[key]=kg;});
+      await api.change(s=>{
+        s.weights??={};
+        if(weightText(s.weights[key],unit)!==value)s.weights[key]=kg;
+      });
+      api.render();
     }
     if(act==='profile-apply-weight' && key===today()){
       await persist(api,(p,s)=>{

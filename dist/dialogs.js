@@ -1,24 +1,17 @@
 import { exerciseMedia } from './exercises.js';
 import { exerciseRecommendation } from './progression.js';
 import { latestPerformance,restContext } from './trends.js';
-import { exerciseDef, CATALOG, ROUTINES, TYPES, clock, grouped, plural, fromKg, num } from './model.js';
+import { exerciseDef, CATALOG, TYPES, clock, grouped, plural, fromKg, num } from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
-import { actions, movement, offlineText } from './views.js';
-import { btn, esc, ib, ic, thumb } from './ui.js';
+import { btn, esc, ib, ic } from './ui.js';
+import {exerciseFilters, searchAttributes} from './training.js';
+import {routineEditor} from './routine-editor.js';
+import {movement} from './views.js';
+import {technique} from './lift-catalog.js';
 
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
 const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${ib('close','close','Cerrar')}</div>`;
 const option = (act, title, sub, icon, attrs='') => `<button type="button" class="option" data-act="${act}" ${attrs}><span class="option-icon">${ic(icon)}</span><span><strong>${esc(title)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</span>${ic('right',16)}</button>`;
-const normalize = text => text.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g,'');
-export function filterCatalog(input) {
-  const q=normalize(input.value.trim());
-  let count=0;
-  for(const row of document.querySelectorAll('[data-catalog-name]')) {
-    row.hidden=!normalize(row.dataset.catalogName).includes(q);
-    if (!row.hidden) count++;
-  }
-  const empty=document.getElementById('no-matches'); if(empty) empty.hidden=!!count;
-}
 export function sheetContent(s,d,ui) {
   const plan=planFor(s,d.context), item=plan?.items.find(x=>x.id===d.id);
   const h=s.habits.find(x=>x.id===d.id);
@@ -26,22 +19,25 @@ export function sheetContent(s,d,ui) {
   switch(d.kind) {
     case 'routines':
       return sheetHeader('Mis rutinas')+btn('new-template','Crear rutina','plus','button primary wide',s.active?'disabled':'')+`<div class="options">${(s.savedRoutines||[]).map(r=>`<section class="template-row"><strong>${esc(r.name)}</strong><small>${r.items.length} ejercicios</small><div>${btn('start-template','Iniciar','play','button small',`data-id="${r.id}" ${s.active||!r.items.length?'disabled':''}`)}${btn('edit-template','Editar','edit','button small',`data-id="${r.id}" ${s.active?'disabled':''}`)}${ib('delete-template','trash','Eliminar '+r.name,`data-id="${r.id}"`)}</div></section>`).join('') || '<p class="form-help">Crea tu primera rutina para añadir ejercicios.</p>'}</div>${s.active?'<p class="form-help">Termina tu sesión para preparar o iniciar otra rutina.</p>':''}`;
-    case 'catalog':
-      return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio')+`<label class="search-field">${ic('search')}<input type="search" id="catalog-search" aria-label="Buscar ejercicio" placeholder="Busca por ejercicio, músculo o equipo"></label><div class="catalog-options">
-       ${Object.entries(CATALOG).filter(([code,e])=>!e.hidden && (!d.replace||code!==item?.code)).map(([code,e])=>`<button class="catalog-row" data-act="choose-exercise" data-value="${code}" data-catalog-name="${esc(e.name+' '+e.muscle+' '+e.gear)}">${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${esc(e.gear)} · ${esc(e.muscle)}</small></span>${ic(d.replace?'replace':'plus',18)}</button>`).join('')}
-       <p class="empty compact" id="no-matches" hidden>No hay ejercicios que coincidan con tu búsqueda.</p></div>`;
+    case 'catalog': {
+      const entries = Object.entries(CATALOG).filter(([code, def]) => !def.hidden && (!d.replace || code !== item?.code));
+      return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio') + exerciseFilters(entries) + `<div class="catalog-options">
+       ${entries.map(([code,def])=>`<button class="catalog-row" data-act="choose-exercise" data-value="${esc(code)}" ${searchAttributes(def)}>${exerciseMedia({code,definition:def})}<span><strong>${esc(def.name)}</strong><small>${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic(d.replace?'replace':'plus',18)}</button>`).join('')}
+       <p class="empty compact" id="no-matches" ${entries.length?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p></div>`;
+    }
     case 'preview': {
       if(!item) return '';
       const def=exerciseDef(item),rec=exerciseRecommendation(s,item);
-      const reps=item.sets.map(t=>t.reps??'—'), repeated=new Set(reps).size===1;
-      return sheetHeader(def.name)+`<div class="lift-flow lift-preview"><p class="preview-description">${esc(def.gear)} · ${esc(def.muscle)}</p>${movement(item,ui.frame)}
-      <section class="lift-card">${latestPerformance(s,item)}${btn('exercise-progress','Ver progreso','history','button primary wide',`data-code="${esc(item.code)}"`)}</section>
-      <section class="lift-card lift-next"><h3>Próxima sesión</h3>
+      return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div></div>
+      ${routineEditor(item)}
+      <details class="credits plan-advice"><summary>Ver técnica</summary>${movement(item,1)}${technique[item.code]?`<p class="form-help">${esc(technique[item.code])}</p>`:''}</details>
+      <div class="exercise-actions plan-exercise-actions">${btn('exercise-progress','Progreso','history','button small',`data-code="${esc(item.code)}"`)}
+      ${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>
+      <details class="credits plan-advice"><summary>Última sesión y sugerencia</summary>
+      ${latestPerformance(s,item)}
       ${rec.applicable?`<strong class="lift-prescription">${rec.sets} × ${rec.reps} rep.${rec.kg>0?' · '+num(fromKg(rec.kg,item.unit),2)+' '+item.unit:' · peso corporal'}</strong>`:''}
-      <p>${esc(rec.reason)}</p>${rec.applicable?btn('apply-recommendation','Aplicar a mi rutina','check','button wide',attrs):''}
-      <details class="credits"><summary>Cómo se elige la sugerencia</summary><p>Tanda compara las series normales del mismo ejercicio. Para proponer más carga, busca dos sesiones comparables en días distintos y usa el incremento de tu equipo. Puedes configurar el objetivo y el incremento en Ver progreso. <a href="https://pubmed.ncbi.nlm.nih.gov/41843416/" target="_blank" rel="noopener">Guía de fuerza del ACSM</a></p></details></section>
-      <section class="lift-card"><h3>En tu rutina</h3><p>${reps.length} ${plural(reps.length,'serie','series')}${reps.length?' de '+(repeated?reps[0]:reps.join(' / '))+' rep.':''} · Descanso ${clock(item.rest*1000)}</p>
-      ${btn('routine-sets','Editar series y repeticiones','layers','button wide',attrs)}${actions(item,'routine')}</section></div>`;
+      <p class="form-help">${esc(rec.reason)}</p>${rec.applicable?btn('apply-recommendation','Aplicar a mi rutina','check','button wide',attrs):''}
+      <p class="form-help">La sugerencia compara las series normales y el equipo que configuraste. <a href="https://pubmed.ncbi.nlm.nih.gov/41843416/" target="_blank" rel="noopener">Guía de fuerza del ACSM</a></p></details>`;
     }
     case 'more': {
       if(!item) return '';

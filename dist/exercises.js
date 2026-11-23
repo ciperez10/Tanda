@@ -3,6 +3,7 @@ import {currentWeight,dayKey,num} from './model.js';
 import {CATALOG, exerciseDef, syncExerciseCatalog, tidyGroups, uid} from './model.js';
 import {readPhoto, photoBlob} from './db.js';
 import {btn, esc, ic, thumb, photo} from './ui.js';
+import {exerciseFilters, searchAttributes} from './training.js';
 
 const urls = new Map();
 async function hydrate() {
@@ -34,26 +35,26 @@ export function exerciseMedia(item,large=false){
   const tag=e.media.video?'video':'img', label=esc(e.name);
   return `<${tag} class="${large?'ex-display':'thumb'}" data-ex-media="${esc(e.media.id)}" ${tag==='img'?`alt="${label}"`:`aria-label="${label}" playsinline preload="metadata" ${large?'controls':'muted'}`}>${tag==='video'?'</video>':''}`;
 }
-function energyInfo(code,e,state,details=false){
-  const kg=currentWeight(state,dayKey(new Date()))??state.settings?.bodyKg;
+function energyInfo(code,e,state,key=dayKey(new Date())){
+  const kg=currentWeight(state,key)??state.settings?.bodyKg;
   const met=referenceMet(code),rate=activeRate(code,e.rate,kg);
   const label=rate==null?(met?'Añade tu peso para estimar kcal/min':'Tasa pendiente'):num(rate,2)+' kcal activas/min';
-  if(!details)return label;
   if(!met)return '<p class="form-help">'+label+'</p>';
   const category=({2.8:'Calistenia ligera',3:'Resistencia con peso corporal, general',3.5:'Entrenamiento con resistencias variadas',3.8:'Calistenia moderada',5:'Sentadilla con carga',6.5:'Resistencia con peso corporal, intensa',7.5:'Calistenia vigorosa'})[met];
   return '<p class="form-help">'+label+(e.rate!=null?' · tasa personal':' · estimación')+'. Referencia de grupo: '+category+' ('+num(met)+' MET). Se descuenta 1 MET de reposo. <a href="https://pacompendium.com/conditioning-exercise/" target="_blank" rel="noopener">Compendium 2024</a></p>';
 }
 function library(api){
   syncExerciseCatalog(api.state);
-  const rows=Object.entries(CATALOG).filter(([,e])=>!e.hidden).map(([code,e])=>`<button type="button" class="catalog-row" data-act="ex-edit" data-code="${code}">${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${esc(e.gear)} · ${energyInfo(code,e,api.state)}</small></span></button>`).join('');
-  api.open('Mis ejercicios',btn('ex-new','Crear ejercicio','plus','button primary wide')+(rows||'<p>Tu catálogo está vacío.</p>'));
+  const entries=Object.entries(CATALOG).filter(([,e])=>!e.hidden);
+  const rows=entries.map(([code,e])=>`<button type="button" class="catalog-row" data-act="ex-edit" data-code="${esc(code)}" ${searchAttributes(e)}>${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${[e.gear,e.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic('edit',17)}</button>`).join('');
+  api.open('Mis ejercicios',btn('ex-new','Crear ejercicio','plus','button exercise-library-create')+exerciseFilters(entries)+rows+`<p class="empty compact" id="no-matches" ${rows?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p>`);
 }
 function editor(code,api){
   const creating=!CATALOG[code],e=CATALOG[code]||{name:'',gear:'',muscle:''};
   api.open(creating?'Crear ejercicio':'Editar ejercicio',`<div id="ex-fields">${technique[code]?`<div class="movement-photo">${e.media?exerciseMedia({code,definition:e},true):`<img src="${photo(code)}" alt="${esc(e.name)}">`}</div><p>${technique[code]}</p>`:''}<label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
     <label class="field-label">Equipo<input name="gear" maxlength="70" value="${esc(e.gear)}"></label><label class="field-label">Grupo muscular<input name="muscle" maxlength="70" value="${esc(e.muscle)}"></label>
     <label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="${e.reps??10}"></label><label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
-    ${energyInfo(code,e,api.state,true)}<label class="field-label">Foto o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
+    ${energyInfo(code,e,api.state)}<label class="field-label">Foto o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
     ${e.media?`<label><input type="checkbox" name="original"> ${e.custom?'Quitar archivo':'Recuperar imágenes originales'}</label>`:''}
     ${creating?'':btn('exercise-progress','Progreso y meta de fuerza','history','button wide',`data-code="${code}"`)}${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${creating?'':btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
 }
@@ -108,13 +109,18 @@ export async function exerciseAction(act,button,api){
     api.close();api.render();api.toast('Ejercicio eliminado del catálogo.');return;
   }
   if(act==='ex-time'){
-    const x=api.state.active?.items.find(i=>i.id===id);if(!x)return;
-    api.open('Gasto de este ejercicio',`<div id="ex-fields"><p class="sheet-help">${esc(exerciseDef(x).name)}</p>${energyInfo(x.code,exerciseDef(x),api.state,true)}${!x.minutes&&activeMinutes(x)?`<p>Tiempo medido · ${num(activeMinutes(x),2)} min</p>`:''}<label class="field-label">Minutos activos realizados<input name="minutes" inputmode="decimal" value="${x.minutes??''}"></label><label class="field-label">Tasa personal de esta sesión (kcal activas/min)<input name="rate" inputmode="decimal" value="${exerciseDef(x).rate??''}"></label><p class="form-help">Cuenta únicamente el tiempo de movimiento de este ejercicio. Puedes dejar los datos pendientes.</p>${btn('ex-time-save','Guardar','check','button primary wide',`data-id="${id}"`)}</div>`);return;
+    const workout=api.state.active, x=workout?.items.find(i=>i.id===id);if(!x)return;
+    const key=dayKey(new Date(workout.ended??Date.now())), measured=activeMinutes(x);
+    api.open('Gasto de este ejercicio',`<div id="ex-fields"><p class="sheet-help">${esc(exerciseDef(x).name)}</p>${energyInfo(x.code,exerciseDef(x),api.state,key)}${!x.minutes&&measured?`<p>Tiempo cronometrado · ${num(measured,2)} min</p>`:''}<label class="field-label">Minutos activos realizados<input name="minutes" inputmode="decimal" value="${x.minutes??''}"></label><label class="field-label">Tasa personal de esta sesión (kcal activas/min)<input name="rate" inputmode="decimal" value="${exerciseDef(x).rate??''}"></label><p class="form-help">Cuenta el tiempo de movimiento de todas las series completadas de este ejercicio.</p>${btn('ex-time-save','Guardar','check','button primary wide',`data-id="${id}" data-workout="${workout.id}"`)}</div>`);return;
   }
   if(act==='ex-time-save'){
     const minutes=number('minutes'),rate=number('rate');
     if(Number.isNaN(minutes)||Number.isNaN(rate)||minutes===0){api.toast('Comprueba los minutos y la tasa introducidos.');return;}
-    await api.change(s=>{const x=s.active?.items.find(i=>i.id===id);if(x&&s.active.ended==null){x.minutes=minutes;x.definition={...exerciseDef(x),rate};}});
+    await api.change(s=>{
+      if(s.active?.id!==button.dataset.workout)return;
+      const x=s.active.items.find(i=>i.id===id);
+      if(x){x.minutes=minutes;x.definition={...exerciseDef(x),rate};}
+    });
     api.close();api.render();return;
   }
 }

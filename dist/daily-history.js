@@ -4,6 +4,7 @@ import {due,markedDays,succeeded} from './habits.js';
 import {sumNutrition} from './food.js';
 import {nutritionDay,weeklyNutritionCard} from './profile.js';
 import {stepsDay} from './steps.js';
+import {activityPage} from './training.js';
 import {btn,cap,esc,ic} from './ui.js';
 
 export function recordedDates(s){
@@ -60,7 +61,8 @@ export function historyPage(s,ui){
   const photos=s.history.filter(w=>w.hasPhoto);
   const page=Math.min(ui.historyPage||0,Math.max(0,Math.ceil(keys.length/14)-1));
   const days=keys.slice(page*14,page*14+14);
-  const header=`<div class="page-head"><div><div class="date-line">${ic('history',16)}${keys.length} ${plural(keys.length,'día con registros','días con registros')}</div><h1>Mi historial</h1></div><div class="segmented filter">${[['sessions','Días'],['weekly','Semana'],['photos','Fotos']].map(([v,l])=>`<button data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${l}</button>`).join('')}</div></div>`;
+  const header=`<div class="page-head history-heading"><div><div class="date-line">${ic('history',16)}${keys.length} ${plural(keys.length,'día con registros','días con registros')}</div><h1>Mi historial</h1></div><div class="segmented filter" aria-label="Vista del historial">${[['sessions','Días'],['activity','Actividad'],['weekly','Semana'],['photos','Fotos']].map(([v,l])=>`<button data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${l}</button>`).join('')}</div></div>`;
+  if(ui.historyTab==='activity')return header+activityPage(s,ui.activityDays);
   if(ui.historyTab==='weekly'){
     const offset=ui.reviewOffset||0,end=dayKey(addDays(new Date(),-7*offset));
     const focus=ui.reviewFocus||(s.profile?.goalKg<s.profile?.weightKg?'cut':'strength');

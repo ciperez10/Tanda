@@ -61,6 +61,7 @@ export const technique={
   legcurl:'Túmbate boca abajo con las rodillas alineadas con el eje. Flexiónalas contra el rodillo manteniendo la pelvis apoyada.'
 };
 export function referenceMet(code){
+  if(['goblet','rdl','hipthrust','lunge','row','shoulder','calf'].includes(code))return 3.5;
   if(!illustrated.has(code))return null;
   if(['backsquat','frontdb'].includes(code))return 5;
   if(['pushup','bodylunge','pullup','widepush','diamond','declinepush','dips'].includes(code))return 3.8;

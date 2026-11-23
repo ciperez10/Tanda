@@ -1,7 +1,8 @@
 import {externalVolume,harder,loadModes,modeFor} from './loads.js';
 import {esc,ic} from './ui.js';
-import {addDays,dayKey,parseDay,shortDate,num,fromKg,TYPES,plural} from './model.js';
+import {addDays,dayKey,parseDay,shortDate,num,fromKg,TYPES,TRACKING,plural,trackingMode} from './model.js';
 import {markedDays} from './habits.js';
+import {setResult} from './training.js';
 
 // Weekly windows end on the selected date, so future entries never affect a review.
 export function reviewWeeks(state,key) {
@@ -43,10 +44,13 @@ export function weightChart(state,key,target){
   const complete=weeks.reduce((n,w)=>n+w.complete,0),partial=weeks.reduce((n,w)=>n+w.partial,0);
   return `<section><h3>Las últimas cuatro semanas</h3>${chart}<p class="form-help">${complete+partial} de 28 días con comidas · ${complete} completos · ${partial} parciales.</p><details class="credits"><summary>Revisar alimentación, peso y gimnasio</summary>${weeks.slice().reverse().map(w=>`<p><b>${shortDate(w.start)} – ${shortDate(addDays(w.start,6))}</b><br>${w.complete} días completos · ${w.partial} parciales · ${w.gymDays} de gimnasio<br>${w.meanKcal==null?'Sin media calórica':num(w.meanKcal,0)+' kcal/día en '+w.known+' días completos con calorías'} · ${w.mean==null?'Sin pesajes':num(w.mean,2)+' kg de media ('+w.points.length+' pesajes)'}</p>`).join('')}</details></section>`;
 }
-export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard'){
+export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard',tracking=code==='plank'?'time':'load-reps'){
   return state.history.slice().sort((a,b)=>a.ended-b.ended).flatMap(w=>{
-    const sets=(w.items||[]).filter(x=>x.code===code && (x.loadMode||'standard')===mode).flatMap(x=>x.sets.filter(t=>t.done!==false && Number.isInteger(t.reps) && t.reps>0));
-    return sets.length?[{day:w.day,ended:w.ended,sets,volume:sets.reduce((n,t)=>n+externalVolume(t,mode),0)}]:[];
+    const usesLoad=TRACKING[tracking].load;
+    const sets=(w.items||[]).filter(x=>x.code===code && trackingMode(x)===tracking && (!usesLoad || (x.loadMode||'standard')===mode))
+      .flatMap(x=>x.sets.filter(t=>t.done!==false && (!TRACKING[tracking].reps || Number.isInteger(t.reps) && t.reps>0)));
+    const volume=tracking==='load-reps'?sets.reduce((n,t)=>n+externalVolume(t,mode),0):0;
+    return sets.length?[{day:w.day,ended:w.ended,sets,volume}]:[];
   });
 }
 const normal=t=>!t.type || t.type==='normal';
@@ -62,7 +66,7 @@ export function restContext(state,item,set){
   const label=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
   const sameType=t=>(t.type||'normal')===(set.type||'normal');
   const index=item.sets.filter(sameType).indexOf(set);
-  const prior=exerciseHistory(state,item.code,modeFor(state,item)).at(-1);
+  const prior=exerciseHistory(state,item.code,modeFor(state,item),trackingMode(item)).at(-1);
   const previous=prior?.sets.filter(sameType)[index];
   const priorRest=previous && measuredRest(prior.sets,previous);
   const comparison=previous && Math.abs(previous.kg-set.kg)<1e-5 && priorRest!=null;
@@ -77,6 +81,7 @@ export function weeklyReview(state,end,focus){
   const byLift=new Map();
   for(const w of state.history.filter(w=>w.day>=prevStart && w.day<=end)){
     for(const x of w.items||[]){
+      if(trackingMode(x)!=='load-reps')continue;
       const mode=x.loadMode||'standard',sets=x.sets.filter(t=>t.done!==false && recorded(t));
       if(!sets.length)continue;
       const key=x.code+'|'+mode;
@@ -107,11 +112,12 @@ export function sessionGains(state,workout){
   const items=workout.items||[];
   const past={...state,history:state.history.filter(w=>w.id!==workout.id && w.ended<=workout.ended)};
   for(const [i,item] of items.entries()){
+    if(trackingMode(item)!=='load-reps')continue;
     const mode=item.loadMode||'standard';
-    const matches=x=>x.code===item.code && (x.loadMode||'standard')===mode;
+    const matches=x=>x.code===item.code && trackingMode(x)==='load-reps' && (x.loadMode||'standard')===mode;
     if(items.slice(0,i).some(matches))continue;
     const now=items.filter(matches).flatMap(x=>x.sets.filter(t=>t.done && recorded(t)));
-    const previous=exerciseHistory(past,item.code,mode).filter(r=>r.sets.some(recorded)).at(-1);
+    const previous=exerciseHistory(past,item.code,mode,'load-reps').filter(r=>r.sets.some(recorded)).at(-1);
     const old=previous?.sets.filter(recorded);
     if(!now.length || now.length!==old?.length)continue;
     const total=sets=>sets.reduce((n,t)=>n+t.reps,0);
@@ -132,11 +138,10 @@ export function sessionGains(state,workout){
   return results.length?'<section><h3>Avances de esta sesión</h3>'+results.join('')+'</section>':'';
 }
 const setLabel=(t,unit)=>t.kg>0?loadLabel(t.kg,unit)+' × '+t.reps:t.reps+' rep.';
-const holds=sets=>sets.filter(t=>Number.isFinite(t.began)&&t.finished>=t.began).map(t=>Math.round((t.finished-t.began)/1000)+' s').join(' · ');
 export function latestPerformance(state,item){
-  const mode=modeFor(state,item),rows=exerciseHistory(state,item.code,mode), row=rows.at(-1);
+  const mode=modeFor(state,item),tracking=trackingMode(item),rows=exerciseHistory(state,item.code,mode,tracking), row=rows.at(-1);
   if(!row)return '<p class="form-help">Todavía no hay series guardadas para este ejercicio.</p>';
-  if(item.code==='plank')return '<p>Última sesión · '+holds(row.sets)+'</p>';
+  if(tracking!=='load-reps')return '<p>Última sesión · '+row.sets.map(set=>setResult(item,set)).join(' / ')+'</p>';
   const best=bestSet(row.sets,mode), reps=row.sets.reduce((n,t)=>n+t.reps,0);
   const sameLoad=best && rows.at(-2)?.sets.filter(t=>recorded(t)&&Math.abs(best.kg-t.kg)<.00001);
   const difference=sameLoad?.length?best.reps-Math.max(...sameLoad.map(t=>t.reps)):0;
@@ -160,11 +165,15 @@ function loadGraph(rows,unit,mode){
   return '<section class="lift-card"><h3>Evolución</h3><small>'+(mode==='assist'?'Menor asistencia por sesión ('+unit+')':weighted?'Carga máxima por sesión ('+unit+')':'Máximo de repeticiones por serie')+' · series normales</small><svg class="lift-graph" viewBox="0 0 300 84" role="img" aria-label="Evolución de las últimas '+values.length+' sesiones con series normales"><path d="M20 71H280" class="lift-axis"/><polyline points="'+coords.map(p=>p.x+','+p.y).join(' ')+'"/>'+labels+'</svg><div class="lift-heading"><small>'+shortDate(parseDay(points[0].day))+'</small>'+(points.length>1?'<small>'+shortDate(parseDay(points.at(-1).day))+'</small>':'')+'</div></section>';
 }
 export function exerciseProgress(state,code){
-  const mode=state.strengthTraining?.[code]?.loadMode||'standard',rows=exerciseHistory(state,code,mode), unit=state.settings.unit, goal=state.strengthGoals?.[code];
-  if(code==='plank')return rows.slice().reverse().map(r=>'<p>'+shortDate(parseDay(r.day))+' · '+holds(r.sets)+'</p>').join('')||'<p>Registra tu primera plancha para ver su duración.</p>';
+  const mode=state.strengthTraining?.[code]?.loadMode||'standard',rows=exerciseHistory(state,code,mode,'load-reps'), unit=state.settings.unit, goal=state.strengthGoals?.[code];
+  const alternatives=['reps','load','time'].map(tracking=>{
+    const history=exerciseHistory(state,code,mode,tracking);
+    const item={unit,tracking};
+    return history.length?`<section class="lift-card"><h3>${TRACKING[tracking].label}</h3>${history.slice().reverse().map(row=>`<p>${shortDate(parseDay(row.day))} · ${row.sets.map(set=>setResult(item,set)).join(' / ')}</p>`).join('')}</section>`:'';
+  }).join('');
   const achieved=goal&&rows.find(r=>r.sets.some(t=>recorded(t)&&(mode==='assist'?t.kg<=goal.kg+1e-8:t.kg+1e-8>=goal.kg)&&t.reps>=goal.reps));
   const status=goal?'<section class="lift-card"><h3>Meta de fuerza</h3><strong>'+loadLabel(goal.kg,unit)+' × '+goal.reps+'</strong><p>'+(achieved?'Alcanzada el '+shortDate(parseDay(achieved.day)):'Pendiente en tus series normales')+'</p></section>':'';
-  if(!rows.length)return status+'<p class="sheet-help">Aquí aparecerán las series de tus sesiones guardadas.</p>';
+  if(!rows.length)return status+(alternatives||'<p class="sheet-help">Aquí aparecerán las series de tus sesiones guardadas.</p>');
   let mark=null, markDate;
   const first=new Map();
   for(const row of rows)for(const t of row.sets){
@@ -179,5 +188,5 @@ export function exerciseProgress(state,code){
       const firstDay=first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
       return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(rest!=null?' · descanso '+rest+' s':'')+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
     }).join('')+'</tbody></table><p>'+(mode==='assist'?'Asistencia excluida del volumen externo':'Volumen registrado · '+loadLabel(r.volume,unit))+'</p></details>';
-  }).join('')+'</section></div>';
+  }).join('')+'</section>'+alternatives+'</div>';
 }

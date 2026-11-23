@@ -33,6 +33,14 @@ export const TYPES = {
   drop:   { name: 'Descendente', mark: 'D', detail: 'La carga baja durante la serie.' },
   fail:   { name: 'Al fallo', mark: 'F', detail: 'Hasta la última repetición posible.' }
 };
+export const TRACKING = {
+  'load-reps': { label: 'Repeticiones y carga', load: true, reps: true },
+  reps: { label: 'Solo repeticiones', reps: true },
+  load: { label: 'Solo carga', load: true },
+  time: { label: 'Tiempo', time: true }
+};
+export const trackingMode = item => Object.hasOwn(TRACKING, item.tracking)
+  ? item.tracking : item.code === 'plank' ? 'time' : 'load-reps';
 export const uid = () => crypto.randomUUID();
 export const num = (n, digits = 1) => new Intl.NumberFormat('es-DO', { maximumFractionDigits: digits }).format(n);
 export const plural = (n, one, many) => n === 1 ? one : many;
@@ -45,7 +53,9 @@ export function makeSet(reps, kg = 0, type = 'normal') {
 }
 export function makeExercise(code, unit, state) {
   const definition = {...ORIGINAL[code], ...state?.exerciseEdits?.[code]};
-  return { id: uid(), code, definition, unit, rest: 90, group: null, sets: Array.from({ length: 3 }, () => makeSet(definition.reps)) };
+  const sets = Array.from({ length: 3 }, () => makeSet(definition.reps));
+  if (code === 'plank') for (const set of sets) set.targetSeconds = 30;
+  return { id: uid(), code, definition, unit, rest: 90, group: null, sets };
 }
 export function makeRoutine(template, unit, state) {
   return { name: template.name, items: template.ids.filter(code => !state?.exerciseEdits?.[code]?.hidden).map(code => makeExercise(code, unit, state)) };
@@ -75,14 +85,22 @@ export function startSession(state, now = Date.now()) {
 }
 export function totals(workout,bodyKg) {
   let volume = 0, sets = 0;
-  for (const item of workout.items) for (const set of item.sets) {
-    if (set.done) { sets++; volume += externalVolume(set,item.loadMode); }
+  for (const item of workout.items) {
+    const weightedReps = trackingMode(item) === 'load-reps';
+    for (const set of item.sets) if (set.done) {
+      sets++;
+      if (weightedReps) volume += externalVolume(set,item.loadMode);
+    }
   }
   const ms = Math.max(0, (workout.ended ?? Date.now()) - workout.started - (workout.pausedMs || 0));
-  const logged = workout.items.filter(x => x.sets.some(t => t.done));
-  const estimates=logged.map(x=>{const minutes=activeMinutes(x),rate=activeRate(x.code,exerciseDef(x).rate,bodyKg);return minutes && rate!=null?minutes*rate:null;});
-  const activeKcal=estimates.length && estimates.every(Number.isFinite)?Math.round(estimates.reduce((a,b)=>a+b,0)):null;
+  const estimates = workout.items.filter(x => x.sets.some(t => t.done)).map(x => exerciseEnergy(x,bodyKg).kcal);
+  const autoKcal = estimates.length && estimates.every(Number.isFinite) ? Math.round(estimates.reduce((a,b)=>a+b,0)) : null;
+  const activeKcal = Number.isFinite(workout.manualKcal) && workout.manualKcal >= 0 ? Math.round(workout.manualKcal) : autoKcal;
   return { sets, volume, ms, kcal: activeKcal, activeKcal };
+}
+export function exerciseEnergy(item,bodyKg) {
+  const minutes = activeMinutes(item), rate = activeRate(item.code,exerciseDef(item)?.rate,bodyKg);
+  return { minutes, rate, kcal: minutes && rate != null ? minutes * rate : null };
 }
 export function currentWeight(state,key){
   const latest=Object.keys(state.weights||{}).filter(k=>k<=key&&Number.isFinite(state.weights[k])&&state.weights[k]>0).sort().at(-1);
@@ -100,6 +118,7 @@ export function finishSession(state, id) {
     day: dayKey(new Date(a.ended)), bodyKg: currentWeight(state,dayKey(new Date(a.ended))), ...metrics, hasPhoto: a.hasPhoto,
     items: a.items.map(item => ({ ...item, sets: item.sets.filter(s => s.done) })).filter(item => item.sets.length)
   };
+  if (Number.isFinite(a.manualKcal) && a.manualKcal >= 0) record.kcalSource = 'manual';
   state.history.unshift(record);
   const gym = state.habits.find(h => h.id === 'gym');
   if (gym) gym.omitted = (gym.omitted || []).filter(d => d !== record.day);
@@ -160,8 +179,21 @@ export function moveBlock(plan, id, delta) {
   [blocks[index], blocks[index + delta]] = [blocks[index + delta], blocks[index]];
   plan.items = blocks.flat();
 }
+export function runningSeries(workout) {
+  for (const item of workout.items) {
+    const set = item.sets.find(s => !s.done && Number.isFinite(s.began));
+    if (set) return { item, set };
+  }
+  return null;
+}
 export function toggleSet(a, item, set, now = Date.now()) {
-  if (!set.done && (!Number.isInteger(set.reps) || set.reps < 1 || set.kg == null)) return false;
+  if (!set.done) {
+    const tracking = TRACKING[trackingMode(item)];
+    if (tracking.reps && (!Number.isSafeInteger(set.reps) || set.reps < 1)) return false;
+    if (tracking.load && (!Number.isFinite(set.kg) || set.kg < 0)) return false;
+    if (tracking.time && (!Number.isFinite(set.began) || set.began >= now)) return false;
+    if (!tracking.load) set.kg = 0;
+  }
   set.done = !set.done;
   if (!set.done) {
     delete set.began; delete set.finished;
