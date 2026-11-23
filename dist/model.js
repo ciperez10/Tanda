@@ -60,7 +60,7 @@ export function initialState() {
   };
 }
 export function cleanPlan(items) {
-  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,...s}) => ({ ...s, id: uid(), done: false })) }));
+  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,...s}) => ({ ...s, id: uid(), done: false })) }));
 }
 export function startSession(state, now = Date.now()) {
   if (state.active || !state.routine.items.length) return;
@@ -162,9 +162,11 @@ export function toggleSet(a, item, set, now = Date.now()) {
   if (!set.done && (!Number.isInteger(set.reps) || set.reps < 1 || set.kg == null)) return false;
   set.done = !set.done;
   if (!set.done) {
+    delete set.began; delete set.finished;
     if (a.restSet === set.id) { a.restEnd = null; a.restSet = null; }
     return true;
   }
+  set.finished=now;
   if (item.group) {
     const partners = a.items.filter(x => x.group === item.group);
     const at = partners.indexOf(item);

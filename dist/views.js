@@ -1,7 +1,7 @@
 import {weekCalendar} from './week-calendar.js';
 import {todayRecommendation,pendingWork} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
-import {exerciseHistory,sessionGains} from './trends.js';
+import {exerciseHistory,sessionGains,restContext} from './trends.js';
 import {historyPage} from './daily-history.js';
 import { cardioDetails } from './cardio.js';
 import { exerciseMedia } from './exercises.js';
@@ -85,13 +85,14 @@ function setsPanel(state,item) {
   const completed=item.sets.filter(s=>s.done).length, next=item.sets.find(s=>!s.done);
   return `<section class="panel sets-panel"><div class="panel-title"><h2>Series</h2><div class="segmented" aria-label="Unidad de peso">${['lbs','kg'].map(u=>`<button data-act="unit" ${attrs} data-value="${u}" class="${item.unit===u?'on':''}" aria-pressed="${item.unit===u}">${u}</button>`).join('')}</div></div>
     ${btn('exercise-progress','Configurar equipo','settings','button small',`data-code="${esc(item.code)}" data-equipment="1"`)}${sessionGuidance(state,item)}
+    ${next?next.began!=null?'<p class="form-help">Serie '+(item.sets.indexOf(next)+1)+' en curso</p>':btn('begin-set','Empezar serie '+(item.sets.indexOf(next)+1),'play','button small',attrs+' data-set="'+next.id+'"'):''}
     <div class="set-grid set-head"><span>Serie</span><span>${loadModes[modeFor(state,item)]} (${item.unit})</span><span>Repes</span><span class="sr">Completada</span></div>
     ${item.sets.map((s,i)=>{const a=`${attrs} data-set="${s.id}"`;
     const adjusted=!s.done && Object.values(state.active.reserveChanges||{}).some(v=>v.target===s.id && v.kg===s.kg && v.reps===s.reps);
     return `<div class="set-grid set-row ${s.done?'checked':s===next?'next-set':''}"><button class="set-type ${s.type}" data-act="set-type" ${a} aria-label="Tipo de la serie ${i+1}, ${TYPES[s.type].name}">${s.type==='normal'?i+1:TYPES[s.type].mark}</button>
       <input class="number-box" data-field="weight" inputmode="decimal" autocomplete="off" ${a} aria-label="Peso de la serie ${i+1} en ${item.unit}" value="${weightText(s.kg,item.unit)}">
       <input class="number-box" data-field="reps" inputmode="numeric" autocomplete="off" ${a} aria-label="Repeticiones de la serie ${i+1}" value="${s.reps??''}">
-      ${touchToggle(`data-act="toggle-set" ${a}`,s.done,`${s.done?'Desmarcar':'Completar'} serie ${i+1}`,'check','set-check')}</div>${s.done && s.rir!=null?`<small class="reserve-caption">${s.rir===4?'4+':s.rir} en reserva</small>`:adjusted?'<small class="reserve-caption">Ajustada según tu esfuerzo</small>':''}`;
+      ${touchToggle(`data-act="toggle-set" ${a}`,s.done,`${s.done?'Desmarcar':'Completar'} serie ${i+1}`,'check','set-check')}</div>${s.done?restContext(state,item,s):''}${s.done && s.rir!=null?`<small class="reserve-caption">${s.rir===4?'4+':s.rir} en reserva</small>`:adjusted?'<small class="reserve-caption">Ajustada según tu esfuerzo</small>':''}`;
     }).join('')}
     ${btn('add-set','Añadir serie','plus','button add-set',attrs)}<div class="completion-line"><progress max="${item.sets.length||1}" value="${completed}" aria-label="Series completadas"></progress><span>${completed}/${item.sets.length} series</span></div></section>`;
 }

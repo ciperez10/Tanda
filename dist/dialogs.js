@@ -1,6 +1,6 @@
 import { exerciseMedia } from './exercises.js';
 import { exerciseRecommendation } from './progression.js';
-import { latestPerformance } from './trends.js';
+import { latestPerformance,restContext } from './trends.js';
 import { exerciseDef, CATALOG, ROUTINES, TYPES, clock, grouped, plural, fromKg, num } from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { actions, movement, offlineText } from './views.js';
@@ -54,7 +54,7 @@ export function sheetContent(s,d,ui) {
        <div class="options">${plan.items.map(x=>`<label class="group-option">${exerciseMedia(x)}<span>${esc(exerciseDef(x).name)}</span><input type="checkbox" name="group-item" value="${x.id}" ${x.id===item.id||item.group&&x.group===item.group?'checked':''} ${x.id===item.id?'disabled':''}></label>`).join('')}</div>${btn('apply-group','Guardar superserie','link','button primary wide',attrs)}`;
     case 'reserve':
       if(!item?.sets.some(t=>t.id===d.set && t.done))return '';
-      return sheetHeader('¿Cuántas más podías hacer?')+`<p class="sheet-help">${esc(exerciseDef(item).name)} · Serie ${item.sets.findIndex(t=>t.id===d.set)+1}</p><p>Cuenta las repeticiones que sentías que aún podías hacer con buena técnica.</p><div class="reserve-options">${[0,1,2,3,4].map(n=>btn('record-reserve',n===4?'4+':String(n),'','button',`data-value="${n}" aria-label="${n===4?'4 o más':n} en reserva"`)).join('')}</div>${btn('close','Omitir','','button wide')}`;
+      return sheetHeader('¿Cuántas más podías hacer?')+`<p class="sheet-help">${esc(exerciseDef(item).name)} · Serie ${item.sets.findIndex(t=>t.id===d.set)+1}</p>${restContext(s,item,item.sets.find(t=>t.id===d.set))}<p>Cuenta las repeticiones que sentías que aún podías hacer con buena técnica.</p><div class="reserve-options">${[0,1,2,3,4].map(n=>btn('record-reserve',n===4?'4+':String(n),'','button',`data-value="${n}" aria-label="${n===4?'4 o más':n} en reserva"`)).join('')}</div>${btn('close','Omitir','','button wide')}`;
     case 'set-type':
       return sheetHeader('Tipo de serie')+`<div class="options">${Object.entries(TYPES).map(([key,t])=>`<button class="type-option" data-act="apply-type" data-value="${key}"><span class="set-type ${key}">${t.mark}</span><span><strong>${esc(t.name)}</strong><small>${esc(t.detail)}</small></span></button>`).join('')}</div>${btn('delete-set','Eliminar serie','trash','text-danger wide')}`;
     case 'rest-config':

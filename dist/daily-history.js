@@ -1,4 +1,5 @@
-import {duration,fromKg,num,parseDay,plural,shortDate} from './model.js';
+import {weeklyReview} from './trends.js';
+import {addDays,dayKey,duration,fromKg,num,parseDay,plural,shortDate} from './model.js';
 import {due,markedDays,succeeded} from './habits.js';
 import {sumNutrition} from './food.js';
 import {nutritionDay} from './profile.js';
@@ -59,7 +60,14 @@ export function historyPage(s,ui){
   const photos=s.history.filter(w=>w.hasPhoto);
   const page=Math.min(ui.historyPage||0,Math.max(0,Math.ceil(keys.length/14)-1));
   const days=keys.slice(page*14,page*14+14);
-  const header=`<div class="page-head"><div><div class="date-line">${ic('history',16)}${keys.length} ${plural(keys.length,'día con registros','días con registros')}</div><h1>Mi historial</h1></div><div class="segmented filter">${[['sessions','Días'],['photos','Fotos']].map(([v,l])=>`<button data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${l}</button>`).join('')}</div></div>`;
+  const header=`<div class="page-head"><div><div class="date-line">${ic('history',16)}${keys.length} ${plural(keys.length,'día con registros','días con registros')}</div><h1>Mi historial</h1></div><div class="segmented filter">${[['sessions','Días'],['weekly','Semana'],['photos','Fotos']].map(([v,l])=>`<button data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${l}</button>`).join('')}</div></div>`;
+  if(ui.historyTab==='weekly'){
+    const offset=ui.reviewOffset||0,end=dayKey(addDays(new Date(),-7*offset));
+    const focus=ui.reviewFocus||(s.profile?.goalKg<s.profile?.weightKg?'cut':'strength');
+    const controls='<div class="panel-title">'+btn('review-week','Anterior','left','button small','data-value="1"')+'<strong>'+shortDate(addDays(parseDay(end),-6))+' – '+shortDate(parseDay(end))+'</strong>'+btn('review-week','Siguiente','right','button small','data-value="-1" '+(offset?'':'disabled'))+'</div>';
+    const tabs='<div class="segmented">'+[['strength','Fuerza'],['cut','Definición']].map(([v,l])=>'<button data-act="review-focus" data-value="'+v+'" aria-pressed="'+(focus===v)+'" class="'+(focus===v?'on':'')+'">'+l+'</button>').join('')+'</div>';
+    return header+'<section class="lift-flow">'+controls+tabs+weeklyReview(s,end,focus)+'</section>';
+  }
   if(photoTab)return header+(photos.length?`<div class="history-list photo-gallery">${photos.map(w=>photoButton(w,true)).join('')}</div>`:'<section class="panel empty"><h2>Tus fotos de progreso</h2><p>Añade una foto al terminar un entrenamiento para verla aquí.</p></section>');
   if(!days.length)return header+'<section class="panel empty"><h2>Todavía no hay registros</h2><p>Aquí aparecerán los días con actividad.</p></section>';
   return header+`<div class="journal-timeline">${days.map((k,i)=>(!i||k.slice(0,7)!==days[i-1].slice(0,7)?`<h2 class="history-month">${cap(parseDay(k).toLocaleDateString('es-DO',{month:'long',year:'numeric'}))}</h2>`:'')+dateCard(s,k)).join('')}</div>

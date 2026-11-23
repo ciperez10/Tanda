@@ -51,10 +51,57 @@ export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.
 }
 const normal=t=>!t.type || t.type==='normal';
 const recorded=t=>normal(t)&&Number.isFinite(t.kg)&&t.kg>=0;
+export function measuredRest(sets,set){
+  if(!Number.isFinite(set?.began))return null;
+  const ends=sets.filter(t=>t!==set && t.done!==false && Number.isFinite(t.finished) && t.finished<=set.began).map(t=>t.finished);
+  return ends.length?Math.round((set.began-Math.max(...ends))/1000):null;
+}
+export function restContext(state,item,set){
+  const seconds=measuredRest(item.sets,set);
+  if(seconds==null)return '';
+  const label=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
+  const sameType=t=>(t.type||'normal')===(set.type||'normal');
+  const index=item.sets.filter(sameType).indexOf(set);
+  const prior=exerciseHistory(state,item.code,modeFor(state,item)).at(-1);
+  const previous=prior?.sets.filter(sameType)[index];
+  const priorRest=previous && measuredRest(prior.sets,previous);
+  const comparison=previous && Math.abs(previous.kg-set.kg)<1e-5 && priorRest!=null;
+  return '<p class="form-help">Descanso medido · '+label(seconds)+(comparison?' ('+set.reps+' rep.) · Sesión anterior: '+label(priorRest)+' ('+previous.reps+' rep.)':'')+'</p>';
+}
 function bestSet(sets,mode){
   return sets.reduce((best,t)=>recorded(t)&&(!best || harder(t.kg,best.kg,mode) || t.kg===best.kg&&t.reps>best.reps)?t:best,null);
 }
 const loadLabel=(kg,unit)=>num(fromKg(kg,unit),2)+' '+unit;
+export function weeklyReview(state,end,focus){
+  const start=dayKey(addDays(parseDay(end),-6)),prevStart=dayKey(addDays(parseDay(end),-13));
+  const byLift=new Map();
+  for(const w of state.history.filter(w=>w.day>=prevStart && w.day<=end)){
+    for(const x of w.items||[]){
+      const mode=x.loadMode||'standard',sets=x.sets.filter(t=>t.done!==false && recorded(t));
+      if(!sets.length)continue;
+      const key=x.code+'|'+mode;
+      if(!byLift.has(key))byLift.set(key,{name:x.definition?.name||x.code,mode,days:new Set(),now:[],before:[]});
+      const lift=byLift.get(key);
+      if(w.day>=start){lift.days.add(w.day);lift.now.push(...sets);}
+      else lift.before.push(...sets);
+    }
+  }
+  const unit=state.settings.unit;
+  const label=t=>loadLabel(t.kg,unit)+' × '+t.reps+(t.rir==null?' · reserva sin registrar':' · '+(t.rir===4?'4+':t.rir)+' en reserva');
+  const lifts=[...byLift.values()].filter(x=>x.now.length).sort((a,b)=>b.days.size-a.days.size || b.now.length-a.now.length);
+  const performance=lifts.map(x=>{
+    const before=bestSet(x.before,x.mode);
+    return '<div class="lift-card"><h3>'+esc(x.name)+'</h3><small>'+loadModes[x.mode]+' · '+x.now.length+' series normales</small><p>Esta semana · '+label(bestSet(x.now,x.mode))+'</p><small>'+(before?'Semana anterior · '+label(before):'Sin registro comparable la semana anterior')+'</small></div>';
+  }).join('')||'<p class="form-help">Sin series normales registradas esta semana.</p>';
+  let nutrition='';
+  if(focus==='cut'){
+    const [before,now]=reviewWeeks(state,end).slice(-2);
+    const kg=v=>num(v,2)+' kg';
+    nutrition='<div class="lift-card"><h3>Peso medio</h3><p>'+(now.mean==null?'Sin pesajes':kg(now.mean)+' · '+now.points.length+' '+plural(now.points.length,'pesaje','pesajes'))+'</p><small>'+(before.mean!=null?'Semana anterior · '+kg(before.mean):'Sin pesajes la semana anterior')+'</small></div>'+
+      '<div class="lift-card"><h3>Alimentación</h3><p>'+now.complete+' '+plural(now.complete,'día completo','días completos')+' · '+now.partial+' '+plural(now.partial,'parcial','parciales')+' · '+(7-now.complete-now.partial)+' sin comidas</p><small>'+(now.known?num(now.meanKcal,0)+' kcal/día de media en '+now.known+' días completos con calorías registradas':'Sin días completos con calorías para calcular la media')+'</small></div>';
+  }
+  return nutrition+'<h2>Mejor serie por ejercicio</h2>'+performance;
+}
 export function sessionGains(state,workout){
   const results=[];
   const items=workout.items||[];
@@ -125,9 +172,9 @@ export function exerciseProgress(state,code){
   return '<div class="lift-flow">'+record+loadGraph(rows,unit,mode)+status+'<section class="lift-card"><h3>Historial de sesiones</h3>'+rows.slice().reverse().map((r,i)=>{
     const best=bestSet(r.sets,mode);
     return '<details class="lift-session" '+(i===0?'open':'')+'><summary><strong>'+shortDate(parseDay(r.day))+'</strong><span>'+r.sets.length+' '+plural(r.sets.length,'serie','series')+(best?' · '+setLabel(best,unit):'')+'</span></summary><table><thead><tr><th>Serie</th><th>Carga</th><th>Rep.</th></tr></thead><tbody>'+r.sets.map((t,j)=>{
-      const type=TYPES[t.type||'normal']?.name||'Serie';
+      const type=TYPES[t.type||'normal']?.name||'Serie', rest=measuredRest(r.sets,t);
       const firstDay=first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
-      return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
+      return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(rest!=null?' · descanso '+rest+' s':'')+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
     }).join('')+'</tbody></table><p>'+(mode==='assist'?'Asistencia excluida del volumen externo':'Volumen registrado · '+loadLabel(r.volume,unit))+'</p></details>';
   }).join('')+'</section></div>';
 }

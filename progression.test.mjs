@@ -140,3 +140,33 @@ test('modo de carga, inventario y avances por sesión',async()=>{
   assert.equal(nextLoad(30,s.strengthTraining.goblet,true,'assist'),28);
   assert.equal(nextLoad(30,s.strengthTraining.goblet,false,'assist'),32);
 });
+
+test('descanso de superserie: compara únicamente el mismo ejercicio y respeta datos antiguos',async()=>{
+  const {restContext,measuredRest}=await import('./dist/trends.js');
+  const {cleanPlan}=await import('./dist/model.js');
+  const x={code:'goblet',sets:[{...set(20,10),finished:10000},{...set(20,8),began:65000,finished:95000}]};
+  const s={active:{items:[x,{code:'other',sets:[{finished:44000}]}]},history:[row('2026-11-18',[{...set(20,10),finished:10000},{...set(20,10),began:130000}])]};
+  assert.match(restContext(s,x,x.sets[1]),/0:55 \(8 rep.\).*2:00 \(10 rep.\)/);
+  assert.equal(measuredRest(x.sets,x.sets[0]),null);
+  assert.ok(cleanPlan([x])[0].sets.every(t=>t.began==null && t.finished==null));
+});
+test('revisión semanal: promedio solo de días completos y rendimiento con reserva',async()=>{
+  const {weeklyReview}=await import('./dist/trends.js');
+  const s={settings:{unit:'kg'},history:[row('2026-11-21',[{...set(22,8),rir:2}]),row('2026-11-14',[set(20,8)])],weights:{'2026-11-19':80,'2026-11-12':81},food:{days:{
+    '2026-11-20':{complete:true,entries:[{qty:2,nutrients:{kcal:900}}]},
+    '2026-11-21':{complete:false,entries:[{qty:1,nutrients:{kcal:300}}]}}}};
+  assert.match(weeklyReview(s,'2026-11-23','cut'),/1 día completo · 1 parcial/);
+  assert.match(weeklyReview(s,'2026-11-23','cut').replace(/[.,]/g,''),/1800 kcal/);
+  const strength=weeklyReview(s,'2026-11-23','strength');
+  assert.match(strength,/22 kg × 8 · 2 en reserva/);assert.match(strength,/20 kg × 8/);
+});
+test('editar combinación desde el diario abre los ingredientes del original',async()=>{
+  const {foodAction}=await import('./dist/food.js');
+  const food={id:'i',name:'Avena',serving:'1 ración',nutrients:{kcal:100}};
+  const meal={...food,id:'m',name:'Mi desayuno',yield:2,parts:[{id:'i',qty:3}]};
+  const entry={...meal,id:'e',source:'m',qty:1,mealTime:'breakfast'};
+  let html='';
+  const api={ui:{foodDay:'2026-11-23'},state:{food:{foods:[food],meals:[meal],days:{'2026-11-23':{entries:[entry]}}}},open:(title,body)=>{html=body;}};
+  await foodAction('food-entry',{dataset:{id:'e'}},api);assert.match(html,/Editar combinación guardada/);
+  await foodAction('food-edit-source',{dataset:{id:'m',kind:'meals'}},api);assert.match(html,/id="food-recipe" data-id="m"/);assert.match(html,/Avena/);
+});

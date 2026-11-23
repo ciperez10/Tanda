@@ -391,6 +391,13 @@ async function handle(button) {
       await editRow(modal.id,modal.set,(a,x,t)=>{x.sets=x.sets.filter(s=>s.id!==t.id);if(a.restSet===t.id){a.restEnd=null;a.restSet=null;}});redrawDone();return;
     case 'add-set':
       await editPlan('active',id,(a,x)=>{const last=x.sets.at(-1);x.sets.push(makeSet(last?.reps||CATALOG[x.code].reps,last?.kg||0));});render();return;
+    case 'begin-set':
+      await editRow(id,set,(a,x,t)=>{
+        if(!t.done && t.began==null){
+          t.began=Date.now();
+          if(a.restSet && x.sets.some(row=>row.id===a.restSet)){a.restEnd=null;a.restSet=null;}
+        }
+      });render();return;
     case 'toggle-set': {
       let valid=true,marked=false, prev=state.active?.selected;
       await editRow(id,set,(a,x,t)=>{
@@ -453,6 +460,8 @@ async function handle(button) {
         moveTo('entrenar',true);
       });return;
     }
+    case 'review-week': ui.reviewOffset=Math.max(0,(ui.reviewOffset||0)+Number(value));render();return;
+    case 'review-focus': ui.reviewFocus=value;render();return;
     case 'history-tab': ui.historyTab=value;render();return;
     case 'history-page': ui.historyPage=Math.max(0,Number(button.dataset.page)||0);render();return;
     case 'history-food-day':
@@ -524,7 +533,7 @@ document.addEventListener('input',e=>{
   editRow(id,set,(a,x,t)=>{
     if(field==='weight') t.kg=valid?inKg(raw,x.unit):null;
     else t.reps=valid?raw:null;
-    if(!valid&&t.done){t.done=false;undoReserve(a,x,t);if(a.restSet===t.id){a.restSet=null;a.restEnd=null;}}
+    if(!valid&&t.done){t.done=false;delete t.finished;delete t.began;undoReserve(a,x,t);if(a.restSet===t.id){a.restSet=null;a.restEnd=null;}}
   }).catch(saveError);
 });
 document.addEventListener('change',e=>{

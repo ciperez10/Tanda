@@ -169,7 +169,7 @@ function directory(s){
   const db=library(s);
   return `<label class="search-field">${ic('search')}<input type="search" id="food-search" placeholder="Buscar en mi biblioteca" aria-label="Buscar en mi biblioteca"></label>
   <div class="food-commands">${action('new','Crear alimento','plus')}${action('recipe','Crear combinación','layers')}${action('scan','Escanear código','camera')}</div>
-  ${[['foods','Alimentos guardados'],['meals','Mis combinaciones']].map(([kind,title])=>`<section class="food-directory"><h3>${title}</h3>${db[kind].map(f=>`<button class="food-row" data-food-search="${esc(f.name+' '+(f.barcode||''))}" data-act="food-portion" data-id="${f.id}" data-kind="${kind}"><span><strong>${esc(f.name)}</strong><small>${esc(f.serving)} · ${unit(f.nutrients.kcal,'kcal')}</small></span>${ic('plus',18)}</button>`).join('')||'<p class="form-help">Todavía no hay registros.</p>'}</section>`).join('')}<p id="food-no-results" class="form-help" hidden>Sin coincidencias en tu biblioteca.</p>`;
+  ${[['foods','Alimentos guardados'],['meals','Mis combinaciones']].map(([kind,title])=>`<section class="food-directory"><h3>${title}</h3>${db[kind].map(f=>`<div class="food-library-line" data-food-search="${esc(f.name+' '+(f.barcode||''))}"><button class="food-row" data-act="food-portion" data-id="${f.id}" data-kind="${kind}"><span><strong>${esc(f.name)}</strong><small>${esc(f.serving)} · ${unit(f.nutrients.kcal,'kcal')}</small></span>${ic('plus',18)}</button>${btn('food-edit-source','Editar','edit','button small',`data-kind="${kind}" data-id="${esc(f.id)}" aria-label="Editar ${esc(f.name)}"`)}</div>`).join('')||'<p class="form-help">Todavía no hay registros.</p>'}</section>`).join('')}<p id="food-no-results" class="form-help" hidden>Sin coincidencias en tu biblioteca.</p>`;
 }
 function portion(f,kind,time,entry=null){
   return `<form id="food-portion" data-id="${esc(f.id)}" data-kind="${kind}" data-edit="${entry?'1':''}">
@@ -345,7 +345,9 @@ export async function foodAction(act,button,api){
     }
     case 'food-entry':{
       const e=diary(api.state,key).entries.find(x=>x.id===button.dataset.id);if(!e)return;
-      api.open('Editar comida',portion(e,'entries',e.mealTime,e));return;
+      const kind=['meals','foods'].find(k=>db[k].some(f=>f.id===e.source));
+      const edit=kind?btn('food-edit-source',kind==='meals'?'Editar combinación guardada':'Editar alimento guardado','edit','button wide',`data-kind="${kind}" data-id="${esc(e.source)}"`):'';
+      api.open('Editar comida',portion(e,'entries',e.mealTime,e)+edit);return;
     }
     case 'food-remove':{
       await changeFood(api,lib=>{const d=makeDay(lib,key);d.complete=false;d.entries=d.entries.filter(x=>x.id!==button.dataset.id);});api.close();api.render();return;

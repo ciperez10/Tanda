@@ -74,3 +74,7 @@ food-carousel{display:block;min-width:0}.fd-track.food-meters{display:flex;overf
 .fd-meal-group h3{margin:0;flex:1;font-size:1rem}
 .fd-meal-group .panel-title>span,.fd-day-state{color:var(--muted);font-size:.85rem}
 .fd-meal-group .food-row:last-child{border-bottom:0}
+
+.food-library-line { display:flex; align-items:center; gap:.5rem; }
+.food-library-line[hidden] { display:none; }
+.food-library-line .food-row { flex:1; min-width:0; }
