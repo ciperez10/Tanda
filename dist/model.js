@@ -24,6 +24,7 @@ export const ROUTINES = [
   { name: 'Tren superior', ids: ['bench', 'row', 'shoulder', 'curl'] },
   { name: 'Cuerpo completo', ids: ['goblet', 'pushup', 'row', 'rdl'] }
 ];
+import {externalVolume} from './loads.js';
 export const TYPES = {
   normal: { name: 'Normal', mark: 'N', detail: 'La serie habitual de trabajo.' },
   warm:   { name: 'Calentamiento', mark: 'W', detail: 'Una serie de preparación.' },
@@ -64,6 +65,7 @@ export function cleanPlan(items) {
 export function startSession(state, now = Date.now()) {
   if (state.active || !state.routine.items.length) return;
   const items = cleanPlan(state.routine.items);
+  for(const item of items)item.loadMode=state.strengthTraining?.[item.code]?.loadMode||'standard';
   state.active = {
     id: uid(), templateId:state.routine.templateId, name: state.routine.name, items, selected: items[0].id,
     started: now, ended: null, restEnd: null, restSet: null, hasPhoto: false
@@ -72,7 +74,7 @@ export function startSession(state, now = Date.now()) {
 export function totals(workout) {
   let volume = 0, sets = 0;
   for (const item of workout.items) for (const set of item.sets) {
-    if (set.done) { sets++; volume += (set.kg || 0) * set.reps; }
+    if (set.done) { sets++; volume += externalVolume(set,item.loadMode); }
   }
   const ms = Math.max(0, (workout.ended ?? Date.now()) - workout.started - (workout.pausedMs || 0));
   const logged = workout.items.filter(x => x.sets.some(t => t.done));

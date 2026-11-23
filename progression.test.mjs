@@ -116,3 +116,27 @@ test('sin incremento configurado no inventa peso; una serie especial solo regist
   recordReserve(s,x,a,4);assert.deepEqual([b.kg,b.reps],[20,12]);
   b.type='warm';b.done=true;assert.equal(recordReserve(s,x,b,0),null);assert.equal(b.rir,0);
 });
+
+test('modo de carga, inventario y avances por sesión',async()=>{
+  const {exerciseHistory,exerciseProgress,sessionGains}=await import('./dist/trends.js');
+  const {externalVolume,nextLoad}=await import('./dist/loads.js');
+  const session=(id,day,mode,kg,reps)=>({id,day,ended:Date.parse(day),items:[{code:'goblet',definition:{name:'Sentadilla'},unit:'kg',loadMode:mode,sets:reps.map((r,i)=>({...set(kg,r),rir:i}))}]});
+  const old=session('a','2026-11-18','pair',20,[10,8,7]);
+  const now=session('b','2026-11-23','pair',20,[10,9,8]);
+  const s={history:[old],settings:{unit:'kg'},strengthTraining:{goblet:{loadMode:'pair',loads:[20,21.5,25]}}};
+  assert.match(sessionGains(s,now),/\+2 repeticiones/);
+  assert.match(sessionGains(s,now),/En reserva/);
+  assert.equal(exerciseHistory(s,'goblet')[0].volume,1000);
+  assert.equal(externalVolume(set(20,10),'single'),200);
+  assert.equal(nextLoad(20,s.strengthTraining.goblet,true,'pair'),21.5);
+  delete old.items[0].loadMode;
+  assert.equal(sessionGains(s,now),'');
+  assert.equal(exerciseHistory(s,'goblet').length,0);
+  const a=session('c','2026-11-18','assist',40,[8,8]),b=session('d','2026-11-23','assist',30,[8,8]);
+  s.history=[a,b];s.strengthTraining.goblet={loadMode:'assist',loads:[28,30,32,40]};
+  assert.match(sessionGains(s,b),/40 kg → 30 kg/);
+  assert.match(exerciseProgress(s,'goblet'),/lift-number">30 kg/);
+  assert.equal(exerciseHistory(s,'goblet')[0].volume,0);
+  assert.equal(nextLoad(30,s.strengthTraining.goblet,true,'assist'),28);
+  assert.equal(nextLoad(30,s.strengthTraining.goblet,false,'assist'),32);
+});

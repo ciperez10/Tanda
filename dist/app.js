@@ -4,6 +4,7 @@ import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHel
 import { filterCatalog, planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
 
+import {loadModes} from './loads.js';
 import {exerciseProgress} from './trends.js';
 import {exerciseRecommendation,useForToday,recordReserve,undoReserve} from './progression.js';
 import {cleanPlan,weightText,exerciseDef} from './model.js';
@@ -186,7 +187,7 @@ async function chooseExercise(code,d) {
       p.items[p.items.indexOf(old)]=x;
       if(old.sets.some(t=>t.id===p.restSet)) {p.restEnd=null;p.restSet=null;}
     } else p.items.push(x);
-    if(d.context==='active') p.selected=x.id;
+    if(d.context==='active'){p.selected=x.id;x.loadMode=s.strengthTraining?.[code]?.loadMode||'standard';}
   });
   ui.frame=1; redrawDone();
 }
@@ -214,11 +215,11 @@ async function handle(button) {
     case 'check-version': await checkVersion(); return;
     case 'retry-offline': closeSheet(); await prepareOffline(); return;
     case 'exercise-progress': {
-      const code=button.dataset.code,goal=state.strengthGoals?.[code],unit=state.settings.unit;
+      const code=button.dataset.code,goal=state.strengthGoals?.[code],unit=state.active?.items.find(x=>x.code===code)?.unit||state.settings.unit;
       const pref=state.strengthTraining?.[code]||{};
       const routineItem=state.routine?.items.find(x=>x.code===code);
-      featureAPI.open('Progreso · '+(CATALOG[code]?.name||'Ejercicio'),exerciseProgress(state,code)+`<details class="credits"><summary>Objetivo y equipo</summary><form><label class="form-line">Objetivo<select name="focus">${[['general','Condición general'],['strength','Fuerza'],['muscle','Ganar músculo']].map(([key,label])=>`<option value="${key}" ${(pref.focus||'general')===key?'selected':''}>${label}</option>`).join('')}</select></label>
-      <label class="form-line">Incremento disponible (${unit})<input name="increment" type="number" step="any" min="0.01" value="${weightText(pref.incrementKg,unit)}" placeholder="Opcional"></label>
+      featureAPI.open('Progreso · '+(CATALOG[code]?.name||'Ejercicio'),exerciseProgress(state,code)+`<details class="credits" ${button.dataset.equipment?'open':''}><summary>Objetivo y equipo</summary><form><label class="form-line">Objetivo<select name="focus">${[['general','Condición general'],['strength','Fuerza'],['muscle','Ganar músculo']].map(([key,label])=>`<option value="${key}" ${(pref.focus||'general')===key?'selected':''}>${label}</option>`).join('')}</select></label>
+      <label class="form-line">Qué peso anotas<select name="loadMode" ${state.active?.items.some(x=>x.code===code && x.sets.some(t=>t.done))?'disabled':''}>${Object.entries(loadModes).map(([key,label])=>`<option value="${key}" ${(pref.loadMode||'standard')===key?'selected':''}>${label}</option>`).join('')}</select></label><label class="field-label">Pesos disponibles (${unit})<input name="loads" value="${(pref.loads||[]).map(v=>weightText(v,unit)).join('; ')}" placeholder="10; 12,5; 15"><small>Puedes cambiar el tipo antes de marcar la primera serie. Al cambiar el tipo se reinicia la meta de carga. Separa los pesos con punto y coma. La lista tiene prioridad sobre el incremento.</small></label><label class="form-line">Incremento disponible (${unit})<input name="increment" type="number" step="any" min="0.01" value="${weightText(pref.incrementKg,unit)}" placeholder="Opcional"></label>
       <label class="form-line">Carga objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" placeholder="Opcional"></label><label class="form-line">Repeticiones objetivo<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" placeholder="Opcional"></label><button type="button" class="button wide" data-act="strength-save" data-code="${esc(code)}" data-unit="${unit}">Guardar preferencias</button></form></details>${routineItem?`<button class="button wide" data-act="preview" data-id="${esc(routineItem.id)}">Ver ejercicio en mi rutina</button>`:''}`);return;
     }
     case 'strength-save': {
@@ -226,9 +227,15 @@ async function handle(button) {
       const {code,unit}=button.dataset, fields=button.form.elements;
       if(Boolean(fields.load.value)!==Boolean(fields.reps.value)){toast('Para guardar una marca objetivo, indica la carga y las repeticiones.');return;}
       const goal=fields.load.value?{kg:inKg(fields.load.valueAsNumber,unit),reps:fields.reps.valueAsNumber}:null;
+      const loadMode=fields.loadMode.value;
+      const raw=fields.loads.value.trim();
+      const numbers=raw?raw.split(';').map(v=>decimal(v)):[];
+      if(numbers.some(v=>v==null || v<0)){toast('Revisa los pesos y sepáralos con punto y coma.');return;}
+      const loads=[...new Set(numbers.map(v=>inKg(v,unit)))].sort((a,b)=>a-b);
       const focus=fields.focus.value, incrementKg=fields.increment.value?inKg(fields.increment.valueAsNumber,unit):null;
       await change(s=>{
-        (s.strengthTraining??={})[code]={focus,incrementKg};
+        (s.strengthTraining??={})[code]={focus,incrementKg,loads,loadMode};
+        for(const x of s.active?.items||[])if(x.code===code && !x.sets.some(t=>t.done))x.loadMode=loadMode;
         if(goal)(s.strengthGoals??={})[code]=goal;else if(s.strengthGoals)delete s.strengthGoals[code];
       });
       await handle({dataset:{act:'exercise-progress',code}});return;
@@ -522,6 +529,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.name==='loadMode' && n.form){n.form.elements.load.value='';n.form.elements.reps.value='';n.form.elements.loads.value='';n.form.elements.increment.value='';return;}
   if(n.matches('.touch-toggle input[data-act]')){pulse();handle(n).catch(err=>{saveError(err);render();});return;}
   if(n.matches('[data-habit-check]')){checkHabit(n).catch(err=>{saveError(err);render();if(modal)repaintSheet();});return;}
   if(n.dataset.field==='photo'){

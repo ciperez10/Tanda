@@ -1,3 +1,4 @@
+import {harder,modeFor,nextLoad} from './loads.js';
 import {exerciseDef} from './model.js';
 import {exerciseHistory} from './trends.js';
 
@@ -52,19 +53,19 @@ export function recordReserve(state,item,set,rir){
   const pref=state.strengthTraining?.[item.code],goal=state.strengthGoals?.[item.code];
   const [low,high]=ranges[pref?.focus]||ranges.general;
   const ceiling=goal?.reps||high, floor=Math.min(low,ceiling);
-  const step=pref?.incrementKg;
-  const smallStep=Number.isFinite(step) && step>0 && step<=set.kg*.1+1e-8;
+  const mode=modeFor(state,item),easier=nextLoad(set.kg,pref,false,mode),tougher=nextLoad(set.kg,pref,true,mode);
   let kg=set.kg,reps=set.reps;
   if(rir<=1){
-    if(reps<=floor && smallStep)kg-=step;
+    if(reps<=floor && easier!=null)kg=easier;
     else reps=Math.max(1,reps-1);
   }else if(rir===4){
     if(reps<ceiling)reps++;
-    else if(smallStep && (goal?.kg==null || kg+step<=goal.kg+1e-8)){
-      kg+=step;
+    else if(tougher!=null && (goal?.kg==null || !harder(tougher,goal.kg,mode))){
+      kg=tougher;
       reps=Math.max(floor,Math.min(ceiling,reps-1));
     }
   }
+  if(pref?.loads?.length && !pref.loads.some(n=>comparableLoad(n,kg)))return null;
   const before={kg:next.kg,reps:next.reps};
   writeToday(state.active,next,{kg,reps});
   (state.active.reserveChanges??={})[set.id]={target:next.id,before,kg,reps};
@@ -82,7 +83,7 @@ export function undoReserve(active,item,set){
   delete active.reserveChanges[set.id];
 }
 
-export function exerciseRecommendation(state,item,history=exerciseHistory(state,item.code)) {
+export function exerciseRecommendation(state,item,history=exerciseHistory(state,item.code,modeFor(state,item))) {
   const {code}=item, preference=state.strengthTraining?.[code] || {};
   const focus=Object.hasOwn(ranges,preference.focus)?preference.focus:'general';
   const goal=state.strengthGoals?.[code], increment=preference.incrementKg;
@@ -94,12 +95,14 @@ export function exerciseRecommendation(state,item,history=exerciseHistory(state,
   const maxSets=focus==='muscle'?4:3;
   const fallback={kg:null,reps:floor,sets:Math.min(planned.length || 2,maxSets),applicable:false};
   if(item.sets?.length && !planned.length)return {...fallback,reason:'Esta rutina solo contiene series especiales.'};
-  const bodyweight=/peso corporal/i.test(exerciseDef(item)?.gear || '');
+  const mode=modeFor(state,item);
+  const bodyweight=['assist','added'].includes(mode)||/peso corporal/i.test(exerciseDef(item)?.gear || '');
   const rows=history.map(row=>({...row,sets:row.sets.filter(normal)})).filter(row=>row.sets.length);
   const latest=rows.at(-1),previous=rows.at(-2);
   const valid=set=>Number.isFinite(set.kg) && (set.kg>0 || (bodyweight&&set.kg===0)) && Number.isInteger(set.reps)&&set.reps>0;
   if(!latest || !latest.sets.every(valid))return {...fallback,reason:'Registra una sesión con repeticiones y carga en tus series normales para establecer tu punto de partida.'};
   const kg=Math.min(...latest.sets.map(set=>set.kg));
+  if(preference.loads?.length && !preference.loads.some(n=>comparableLoad(n,kg)))return {...fallback,reason:'La carga anterior no está en tu equipo actual. Registra una sesión con uno de los pesos disponibles.'};
   const baseSets=Math.min(planned.length || latest.sets.length,latest.sets.length,maxSets);
   const repeatable=Math.min(...latest.sets.map(set=>set.reps));
   let reps=Math.min(ceiling,repeatable);
@@ -119,10 +122,11 @@ export function exerciseRecommendation(state,item,history=exerciseHistory(state,
   if((planned.length>baseSets || focus==='muscle') && baseSets<maxSets){
     return result('Completaste dos sesiones al ritmo previsto. Prueba una serie adicional con el mismo peso y repeticiones.',{sets:baseSets+1});
   }
-  if(Number.isFinite(goal?.kg)&&kg>=goal.kg-0.00001)return result('Ya alcanzaste la carga y las repeticiones de tu meta. Puedes consolidarlas o editar tu objetivo.');
-  if(kg===0)return result('Completaste dos sesiones con tu peso corporal. Conserva la variante que has registrado.');
-  if(!Number.isFinite(increment)||increment<=0)return result('Completaste dos sesiones comparables. Indica el incremento disponible en tu equipo para proponer la próxima carga.');
-  if(increment>kg*0.1+0.00001 || (Number.isFinite(goal?.kg)&&kg+increment>goal.kg+0.00001))
+  if(Number.isFinite(goal?.kg)&&!harder(goal.kg,kg,mode))return result('Ya alcanzaste la carga y las repeticiones de tu meta. Puedes consolidarlas o editar tu objetivo.');
+  if(kg===0 && mode!=='assist')return result('Completaste dos sesiones con tu peso corporal. Conserva la variante que has registrado.');
+  if(!preference.loads?.length && (!Number.isFinite(increment)||increment<=0))return result('Completaste dos sesiones comparables. Indica el incremento disponible en tu equipo para proponer la próxima carga.');
+  const next=nextLoad(kg,preference,true,mode);
+  if(next==null || (Number.isFinite(goal?.kg)&&harder(next,goal.kg,mode)))
     return result('El siguiente salto de tu equipo supera el margen de progresión o tu meta. Mantén la carga actual.');
-  return result('Alcanzaste las repeticiones en todas las series durante dos sesiones comparables. Prueba el siguiente incremento de tu equipo.',{kg:kg+increment,reps:floor});
+  return result('Alcanzaste las repeticiones en todas las series durante dos sesiones comparables. Prueba el siguiente incremento de tu equipo.',{kg:next,reps:floor});
 }

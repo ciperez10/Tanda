@@ -1,3 +1,4 @@
+import {externalVolume,harder,loadModes,modeFor} from './loads.js';
 import {esc,ic} from './ui.js';
 import {addDays,dayKey,parseDay,shortDate,num,fromKg,TYPES,plural} from './model.js';
 import {markedDays} from './habits.js';
@@ -42,23 +43,52 @@ export function weightChart(state,key,target){
   const complete=weeks.reduce((n,w)=>n+w.complete,0),partial=weeks.reduce((n,w)=>n+w.partial,0);
   return `<section><h3>Las últimas cuatro semanas</h3>${chart}<p class="form-help">${complete+partial} de 28 días con comidas · ${complete} completos · ${partial} parciales.</p><details class="credits"><summary>Revisar alimentación, peso y gimnasio</summary>${weeks.slice().reverse().map(w=>`<p><b>${shortDate(w.start)} – ${shortDate(addDays(w.start,6))}</b><br>${w.complete} días completos · ${w.partial} parciales · ${w.gymDays} de gimnasio<br>${w.meanKcal==null?'Sin media calórica':num(w.meanKcal,0)+' kcal/día en '+w.known+' días completos con calorías'} · ${w.mean==null?'Sin pesajes':num(w.mean,2)+' kg de media ('+w.points.length+' pesajes)'}</p>`).join('')}</details></section>`;
 }
-export function exerciseHistory(state,code){
+export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard'){
   return state.history.slice().sort((a,b)=>a.ended-b.ended).flatMap(w=>{
-    const sets=(w.items||[]).filter(x=>x.code===code).flatMap(x=>x.sets.filter(t=>t.done!==false && Number.isInteger(t.reps) && t.reps>0));
-    return sets.length?[{day:w.day,ended:w.ended,sets,volume:sets.reduce((n,t)=>n+(t.kg||0)*t.reps,0)}]:[];
+    const sets=(w.items||[]).filter(x=>x.code===code && (x.loadMode||'standard')===mode).flatMap(x=>x.sets.filter(t=>t.done!==false && Number.isInteger(t.reps) && t.reps>0));
+    return sets.length?[{day:w.day,ended:w.ended,sets,volume:sets.reduce((n,t)=>n+externalVolume(t,mode),0)}]:[];
   });
 }
 const normal=t=>!t.type || t.type==='normal';
 const recorded=t=>normal(t)&&Number.isFinite(t.kg)&&t.kg>=0;
-function bestSet(sets){
-  return sets.reduce((best,t)=>recorded(t)&&(!best || t.kg>best.kg || t.kg===best.kg&&t.reps>best.reps)?t:best,null);
+function bestSet(sets,mode){
+  return sets.reduce((best,t)=>recorded(t)&&(!best || harder(t.kg,best.kg,mode) || t.kg===best.kg&&t.reps>best.reps)?t:best,null);
 }
 const loadLabel=(kg,unit)=>num(fromKg(kg,unit),2)+' '+unit;
+export function sessionGains(state,workout){
+  const results=[];
+  const items=workout.items||[];
+  const past={...state,history:state.history.filter(w=>w.id!==workout.id && w.ended<=workout.ended)};
+  for(const [i,item] of items.entries()){
+    const mode=item.loadMode||'standard';
+    const matches=x=>x.code===item.code && (x.loadMode||'standard')===mode;
+    if(items.slice(0,i).some(matches))continue;
+    const now=items.filter(matches).flatMap(x=>x.sets.filter(t=>t.done && recorded(t)));
+    const previous=exerciseHistory(past,item.code,mode).filter(r=>r.sets.some(recorded)).at(-1);
+    const old=previous?.sets.filter(recorded);
+    if(!now.length || now.length!==old?.length)continue;
+    const total=sets=>sets.reduce((n,t)=>n+t.reps,0);
+    const delta=total(now)-total(old);
+    let gain='';
+    if(delta>0 && now.every((t,j)=>Math.abs(t.kg-old[j].kg)<1e-5)){
+      gain='+'+delta+' '+plural(delta,'repetición','repeticiones')+' con la misma carga';
+    }else if(mode==='assist' && now.every((t,j)=>t.kg<=old[j].kg && t.reps>=old[j].reps) && now.some((t,j)=>t.kg<old[j].kg)){
+      const loads=sets=>[...new Set(sets.map(t=>loadLabel(t.kg,item.unit)))].join(' / ');
+      gain='Menos asistencia · '+loads(old)+' → '+loads(now);
+    }
+    if(!gain)continue;
+    const list=sets=>sets.map(t=>t.reps).join('/');
+    const reserve=sets=>sets.map(t=>t.rir===4?'4+':t.rir).join('/');
+    const hasReserve=[...now,...old].every(t=>Number.isInteger(t.rir));
+    results.push('<div class="lift-card"><strong>'+esc(item.definition?.name||item.code)+'</strong><p>'+gain+'</p><small>'+shortDate(parseDay(previous.day))+' · '+list(old)+' → '+list(now)+' rep.</small>'+(hasReserve?'<p>En reserva · '+reserve(old)+' → '+reserve(now)+'</p>':'')+'</div>');
+  }
+  return results.length?'<section><h3>Avances de esta sesión</h3>'+results.join('')+'</section>':'';
+}
 const setLabel=(t,unit)=>t.kg>0?loadLabel(t.kg,unit)+' × '+t.reps:t.reps+' rep.';
 export function latestPerformance(state,item){
-  const rows=exerciseHistory(state,item.code), row=rows.at(-1);
+  const mode=modeFor(state,item),rows=exerciseHistory(state,item.code,mode), row=rows.at(-1);
   if(!row)return '<p class="form-help">Todavía no hay series guardadas para este ejercicio.</p>';
-  const best=bestSet(row.sets), reps=row.sets.reduce((n,t)=>n+t.reps,0);
+  const best=bestSet(row.sets,mode), reps=row.sets.reduce((n,t)=>n+t.reps,0);
   const sameLoad=best && rows.at(-2)?.sets.filter(t=>recorded(t)&&Math.abs(best.kg-t.kg)<.00001);
   const difference=sameLoad?.length?best.reps-Math.max(...sameLoad.map(t=>t.reps)):0;
   return '<div class="lift-heading"><h3>Última sesión</h3><small>'+shortDate(parseDay(row.day))+'</small></div>'+
@@ -66,10 +96,10 @@ export function latestPerformance(state,item){
     '<p>'+row.sets.length+' '+plural(row.sets.length,'serie','series')+' · '+reps+' repeticiones totales</p>'+
     (difference?'<div class="lift-delta">'+(difference>0?'+':'')+difference+' '+plural(Math.abs(difference),'repetición','repeticiones')+' a igual carga frente a la sesión anterior</div>':'');
 }
-function loadGraph(rows,unit){
-  const points=rows.map(r=>({day:r.day,best:bestSet(r.sets)})).filter(r=>r.best).slice(-12);
+function loadGraph(rows,unit,mode){
+  const points=rows.map(r=>({day:r.day,best:bestSet(r.sets,mode)})).filter(r=>r.best).slice(-12);
   if(!points.length)return '';
-  const weighted=points.some(p=>p.best.kg>0);
+  const weighted=mode==='assist'||points.some(p=>p.best.kg>0);
   const values=points.map(p=>weighted?fromKg(p.best.kg,unit):p.best.reps);
   const min=Math.min(...values),max=Math.max(...values);
   const coords=values.map((v,i)=>({x:values.length===1?150:25+i*250/(values.length-1),y:max===min?46:70-(v-min)/(max-min)*42}));
@@ -78,26 +108,26 @@ function loadGraph(rows,unit){
     const show=values.length<=5 || i===0 || i===values.length-1;
     return '<circle cx="'+p.x+'" cy="'+p.y+'" r="4"><title>'+shortDate(parseDay(points[i].day))+' · '+value+(weighted?' '+unit:' rep.')+'</title></circle>'+(show?'<text x="'+p.x+'" y="'+(p.y-10)+'" text-anchor="middle">'+value+'</text>':'');
   }).join('');
-  return '<section class="lift-card"><h3>Evolución</h3><small>'+(weighted?'Carga máxima por sesión ('+unit+')':'Máximo de repeticiones por serie')+' · series normales</small><svg class="lift-graph" viewBox="0 0 300 84" role="img" aria-label="Evolución de las últimas '+values.length+' sesiones con series normales"><path d="M20 71H280" class="lift-axis"/><polyline points="'+coords.map(p=>p.x+','+p.y).join(' ')+'"/>'+labels+'</svg><div class="lift-heading"><small>'+shortDate(parseDay(points[0].day))+'</small>'+(points.length>1?'<small>'+shortDate(parseDay(points.at(-1).day))+'</small>':'')+'</div></section>';
+  return '<section class="lift-card"><h3>Evolución</h3><small>'+(mode==='assist'?'Menor asistencia por sesión ('+unit+')':weighted?'Carga máxima por sesión ('+unit+')':'Máximo de repeticiones por serie')+' · series normales</small><svg class="lift-graph" viewBox="0 0 300 84" role="img" aria-label="Evolución de las últimas '+values.length+' sesiones con series normales"><path d="M20 71H280" class="lift-axis"/><polyline points="'+coords.map(p=>p.x+','+p.y).join(' ')+'"/>'+labels+'</svg><div class="lift-heading"><small>'+shortDate(parseDay(points[0].day))+'</small>'+(points.length>1?'<small>'+shortDate(parseDay(points.at(-1).day))+'</small>':'')+'</div></section>';
 }
 export function exerciseProgress(state,code){
-  const rows=exerciseHistory(state,code), unit=state.settings.unit, goal=state.strengthGoals?.[code];
-  const achieved=goal&&rows.find(r=>r.sets.some(t=>recorded(t)&&t.kg+1e-8>=goal.kg&&t.reps>=goal.reps));
+  const mode=state.strengthTraining?.[code]?.loadMode||'standard',rows=exerciseHistory(state,code,mode), unit=state.settings.unit, goal=state.strengthGoals?.[code];
+  const achieved=goal&&rows.find(r=>r.sets.some(t=>recorded(t)&&(mode==='assist'?t.kg<=goal.kg+1e-8:t.kg+1e-8>=goal.kg)&&t.reps>=goal.reps));
   const status=goal?'<section class="lift-card"><h3>Meta de fuerza</h3><strong>'+loadLabel(goal.kg,unit)+' × '+goal.reps+'</strong><p>'+(achieved?'Alcanzada el '+shortDate(parseDay(achieved.day)):'Pendiente en tus series normales')+'</p></section>':'';
   if(!rows.length)return status+'<p class="sheet-help">Aquí aparecerán las series de tus sesiones guardadas.</p>';
   let mark=null, markDate;
   const first=new Map();
   for(const row of rows)for(const t of row.sets){
     const key=t.kg+'|'+t.reps+'|'+(t.type||'normal'); if(!first.has(key))first.set(key,row);
-    const candidate=bestSet(mark?[mark,t]:[t]);if(candidate!==mark){mark=candidate;markDate=row.day;}
+    const candidate=bestSet(mark?[mark,t]:[t],mode);if(candidate!==mark){mark=candidate;markDate=row.day;}
   }
-  const record=mark?'<section class="lift-card lift-record">'+ic('medal',34)+'<div><small>Mejor serie normal registrada</small><strong class="lift-number">'+setLabel(mark,unit)+'</strong><small>'+parseDay(markDate).toLocaleDateString('es-DO',{dateStyle:'long'})+'</small></div></section>':'';
-  return '<div class="lift-flow">'+record+loadGraph(rows,unit)+status+'<section class="lift-card"><h3>Historial de sesiones</h3>'+rows.slice().reverse().map((r,i)=>{
-    const best=bestSet(r.sets);
+  const record=mark?'<section class="lift-card lift-record">'+ic('medal',34)+'<div><small>Mejor serie normal · '+loadModes[mode]+'</small><strong class="lift-number">'+setLabel(mark,unit)+'</strong><small>'+parseDay(markDate).toLocaleDateString('es-DO',{dateStyle:'long'})+'</small></div></section>':'';
+  return '<div class="lift-flow">'+record+loadGraph(rows,unit,mode)+status+'<section class="lift-card"><h3>Historial de sesiones</h3>'+rows.slice().reverse().map((r,i)=>{
+    const best=bestSet(r.sets,mode);
     return '<details class="lift-session" '+(i===0?'open':'')+'><summary><strong>'+shortDate(parseDay(r.day))+'</strong><span>'+r.sets.length+' '+plural(r.sets.length,'serie','series')+(best?' · '+setLabel(best,unit):'')+'</span></summary><table><thead><tr><th>Serie</th><th>Carga</th><th>Rep.</th></tr></thead><tbody>'+r.sets.map((t,j)=>{
       const type=TYPES[t.type||'normal']?.name||'Serie';
       const firstDay=first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
       return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
-    }).join('')+'</tbody></table><p>Volumen registrado · '+loadLabel(r.volume,unit)+'</p></details>';
+    }).join('')+'</tbody></table><p>'+(mode==='assist'?'Asistencia excluida del volumen externo':'Volumen registrado · '+loadLabel(r.volume,unit))+'</p></details>';
   }).join('')+'</section></div>';
 }
