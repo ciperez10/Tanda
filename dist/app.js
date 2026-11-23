@@ -1,5 +1,5 @@
 import { syncExerciseCatalog, CATALOG, ROUTINES, TYPES, addDays, clock, dayKey, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, trackingMode, uid } from './model.js';
-import { changeState, photoBlob, readPhoto, readState } from './db.js';
+import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } from './db.js';
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
@@ -38,9 +38,11 @@ function saveError(err) {
   if (err?.name === 'QuotaExceededError') toast('El dispositivo está lleno. Libera espacio y vuelve a guardar.');
   else toast('No se pudo guardar el cambio. Vuelve a intentarlo.');
 }
-function change(edit) {
-  const job = edits.then(() => changeState(edit)).then(result => {
-    state = result; channel?.postMessage('changed');
+function change(edit, options) {
+  const job = edits.then(() => changeState(edit,options)).then(result => {
+    state = result;
+    // The database has committed even if this tab cannot notify another one.
+    try { channel?.postMessage('changed'); } catch {}
   });
   edits = job.catch(() => {});
   return job;
@@ -142,7 +144,7 @@ sheet.addEventListener('click',e=>{
   if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom) closeSheet();
 });
 function confirm(title,message,label,run) { openSheet({kind:'confirm',title,message,label,run}); }
-async function editPlan(ctx,id,fn) {
+async function editPlan(ctx,id,fn,options) {
   const activeId=state.active?.id;
   await change(s=>{
     const p=planFor(s,ctx);
@@ -151,7 +153,7 @@ async function editPlan(ctx,id,fn) {
     if(id && !x) return;
     fn(p,x,s);
     if(ctx==='routine'&&p.templateId){const r=s.savedRoutines?.find(t=>t.id===p.templateId);if(r)r.items=cleanPlan(p.items);}
-  });
+  },options);
 }
 async function editRow(id,set,fn) {
   await editPlan('active',id,(a,x)=>{
@@ -211,18 +213,39 @@ function openRoutineEditor(id) {
   openSheet({kind:'preview', context:'routine', id, snapshot:routineSnapshot(item)});
 }
 async function saveRoutineEditor(form) {
-  const d = modal;
-  if (d?.kind !== 'preview') return;
+  const d = modal, submit = form.querySelector('button[type="submit"]');
+  if (d?.kind !== 'preview' || submit.disabled) return;
   const config = readRoutineEditor(form);
   if (!config) { toast('Revisa las repeticiones y la carga de cada serie.'); return; }
-  let saved = false;
-  await editPlan('routine',d.id,(_,item) => {
-    if (routineSnapshot(item) !== d.snapshot) return;
-    Object.assign(item,config);
-    saved = true;
-  });
-  if (saved) { redrawDone(); toast('Ejercicio actualizado.'); }
-  else toast('El ejercicio cambió. Vuelve a abrirlo para continuar.');
+  submit.disabled = true;
+  try {
+    let savedSnapshot;
+    await editPlan('routine',d.id,(_,item) => {
+      if (routineSnapshot(item) !== d.snapshot) return;
+      Object.assign(item,config);
+      savedSnapshot = routineSnapshot(item);
+    },{retryAfterEdit:true});
+    const item = state.routine.items.find(x => x.id === d.id);
+    if (!savedSnapshot || !item || routineSnapshot(item) !== savedSnapshot) {
+      toast('El ejercicio cambió. Vuelve a abrirlo para continuar.');
+      return;
+    }
+    d.snapshot = savedSnapshot;
+    try {
+      render();
+      if (modal === d) closeSheet(false);
+    } catch (error) {
+      console.error('Tanda: error al mostrar la configuración guardada.', error);
+      toast('Se guardó la configuración. Vuelve a abrir Entrenar para ver el cambio.');
+      return;
+    }
+    toast('Ejercicio actualizado.');
+  } catch (error) {
+    if (!isStorageInterrupted(error)) throw error;
+    toast('Se interrumpió el acceso al diario. Tus cambios siguen en la ficha. Vuelve a intentar el guardado.');
+  } finally {
+    submit.disabled = false;
+  }
 }
 const featureAPI = {get state(){return state;},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
 async function handle(button) {

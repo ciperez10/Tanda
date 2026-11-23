@@ -1,29 +1,66 @@
 import { initialState } from './model.js';
+
 let opened;
+const connectionErrors = new Set(['AbortError', 'InvalidStateError', 'TransactionInactiveError', 'UnknownError']);
+export const isStorageInterrupted = error => connectionErrors.has(error?.name);
+
 function database() {
-  if (!opened) opened = new Promise((resolve, reject) => {
+  if (opened) return opened;
+  const connection = new Promise((resolve, reject) => {
     const req = indexedDB.open('tanda-diario', 1);
     req.onupgradeneeded = () => {
       req.result.createObjectStore('journal');
       req.result.createObjectStore('photos');
     };
-    req.onsuccess = () => { const db = req.result; db.onversionchange = () => { db.close(); opened = null; }; resolve(db); };
-    req.onerror = () => { opened = null; reject(req.error); };
+    req.onsuccess = () => {
+      const db = req.result;
+      db.onclose = () => {
+        if (opened === connection) opened = null;
+      };
+      db.onversionchange = () => {
+        if (opened === connection) opened = null;
+        db.close();
+      };
+      resolve(db);
+    };
+    req.onerror = () => reject(req.error);
   });
-  return opened;
+  opened = connection;
+  connection.catch(() => {
+    if (opened === connection) opened = null;
+  });
+  return connection;
 }
-export async function readState() {
-  const db = await database();
-  return new Promise((resolve, reject) => {
+
+async function withDatabase(operation, {retryAfterEdit = false} = {}) {
+  let retry = true;
+  while (true) {
+    const connection = database();
+    let db, editing = false;
+    try {
+      db = await connection;
+      return await operation(db, () => { editing = true; });
+    } catch (error) {
+      if (!isStorageInterrupted(error)) throw error;
+      if (opened === connection) opened = null;
+      db?.close();
+      // Only replay a write after its callback if the caller can reconcile the result.
+      if (!retry || editing && !retryAfterEdit) throw error;
+      retry = false;
+    }
+  }
+}
+
+export function readState() {
+  return withDatabase(db => new Promise((resolve, reject) => {
     const read = db.transaction('journal').objectStore('journal').get('data');
     read.onsuccess = () => resolve(read.result);
     read.onerror = () => reject(read.error);
-  });
+  }));
 }
 // Each edit reads the last committed version. Photos and their records commit together.
-export async function changeState(edit) {
-  const db = await database();
-  return new Promise((resolve, reject) => {
+export function changeState(edit, options) {
+  return withDatabase((db, beginEdit) => new Promise((resolve, reject) => {
     const tx = db.transaction(['journal', 'photos'], 'readwrite');
     const journal = tx.objectStore('journal');
     const get = journal.get('data');
@@ -31,25 +68,27 @@ export async function changeState(edit) {
     get.onsuccess = () => {
       try {
         result = get.result || initialState();
+        beginEdit();
         edit(result, tx.objectStore('photos'));
         journal.put(result, 'data');
-      } catch (err) { failure = err; tx.abort(); }
+      } catch (err) {
+        failure = err;
+        try { tx.abort(); } catch { reject(err); }
+      }
     };
     tx.oncomplete = () => resolve(result);
-    tx.onabort = () => reject(failure || tx.error || new Error('No se guardaron los cambios.'));
-    tx.onerror = () => {};
-  });
+    tx.onabort = () => reject(failure ?? tx.error ?? new DOMException('No se guardaron los cambios.', 'AbortError'));
+  }),options);
 }
-export async function readPhoto(id) {
-  const db = await database();
-  return new Promise((resolve, reject) => {
+export function readPhoto(id) {
+  return withDatabase(db => new Promise((resolve, reject) => {
     const req = db.transaction('photos').objectStore('photos').get(id);
     req.onsuccess = () => {
       const value = req.result;
       resolve(value instanceof ArrayBuffer ? new Blob([value], {type:'image/jpeg'}) : value);
     };
     req.onerror = () => reject(req.error);
-  });
+  }));
 }
 export async function photoBlob(file) {
   const img = new Image();
