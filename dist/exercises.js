@@ -39,9 +39,10 @@ function energyInfo(code,e,state,key=dayKey(new Date())){
   const kg=currentWeight(state,key)??state.settings?.bodyKg;
   const met=referenceMet(code),rate=activeRate(code,e.rate,kg);
   const label=rate==null?(met?'Añade tu peso para estimar kcal/min':'Tasa pendiente'):num(rate,2)+' kcal activas/min';
-  if(!met)return '<p class="form-help">'+label+'</p>';
-  const category=({2.8:'Calistenia ligera',3:'Resistencia con peso corporal, general',3.5:'Entrenamiento con resistencias variadas',3.8:'Calistenia moderada',5:'Sentadilla con carga',6.5:'Resistencia con peso corporal, intensa',7.5:'Calistenia vigorosa'})[met];
-  return '<p class="form-help">'+label+(e.rate!=null?' · tasa personal':' · estimación')+'. Referencia de grupo: '+category+' ('+num(met)+' MET). Se descuenta 1 MET de reposo. <a href="https://pacompendium.com/conditioning-exercise/" target="_blank" rel="noopener">Compendium 2024</a></p>';
+  if(!met)return '<p class="form-help">'+(code==='treadmill' && rate==null?'El gasto varía con la velocidad y la inclinación. Puedes anotar las calorías de la máquina en el resumen.':label)+'</p>';
+  const category=({2.8:'Calistenia ligera',3:'Resistencia con peso corporal, general',3.5:'Entrenamiento con resistencias variadas',3.8:'Calistenia moderada',5:'Sentadilla con carga',6.5:'Resistencia con peso corporal, intensa',6.8:'Bicicleta estática, general',7.5:'Calistenia vigorosa'})[met];
+  const source=code==='stationarybike'?'bicycling':'conditioning-exercise';
+  return '<p class="form-help">'+label+(e.rate!=null?' · tasa personal':' · estimación')+'. Se usa la categoría «'+category+'» ('+num(met)+' MET) y se descuenta 1 MET de reposo. <a href="https://pacompendium.com/'+source+'/" target="_blank" rel="noopener">Compendium 2024</a></p>';
 }
 function library(api){
   syncExerciseCatalog(api.state);
@@ -53,7 +54,7 @@ function editor(code,api){
   const creating=!CATALOG[code],e=CATALOG[code]||{name:'',gear:'',muscle:''};
   api.open(creating?'Crear ejercicio':'Editar ejercicio',`<div id="ex-fields">${technique[code]?`<div class="movement-photo">${e.media?exerciseMedia({code,definition:e},true):`<img src="${photo(code)}" alt="${esc(e.name)}">`}</div><p>${technique[code]}</p>`:''}<label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
     <label class="field-label">Equipo<input name="gear" maxlength="70" value="${esc(e.gear)}"></label><label class="field-label">Grupo muscular<input name="muscle" maxlength="70" value="${esc(e.muscle)}"></label>
-    <label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="${e.reps??10}"></label><label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
+    ${e.cardio?'':'<label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="'+(e.reps??10)+'"></label>'}<label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
     ${energyInfo(code,e,api.state)}<label class="field-label">Foto o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
     ${e.media?`<label><input type="checkbox" name="original"> ${e.custom?'Quitar archivo':'Recuperar imágenes originales'}</label>`:''}
     ${creating?'':btn('exercise-progress','Progreso y meta de fuerza','history','button wide',`data-code="${code}"`)}${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${creating?'':btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
@@ -72,7 +73,7 @@ export async function exerciseAction(act,button,api){
   if(act==='ex-edit'){if(CATALOG[code]&&!CATALOG[code].hidden)editor(code,api);else api.toast('Este ejercicio ya no está en el catálogo.');return;}
   if(act==='ex-save'){
     const name=value('name'), gear=value('gear'), muscle=value('muscle'),rate=number('rate');
-    const reps=number('defaultReps');
+    const reps=CATALOG[code]?.cardio?CATALOG[code].reps:number('defaultReps');
     if(!Number.isSafeInteger(reps)||reps<1){api.toast('Indica las repeticiones iniciales por serie.');return;}
     if(!name||Number.isNaN(rate)){api.toast('Escribe el nombre y una tasa válida o deja la tasa vacía.');return;}
     const file=document.querySelector('#ex-fields [name=file]').files[0], original=document.querySelector('#ex-fields [name=original]')?.checked;

@@ -9,7 +9,7 @@ const regions = [
   ['Hombros', /hombro|deltoid/],
   ['Brazos', /brazo|biceps|triceps|braquial/],
   ['Abdomen', /abdomen|abdominal|oblicuo|tronco/],
-  ['Piernas', /pierna|cuadriceps|isquiotibial|femoral|pantorrilla|gemelo|flexores de cadera|aductor/],
+  ['Piernas', /pierna|cuadriceps|isquiotibial|femoral|pantorrilla|gemelo|flexores de cadera|aductor|abductor/],
   ['Glúteos', /gluteo/],
   ['Cuerpo completo', /cuerpo completo/]
 ];
@@ -30,11 +30,11 @@ export function exerciseFilters(entries) {
 }
 
 export function searchAttributes(def) {
-  return `data-catalog-name="${esc([def.name, def.gear, def.muscle, ...muscleGroups(def.muscle)].join(' '))}" data-catalog-groups="${esc(JSON.stringify(muscleGroups(def.muscle)))}"`;
+  return `data-catalog-name="${esc([def.name, def.gear, def.muscle, def.aliases, ...muscleGroups(def.muscle)].join(' '))}" data-catalog-groups="${esc(JSON.stringify(muscleGroups(def.muscle)))}"`;
 }
 
 export function filterCatalog(root) {
-  const terms = normalize(root.querySelector('#catalog-search').value.trim()).split(/\s+/).filter(Boolean);
+  const terms = normalize(root.querySelector('#catalog-search').value).match(/[\p{L}\p{N}]+/gu) || [];
   const group = root.querySelector('#catalog-muscle').value;
   let matches = 0;
   for (const row of root.querySelectorAll('[data-catalog-name]')) {

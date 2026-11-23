@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
-import {illustrated,activeRate,activeMinutes,technique} from './dist/lift-catalog.js';
-import {CATALOG,dayKey,finishSession,initialState,startSession,toggleSet,totals} from './dist/model.js';
+import {illustrated,photographedExercises,activeRate,activeMinutes,technique} from './dist/lift-catalog.js';
+import {CATALOG,dayKey,finishSession,initialState,makeExercise,startSession,toggleSet,totals,trackingMode} from './dist/model.js';
 import {photo} from './dist/ui.js';
 import {nutritionDay} from './dist/profile.js';
 
@@ -13,6 +13,30 @@ test('las 30 referencias tienen ficha, técnica, foto offline y categoría energ
     assert.ok(existsSync(new URL(photo(code),new URL('./dist/',import.meta.url))));
     assert.ok(activeRate(code,null,75)>0);
   }
+});
+
+test('las fichas nuevas tienen técnica y dos fotos locales del ejercicio correcto',()=>{
+  const codes=Object.keys(photographedExercises);
+  assert.equal(codes.length,20);
+  for (const code of codes) {
+    assert.equal(CATALOG[code],photographedExercises[code]);
+    assert.ok(technique[code]);
+    for (const position of [1,2]) {
+      assert.ok(existsSync(new URL(photo(code,position),new URL('./dist/',import.meta.url))), code);
+    }
+  }
+});
+
+test('la bicicleta y la cinta entran a la rutina como un bloque de tiempo libre',()=>{
+  for (const code of ['stationarybike','treadmill']) {
+    const exercise=makeExercise(code,'lbs');
+    assert.equal(trackingMode(exercise),'time');
+    assert.equal(exercise.sets.length,1);
+    assert.equal(exercise.rest,0);
+    assert.equal(exercise.sets[0].targetSeconds,undefined);
+  }
+  assert.ok(activeRate('stationarybike',null,75)>0);
+  assert.equal(activeRate('treadmill',null,75),null);
 });
 test('energía de fuerza: peso real, minutos de movimiento y prioridad de la tasa personal',()=>{
   const x={code:'bench',sets:[{done:true,began:10000,finished:70000,kg:20,reps:8},{done:true,began:220000,finished:280000,kg:20,reps:8}]};

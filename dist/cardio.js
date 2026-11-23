@@ -1,5 +1,6 @@
 import {currentWeight, dayKey, num, parseDay, uid} from './model.js';
 import {btn, esc} from './ui.js';
+import {referenceMet} from './lift-catalog.js';
 
 // 2024 Adult Compendium. Generic codes 12020, 12145, 17190, 01016 and 17131.
 const activities = {
@@ -9,6 +10,8 @@ const activities = {
   walkFlat: ['Caminar en llano a ritmo continuo', null, 'walking'],
   walk: ['Caminar en llano a paso moderado', 3.8, 'walking'],
   cycle: ['Bicicleta a intensidad moderada', 7, 'bicycling'],
+  stationarybike: ['Bicicleta ergométrica', referenceMet('stationarybike'), 'bicycling'],
+  treadmill: ['Cinta de correr', null, null],
   stairs: ['Subir escaleras', 6.8, 'walking'],
   other: ['Otro cardio', null, null]
 };
@@ -73,7 +76,7 @@ function openCardio(api, existing) {
     const kcal = cardioEnergy(activity,minutes,kg,manual,age,km);
     form.querySelector('#cardio-preview').textContent = kcal != null
       ? num(kcal)+' kcal activas '+(manual!=null?'introducidas':'estimadas con '+num(kg,2)+' kg y '+num(activityMet(activity,minutes,km))+' MET'+(speedBands[activity]?' según tu velocidad media.':' según la actividad elegida.'))
-      : activity==='other'?'Introduce las calorías activas del dispositivo si las conoces.'
+      : !activities[activity]?.[1]&&!speedBands[activity]?'Introduce las calorías activas del dispositivo si las conoces.'
       : !Number.isInteger(age)||age<19||age>59?'Esta tabla requiere una edad registrada de 19 a 59 años. Puedes introducir las kcal activas de tu dispositivo.'
       : !kg?'Falta tu peso para esta fecha. Puedes guardar la sesión y completar las calorías después.'
       : speedBands[activity]&&minutes>0?(!(km>0)?'Introduce la distancia recorrida.':'La tabla no incluye esa velocidad. Puedes introducir las kcal activas de tu dispositivo.')

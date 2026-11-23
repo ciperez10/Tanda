@@ -1,18 +1,19 @@
-import {newLifts,activeRate,activeMinutes} from './lift-catalog.js';
+import {newLifts,photographedExercises,activeRate,activeMinutes} from './lift-catalog.js';
 const ORIGINAL = {
   ...newLifts,
   goblet:   { name: 'Sentadilla goblet', gear: 'Mancuerna', muscle: 'Cuádriceps', reps: 10 },
   rdl:      { name: 'Peso muerto rumano', gear: 'Mancuernas', muscle: 'Isquiotibiales', reps: 10 },
-  hipthrust:{ name: 'Hip thrust', gear: 'Barra', muscle: 'Glúteos', reps: 12 },
-  lunge:    { name: 'Zancadas', gear: 'Mancuernas', muscle: 'Cuádriceps', reps: 10 },
+  hipthrust:{ name: 'Hip thrust', gear: 'Barra', muscle: 'Glúteos', reps: 12, aliases: 'Elevación de cadera en banco' },
+  lunge:    { name: 'Zancadas', gear: 'Mancuernas', muscle: 'Cuádriceps', reps: 10, aliases: 'Zancada con mancuernas' },
   bench:    { name: 'Press de banca', gear: 'Barra', muscle: 'Pecho', reps: 8 },
-  row:      { name: 'Remo a una mano', gear: 'Mancuerna', muscle: 'Espalda', reps: 10 },
-  shoulder: { name: 'Press de hombros', gear: 'Mancuernas', muscle: 'Hombros', reps: 10 },
+  row:      { name: 'Remo a una mano', gear: 'Mancuerna', muscle: 'Espalda', reps: 10, aliases: 'Remo unilateral en el banco con mancuernas' },
+  shoulder: { name: 'Press de hombros', gear: 'Mancuernas', muscle: 'Hombros', reps: 10, aliases: 'Press militar sentado con mancuernas' },
   curl:     { name: 'Curl de bíceps', gear: 'Mancuernas', muscle: 'Bíceps', reps: 12 },
   pushup:   { name: 'Flexiones', gear: 'Peso corporal', muscle: 'Pecho', reps: 10 },
-  pulldown: { name: 'Jalón al pecho', gear: 'Polea', muscle: 'Espalda', reps: 10 },
+  pulldown: { name: 'Jalón al pecho', gear: 'Polea', muscle: 'Espalda', reps: 10, aliases: 'Jalón en polea alta' },
   lateral:  { name: 'Elevaciones laterales', gear: 'Mancuernas', muscle: 'Hombros', reps: 12 },
-  calf:     { name: 'Elevación de talones', gear: 'Mancuernas', muscle: 'Pantorrillas', reps: 15 }
+  calf:     { name: 'Elevación de talones', gear: 'Mancuernas', muscle: 'Pantorrillas', reps: 15 },
+  ...photographedExercises
 };
 export const CATALOG = {...ORIGINAL};
 export function syncExerciseCatalog(state) {
@@ -39,8 +40,10 @@ export const TRACKING = {
   load: { label: 'Solo carga', load: true },
   time: { label: 'Tiempo', time: true }
 };
-export const trackingMode = item => Object.hasOwn(TRACKING, item.tracking)
-  ? item.tracking : item.code === 'plank' ? 'time' : 'load-reps';
+export function trackingMode(item) {
+  if (Object.hasOwn(TRACKING, item.tracking)) return item.tracking;
+  return item.code === 'plank' || ORIGINAL[item.code]?.cardio ? 'time' : 'load-reps';
+}
 export const uid = () => crypto.randomUUID();
 export const num = (n, digits = 1) => new Intl.NumberFormat('es-DO', { maximumFractionDigits: digits }).format(n);
 export const plural = (n, one, many) => n === 1 ? one : many;
@@ -53,9 +56,9 @@ export function makeSet(reps, kg = 0, type = 'normal') {
 }
 export function makeExercise(code, unit, state) {
   const definition = {...ORIGINAL[code], ...state?.exerciseEdits?.[code]};
-  const sets = Array.from({ length: 3 }, () => makeSet(definition.reps));
+  const sets = Array.from({ length: definition.cardio ? 1 : 3 }, () => makeSet(definition.reps));
   if (code === 'plank') for (const set of sets) set.targetSeconds = 30;
-  return { id: uid(), code, definition, unit, rest: 90, group: null, sets };
+  return { id: uid(), code, definition, unit, rest: definition.cardio ? 0 : 90, group: null, sets };
 }
 export function makeRoutine(template, unit, state) {
   return { name: template.name, items: template.ids.filter(code => !state?.exerciseEdits?.[code]?.hidden).map(code => makeExercise(code, unit, state)) };

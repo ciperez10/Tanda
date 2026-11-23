@@ -6,7 +6,7 @@ Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda
 
 1. Abre el enlace de Tanda en Safari con conexión. Accede con tu cuenta si el enlace privado te lo pide.
 2. En el menú **Compartir**, elige **Agregar a inicio**. Si aparece **Abrir como app web**, actívalo y toca **Agregar**.
-3. Abre Tanda desde el nuevo icono y espera a ver **Lista sin conexión** en la cabecera. Desde ese momento puedes usarla en modo avión, incluidas las fotos de los 12 ejercicios.
+3. Abre Tanda desde el nuevo icono y espera a ver **Lista sin conexión** en la cabecera. Desde ese momento puedes usarla en modo avión, incluidas las fotos del catálogo.
 
 ## Registrar una sesión
 
@@ -46,7 +46,7 @@ La carpeta `dist` contiene la aplicación completa y se puede servir desde un al
 
 ## Recursos
 
-- La portada es una imagen original generada para Tanda. Las fotografías de diez ejercicios proceden de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db).
+- La portada es una imagen original generada para Tanda. El catálogo incluye fotografías de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), publicadas bajo [Unlicense](https://github.com/yuhonas/free-exercise-db/blob/main/LICENSE.md).
 - El peso muerto rumano incluye fotogramas de una demostración de Capt. Matthew Holfinger, USMC. [DVIDS](https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift)
 - La sentadilla goblet muestra dos posiciones ilustradas. [Exercise data by RepDB (repdb.co)](https://repdb.co/)
 - La tipografía Barlow Condensed se distribuye con [su licencia OFL](dist/assets/barlow-license.txt).
