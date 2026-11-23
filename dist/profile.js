@@ -47,18 +47,17 @@ function calculatedDay(s, key, p) {
     const response=-Math.expm1(-days/timeConstant)/expenditurePerKg;
     const intakeChange=delta/response;
     const initialMaintenance=restingAt(p.weightKg)*Number(p.activity);
-    const limit=delta<0?500:Math.min(750,initialMaintenance-Math.max(rest,p.sex==='male'?1500:1200));
-    if(limit<=0)return stop('Este perfil requiere una valoración individual para planificar un cambio de peso.');
-    const applied=Math.min(Math.abs(intakeChange),limit);
+    const applied=delta<0?Math.min(Math.abs(intakeChange),500):intakeChange;
     base=initialMaintenance-Math.sign(delta)*applied;
     limited=applied<Math.abs(intakeChange);
     requestedWeeklyLb=Math.abs(delta)*7/days*lbs;
     projectedWeeklyLb=applied*response*7/days*lbs;
   }
   const deficit=result.maintenance-base;
-  if (base<Math.max(rest,p.sex==='male'?1500:1200)) return stop('Este objetivo produciría una ingesta demasiado baja para la estimación. Revisa el plazo y el peso objetivo.');
+  if (base<1000) return {...result,requestedWeeklyLb,lowIntake:true,reason:'El cálculo queda por debajo de 1.000 kcal al día. Puedes guardar tu fecha y tu peso objetivo. Para fijar una meta de comida en este caso, consulta con un profesional.'};
   const kcal=Math.round(base+knownBurn);
-  const reason=[limited?'Con estas calorías, el cambio de peso estimado para la fecha elegida es menor que el necesario para alcanzar tu objetivo.':'',burned===null?'La meta suma las calorías activas conocidas. Quedan entrenamientos de este día sin una estimación.':''].filter(Boolean).join(' ');
+  const lowEstimate=base<(p.sex==='male'?1500:1200);
+  const reason=[lowEstimate?'Esta estimación de ingesta es baja. Revísala con un profesional antes de usarla como meta.':'',limited?'Con estas calorías, el cambio de peso estimado para la fecha elegida es menor que el necesario para alcanzar tu objetivo.':'',burned===null?'La meta suma las calorías activas conocidas. Quedan entrenamientos de este día sin una estimación.':''].filter(Boolean).join(' ');
   return {...result,rest,maintenance:rest*Number(p.activity),deficit,base,kcal,requestedWeeklyLb,projectedWeeklyLb,limited,protein:Math.round(kcal*.2/4),carbs:Math.round(kcal*.5/4),fat:Math.round(kcal*.3/9),reason};
 }
 
@@ -127,7 +126,7 @@ function profileForm(p, next=false) {
   <details class="credits"><summary>Cómo se estiman tus metas</summary>
   <p>El peso objetivo y el plazo los eliges tú. Estimamos el gasto en reposo con edad, estatura, peso y sexo. Multiplicamos por un factor de actividad cotidiana de 1,4, 1,6 o 1,8 según tu elección. Añadimos las calorías activas de tus sesiones una vez. <a href="https://pubmed.ncbi.nlm.nih.gov/2305711/" target="_blank" rel="noopener">Mifflin–St Jeor</a> · <a href="https://www.niddk.nih.gov/bwp" target="_blank" rel="noopener">NIDDK</a></p>
   <p>Para estimar una meta de comida usamos el modelo linealizado de Hall y Chow. Parte de un peso inicialmente estable y supone actividad habitual constante. Utiliza dos promedios poblacionales: 9.100 kcal/kg de cambio de peso y 22 kcal/día por kg de cambio. Es una aproximación para cambios modestos de peso. El gasto individual y la fecha real pueden diferir. <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC3127505/" target="_blank" rel="noopener">Hall y Chow, ecuación y parámetros</a></p>
-  <p>Como márgenes de planificación, Tanda limita el ajuste inicial a 750 kcal diarias de reducción o 500 de aumento y comprueba la ingesta resultante. Tus necesidades individuales pueden variar. <a href="https://www.nhs.uk/live-well/healthy-weight/managing-your-weight/healthy-ways-to-gain-weight/" target="_blank" rel="noopener">NHS, aumento de peso</a></p>
+  <p>Al elegir pérdida de peso, el plazo determina el déficit estimado. Por debajo de 1.000 kcal/día se conserva el objetivo de peso y la meta de comida queda pendiente de valoración. Para aumentar de peso se mantiene el margen de 500 kcal/día. <a href="https://www.niddk.nih.gov/bwp" target="_blank" rel="noopener">Umbral del planificador del NIDDK</a> · <a href="https://www.nhs.uk/live-well/healthy-weight/managing-your-weight/healthy-ways-to-gain-weight/" target="_blank" rel="noopener">NHS, aumento de peso</a></p>
   <p>Como reparto orientativo usamos 50 % de carbohidratos, 20 % de proteína y 30 % de grasa. La meta de agua bebida y el límite de azúcar total son personales. <a href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html" target="_blank" rel="noopener">Rangos de referencia</a></p></details></form>`;
 }
 export async function profileAction(act,button,api) {
@@ -237,7 +236,7 @@ function intakeSummary(p,t,withActivity=false){
   const direction=p.goalKg<p.weightKg?'Pérdida':'Aumento';
   const pace=p.overrides?.kcal?'Meta de comida fijada por ti.':Number.isFinite(t.projectedWeeklyLb)&&p.goalKg!==p.weightKg?
     `${direction} media estimada: ${num(t.projectedWeeklyLb,2)} lb por semana.`:'';
-  return `<span>${withActivity?'Meta de comida para este día':'Meta de comida antes del ejercicio'}</span><strong class="intake-value">${num(t.kcal,0)} kcal/día</strong>${pace?`<p>${pace}</p>`:''}${!withActivity&&t.limited&&!p.overrides?.kcal?`<p>${esc(t.reason)}</p>`:''}`;
+  return `<span>${withActivity?'Meta de comida para este día':'Meta de comida antes del ejercicio'}</span><strong class="intake-value">${num(t.kcal,0)} kcal/día</strong>${pace?`<p>${pace}</p>`:''}${!withActivity&&t.reason&&!p.overrides?.kcal?`<p>${esc(t.reason)}</p>`:''}`;
 }
 function updateSimulation(manualDate=false){
   if(!manualDate)estimateDeadline();
@@ -272,6 +271,9 @@ function reviewPage(api){
   const t=preview(draft),loss=draft.weightKg-draft.goalKg;
   const automatic=calculatedDay({history:[]},today(),draft);
   if(automatic.kcal==null){
+    if(automatic.lowIntake){
+      api.open('Tu objetivo de peso',planCard(`<p>${dateText(draft.deadline)} · ${num(automatic.requestedWeeklyLb,2)} lb por semana solicitadas</p><p class="plan-preview">${esc(automatic.reason)}</p><div class="plan-buttons">${action('back-pace','Volver','plan-secondary')}${action('confirm','Guardar objetivo')}</div>`));return;
+    }
     api.open('Revisa tu propuesta',planCard(`<p class="plan-preview">${esc(automatic.reason)}</p>
       ${action(loss!==0?'back-pace':'back-weight',loss!==0?'Cambiar ritmo':'Cambiar peso objetivo')}${action('plan','Ver plan guardado','button wide')}`));return;
   }
