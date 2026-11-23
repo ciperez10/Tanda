@@ -50,3 +50,32 @@ test('metas manuales, cambios de actividad y calorías desconocidas suspenden la
   s.food.days[date(-10)].entries[0].nutrients.kcal=null;
   assert.equal(calibrate(s,key,profile).meals,27);
 });
+
+test('revisión semanal separa diarios parciales y respeta metas personales',async()=>{
+  const {weeklyNutritionDecision}=await import('./dist/profile.js');
+  const s=fixture();
+  s.profile={...profile,from:date(-40),goalKg:76,deadline:date(100)};
+  for(let i=-28;i<0;i++)s.food.days[date(i)].complete=i>=-2;
+  let r=weeklyNutritionDecision(s,key);
+  assert.equal(r.complete,2);assert.equal(r.partial,5);assert.equal(r.title,'Esperar más registros');assert.equal(r.eta,undefined);
+  s.profile.overrides={kcal:2300};r=weeklyNutritionDecision(s,key);
+  assert.equal(r.title,'Mantener la meta personal');assert.equal(r.target.kcal,2300);
+});
+test('revisión con 28 días estima fecha y propone un plazo editable sin alterar el plan',async()=>{
+  const {weeklyNutritionDecision,nutritionDay}=await import('./dist/profile.js');
+  const s=fixture();s.profile={...profile,from:date(-40),goalKg:76,deadline:date(100)};
+  for(let i=-28;i<0;i++){
+    s.weights[date(i)]=80-(i+40)*.01;
+    s.food.days[date(i)].entries=[{qty:1,nutrients:{kcal:2260}}];
+  }
+  const before=structuredClone(s);
+  const r=weeklyNutritionDecision(s,key);
+  assert.equal(r.title,'Proponer un ajuste');
+  assert.equal(r.target.kcal,nutritionDay(s,key).kcal);
+  assert.ok(r.eta>s.profile.deadline);assert.equal(r.proposal.deadline,r.eta);
+  assert.ok(r.proposedBase>0);assert.deepEqual(s,before);
+  for(let i=-28;i<0;i++)s.weights[date(i)]=80-(i+40)*(4/140);
+  assert.equal(weeklyNutritionDecision(s,key).title,'Mantener');
+  for(let i=-28;i<0;i++)s.weights[date(i)]=80;
+  assert.equal(weeklyNutritionDecision(s,key).eta,undefined);
+});

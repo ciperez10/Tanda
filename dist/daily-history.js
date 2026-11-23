@@ -2,7 +2,7 @@ import {weeklyReview} from './trends.js';
 import {addDays,dayKey,duration,fromKg,num,parseDay,plural,shortDate} from './model.js';
 import {due,markedDays,succeeded} from './habits.js';
 import {sumNutrition} from './food.js';
-import {nutritionDay} from './profile.js';
+import {nutritionDay,weeklyNutritionCard} from './profile.js';
 import {stepsDay} from './steps.js';
 import {btn,cap,esc,ic} from './ui.js';
 
@@ -66,7 +66,7 @@ export function historyPage(s,ui){
     const focus=ui.reviewFocus||(s.profile?.goalKg<s.profile?.weightKg?'cut':'strength');
     const controls='<div class="panel-title">'+btn('review-week','Anterior','left','button small','data-value="1"')+'<strong>'+shortDate(addDays(parseDay(end),-6))+' – '+shortDate(parseDay(end))+'</strong>'+btn('review-week','Siguiente','right','button small','data-value="-1" '+(offset?'':'disabled'))+'</div>';
     const tabs='<div class="segmented">'+[['strength','Fuerza'],['cut','Definición']].map(([v,l])=>'<button data-act="review-focus" data-value="'+v+'" aria-pressed="'+(focus===v)+'" class="'+(focus===v?'on':'')+'">'+l+'</button>').join('')+'</div>';
-    return header+'<section class="lift-flow">'+controls+tabs+weeklyReview(s,end,focus)+'</section>';
+    return header+'<section class="lift-flow">'+controls+weeklyNutritionCard(s,end)+tabs+weeklyReview(s,end,focus)+'</section>';
   }
   if(photoTab)return header+(photos.length?`<div class="history-list photo-gallery">${photos.map(w=>photoButton(w,true)).join('')}</div>`:'<section class="panel empty"><h2>Tus fotos de progreso</h2><p>Añade una foto al terminar un entrenamiento para verla aquí.</p></section>');
   if(!days.length)return header+'<section class="panel empty"><h2>Todavía no hay registros</h2><p>Aquí aparecerán los días con actividad.</p></section>';

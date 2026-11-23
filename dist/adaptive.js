@@ -60,5 +60,6 @@ export function calibrate(s,key,p){
   // Product smoothing, not a confidence bound: use a quarter of the discrepancy
   // and limit the absolute correction to 150 kcal relative to the original model.
   const offset=Math.round(Math.max(-150,Math.min(150,(nonExercise-predicted)/4)));
-  return {...result,active:true,offset,reason:'ready'};
+  return {...result,active:true,offset,reason:'ready',slope,slopeSE,
+    trendKg:meanWeight+slope*(28-meanDay),netIntake:weeks.reduce((n,w)=>n+w.net/w.days,0)/4};
 }

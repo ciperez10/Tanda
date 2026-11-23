@@ -86,6 +86,57 @@ function daily(s,key,p) {
 const profileAt=(s,key)=>s.profile?.from<=key?s.profile:(s.profileVersions||[]).filter(v=>v.from<=key).at(-1);
 export function nutritionDay(s,key) {return daily(s,key,profileAt(s,key));}
 
+export function weeklyNutritionDecision(s,key){
+  const p=profileAt(s,key), target=nutritionDay(s,key);
+  let complete=0,partial=0;
+  for(let i=1;i<=7;i++){
+    const d=s.food?.days?.[dayKey(addDays(parseDay(key),-i))];
+    if(d?.entries?.length){if(d.complete)complete++;else partial++;}
+  }
+  const result={target,complete,partial,title:'Esperar más registros',message:'Para comparar cuatro semanas, Tanda busca al menos seis diarios completos con calorías y cuatro pesajes en cada semana.'};
+  const expired=p?.deadline && key>p.deadline && target.reason==='Actualiza el peso, el objetivo y la fecha de tu plan.';
+  if(!positive(target.base) && !expired)return {...result,title:'Revisar mi plan',message:target.reason};
+  if(p?.overrides?.kcal)return {...result,title:'Mantener la meta personal',message:'Esta meta la fijaste tú. Puedes revisarla en Mi plan.'};
+  const a=target.adaptation;
+  if(!a?.active)return {...result,message:({noise:'Los pesajes varían demasiado para distinguir un ritmo estable.',exercise:'Faltan calorías de entrenamientos en los días registrados.',profile:'Los cambios de perfil requieren un nuevo período comparable.'})[a?.reason]||result.message};
+  const start=p.planStart||p.from;
+  if(dayNumber(key)-dayNumber(start)<28)return {...result,message:'Todavía no hay cuatro semanas bajo el plan actual.'};
+  const difference=p.goalKg-p.weightKg;
+  const desired=difference===0?0:difference/(dayNumber(p.deadline)-dayNumber(start));
+  if(!Number.isFinite(desired))return result;
+  result.observed=a.slope*7*lbs;result.desired=desired*7*lbs;
+  const gap=p.goalKg-a.trendKg,days=gap/a.slope;
+  if(desired!==0 && Math.sign(gap)===Math.sign(desired) && a.slope*Math.sign(desired)>2*a.slopeSE && days>0 && days<=730)
+    result.eta=dayKey(addDays(parseDay(key),Math.ceil(days)));
+  const keep=message=>({...result,title:'Mantener',message});
+  if(expired && !result.eta)return {...result,title:'Revisar mi plan',message:'El plazo guardado terminó. Revisa tu peso objetivo y elige un nuevo plazo.'};
+  if(desired!==0 && Math.sign(gap)!==Math.sign(desired))return keep('Tu tendencia de peso ya alcanzó la meta. Revisa si quieres pasar a mantenimiento.');
+  if(!expired && Math.abs(a.slope-desired)<=Math.max(2*a.slopeSE,0.1/7))return keep('La tendencia de cuatro semanas es compatible con el ritmo de tu plan.');
+  if(Math.abs(a.netIntake-target.base)>150)return keep('El promedio registrado, descontando el ejercicio, difiere de tu meta base. Prueba primero la meta actual y vuelve a revisar la tendencia.');
+  const proposal=result.eta>p.deadline?{...p,weightKg:currentWeight(s,key),from:key,planStart:key,deadline:result.eta}:null;
+  if(proposal){
+    proposal.rateKg=Math.abs(proposal.goalKg-proposal.weightKg)*7/(dayNumber(proposal.deadline)-dayNumber(key));
+    const projected=calculatedDay(s,key,proposal);
+    if(positive(projected.base) && !projected.reason && proposal.rateKg>0){
+      return {...result,proposal,proposedBase:projected.base,title:'Proponer un ajuste',message:'El ritmo observado es más lento que el elegido. Puedes ampliar el plazo para acercarlo a tu tendencia actual.'};
+    }
+  }
+  return {...result,title:'Proponer un ajuste',message:'El ritmo observado se aparta del elegido incluso con una ingesta cercana a la meta. Revisa el ritmo o el plazo en Mi plan para previsualizar las calorías antes de guardar.'};
+}
+
+export function weeklyNutritionCard(s,key){
+  const r=weeklyNutritionDecision(s,key),t=r.target;
+  const rate=n=>(n>0?'+':'')+num(n,2)+' lb/semana';
+  const dates={day:'numeric',month:'short',year:'numeric'};
+  return `<section class="lift-card"><small>Meta diaria · ${parseDay(key).toLocaleDateString('es-DO',dates)}</small><h2>${positive(t.kcal)?num(t.kcal,0)+' kcal':'Pendiente'}</h2>
+  ${positive(t.base)?`<p>${num(t.base,0)} kcal de base + ${num(t.knownBurn,0)} kcal de ejercicio registrado${t.burned==null?' (parcial)':''}</p>`:''}
+  <h3>${r.title}</h3><p>Últimos 7 días cerrados · ${r.complete} completos y ${r.partial} parciales.</p><p>${esc(r.message||'Configura tu objetivo.')}</p>
+  ${r.observed!=null?`<p>Ritmo observado · ${rate(r.observed)}<br>Ritmo elegido · ${rate(r.desired)}</p>${r.desired!==0?`<small>${r.eta?'Fecha estimada si continúa la tendencia · '+parseDay(r.eta).toLocaleDateString('es-DO',dates):'Sin fecha estimada fiable con esta tendencia.'}</small>`:''}`:''}
+  ${t.reason && t.reason!==r.message?`<p>${esc(t.reason)}</p>`:''}
+  ${r.proposal?`<p>Con el plazo propuesto · ${num(r.proposedBase,0)} kcal/día antes del ejercicio.</p>`:''}
+  ${key===today()?`<button class="button small" data-act="profile-${r.proposal?'weekly-preview':r.title==='Proponer un ajuste'?'configure':'plan'}">${r.proposal?'Ver propuesta':'Revisar mi plan'}</button>`:''}</section>`;
+}
+
 function weighedPlan(p,kg,key) {
   if(!positive(kg)||!positive(p?.goalKg)||p.overrides?.kcal)return null;
   // Once the measured weight reaches the goal, switch the proposal to maintenance.
@@ -321,6 +372,12 @@ async function persist(api,edit){
 }
 async function planAction(act,button,api){
   switch(act){
+    case 'profile-weekly-preview':{
+      const r=weeklyNutritionDecision(api.state,today());
+      if(!r.proposal){api.render();return;}
+      draft={...r.proposal,overrides:{...r.proposal.overrides},planUnit:r.proposal.planUnit||(api.state.settings?.unit==='lbs'?'lb':'kg')};
+      reviewPage(api);break;
+    }
     case 'profile-plan':savedPlan(api,button.dataset.day||today());break;
     case 'profile-configure':openPlan(api);break;
     case 'profile-back-pace':pacePage(api);break;
