@@ -1,4 +1,5 @@
 import {weekCalendar} from './week-calendar.js';
+import {decodeBarcode} from './barcode.js';
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic, touchToggle} from './ui.js';
@@ -211,9 +212,16 @@ async function scanImage(file){
   }
   const url=URL.createObjectURL(file);
   try{
-    const reader=new window.ZXing.BrowserMultiFormatReader();
-    const result=await reader.decodeFromImageUrl(url);
-    return result.getText();
+    const image=new Image();image.src=url;await image.decode();
+    const scale=Math.min(1,2400/Math.max(image.naturalWidth,image.naturalHeight));
+    const canvas=document.createElement('canvas');
+    const w=canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+    const h=canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+    const ctx=canvas.getContext('2d');
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0,w,h);
+    const rgba=ctx.getImageData(0,0,w,h).data,gray=new Uint8ClampedArray(w*h);
+    for(let i=0;i<gray.length;i++)gray[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])/4;
+    return decodeBarcode(window.ZXing,gray,w,h);
   }finally{URL.revokeObjectURL(url);}
 }
 function lookup(code,api){
@@ -327,13 +335,15 @@ export async function foodAction(act,button,api){
       await changeFood(api,lib=>{if(editId)lib.meals=lib.meals.map(m=>m.id===editId?meal:m);else lib.meals.push(meal);});api.render();api.open(name,portion(meal,'meals',api.ui.mealTime));return;
     }
     case 'food-scan':{
-      api.open('Escanear alimento',`<p class="sheet-help">Fotografía el código de barras completo y enfocado. Se buscará en tus alimentos guardados.</p><label class="progress-photo"><span>${ic('camera')} Fotografiar código</span><input id="food-scan-file" type="file" accept="image/*" capture="environment"></label><p id="food-scan-result" role="status" class="form-help"></p><form id="food-code">${field('code','Escribir código de barras','','inputmode="numeric" required')}${submit('lookup','Buscar código')}</form>`);
+      api.open('Escanear alimento',`<p class="sheet-help">Fotografía el código de barras completo y enfocado. Se buscará en tus alimentos guardados.</p><label class="progress-photo"><span>${ic('camera')} Fotografiar código</span><input id="food-scan-file" type="file" accept="image/*" capture="environment"></label><label class="progress-photo"><span>${ic('photo')} Elegir foto guardada</span><input id="food-scan-gallery" type="file" accept="image/*"></label><p id="food-scan-result" role="status" class="form-help"></p><form id="food-code">${field('code','Escribir código de barras','','inputmode="numeric" required')}${submit('lookup','Buscar código')}</form>`);
       const input=document.getElementById('food-scan-file'),result=document.getElementById('food-scan-result');
-      input.onchange=async()=>{
-        if(!input.files[0])return;result.textContent='Leyendo código…';
-        try{const code=await scanImage(input.files[0]);if(result.isConnected&&result.closest('dialog')?.open)lookup(code,api);}
+      const gallery=document.getElementById('food-scan-gallery'),digits=document.querySelector('#food-code [name="code"]');
+      input.onchange=gallery.onchange=async event=>{
+        const picker=event.currentTarget,file=picker.files[0];
+        if(!file)return;digits.value='';input.disabled=gallery.disabled=true;result.textContent='Leyendo código…';
+        try{const code=await scanImage(file);if(result.isConnected){digits.value=code;result.textContent='Compara estos números con el envase y toca Buscar código.';}}
         catch{result.textContent='No se pudo leer. Prueba otra foto o escribe los números del código.';}
-        input.value='';
+        picker.value='';input.disabled=gallery.disabled=false;
       };return;
     }
     case 'food-lookup':{const data=readForm('food-code');if(data)lookup(data.get('code'),api);return;}

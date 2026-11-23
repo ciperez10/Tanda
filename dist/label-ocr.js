@@ -48,7 +48,14 @@ export function parseNutritionLabel(text) {
   if(hundredUnits.size>1)ambiguousBasis=true;
   // Prepared/unprepared columns may have different serving bases even without "100 g".
   if(/\b(?:preparado|as prepared)\b/.test(joined)&&/\b(?:sin preparar|en seco|as packaged|unprepared)\b/.test(joined))ambiguousBasis=true;
-  for(const original of rows){
+  for(let i=0;i<rows.length;i++){
+    let original=rows[i];
+    const onlyLabel=s=>labels.some(([,pattern])=>s.replace(pattern,'').trim()==='') || /^(?:calorias?|calories|energia|energy)$/.test(s);
+    const valueLine=/^\d+(?:[.,]\d+)?(?:\s*(?:g|mg|mcg|ug|kcal))?(?:\s+\d+(?:[.,]\d+)?\s*%)?$/i;
+    if(onlyLabel(normalize(original)) && valueLine.test(rows[i+1]||'') &&
+      !onlyLabel(normalize(rows[i-1]||'x')) && !valueLine.test(rows[i+2]||'')){
+      original+=' '+rows[++i];
+    }
     const line=normalize(original).replace(/^[\s|•*:—–-]+/,'');
     const packs=line.match(/^(?:raciones|porciones|servings)\s+(?:por|per)\s+(?:envase|empaque|paquete|container|package)\s*[:=]?\s*(\d+(?:[.,]\d+)?)\s*$/)||
       line.match(/^(\d+(?:[.,]\d+)?)\s+(?:raciones|porciones|servings)\s+(?:por|per)\s+(?:envase|container|package)\s*$/);
@@ -135,8 +142,16 @@ export async function recognizeLabel(image,onProgress) {
   });
   try{
     await worker.setParameters({tessedit_pageseg_mode:'6',user_defined_dpi:'220'});
-    const {data}=await worker.recognize(image);
-    return {text:data.text,...parseNutritionLabel(data.text)};
+    const read=async()=>{
+      const {data}=await worker.recognize(image);
+      return {text:data.text,...parseNutritionLabel(data.text)};
+    };
+    const first=await read();
+    const nutrientCount=result=>result.fields.filter(f=>f.name==='kcal'||labels.some(([id])=>id===f.name)).length;
+    if(first.ambiguousBasis || nutrientCount(first)>=2)return first;
+    await worker.setParameters({tessedit_pageseg_mode:'11'});
+    const second=await read();
+    return second.ambiguousBasis || nutrientCount(second)>nutrientCount(first)?second:first;
   } finally {await worker.terminate();}
 }
 export function labelControls(){
