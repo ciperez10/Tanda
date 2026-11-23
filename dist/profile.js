@@ -45,7 +45,7 @@ function calculatedDay(s, key, p) {
 }
 
 const fields=[
-  ['kcal','Calorías','kcal','#292534'],['carbs','Carbohidratos','g','#e3a65c'],
+  ['kcal','Calorías','kcal','var(--accent)'],['carbs','Carbohidratos','g','#e3a65c'],
   ['protein','Proteína','g','#cb697c'],['fat','Grasas','g','#7898d2'],
   ['saturated','Grasa saturada','g'],['trans','Grasas trans','g'],['cholesterol','Colesterol','mg'],
   ['sodium','Sodio','mg'],['sugar','Azúcar total','g'],['fiber','Fibra','g'],['vitA','Vitamina A','µg RAE'],

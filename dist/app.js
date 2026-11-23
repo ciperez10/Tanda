@@ -81,8 +81,6 @@ async function attachPhotos() {
 function render() {
   syncExerciseCatalog(state);
   const [route,arg]=path();
-  document.documentElement.classList.toggle('nutrition-mode',route==='comida');
-  document.querySelector('meta[name="theme-color"]').content=route==='comida'?'#f8f8fa':'#101114';
   const prior=app.querySelector('.exercise-scroll')?.scrollLeft||0;
   app.innerHTML=page(state,route,arg,ui);
   const scroller=app.querySelector('.exercise-scroll');

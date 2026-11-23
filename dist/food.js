@@ -58,7 +58,7 @@ function foodStreak(s,key) {
 function ringLegend(){
   return `<p class="sheet-help">El anillo compara lo que registraste con la meta de calorías vigente para esa fecha.</p><ul class="fd-legend">${Object.entries(ringInfo).map(([key,[name,help]])=>`<li><i class="fd-ring fd-ring-${key}"></i><span><strong>${name}</strong><small>${help}</small></span></li>`).join('')}</ul>`;
 }
-const color = {kcal:'#24202f',protein:'#cc6264',carbs:'#bf8c42',fat:'#6493bf',fiber:'#57846b',sugar:'#b36483',sodium:'#8182bd'};
+const color = {kcal:'var(--accent)',protein:'#cc6264',carbs:'#bf8c42',fat:'#6493bf',fiber:'#57846b',sugar:'#b36483',sodium:'#8182bd'};
 function arc(name,value,target,icon){
   const fraction=value!=null && Number.isFinite(target) && target>0 ? Math.min(1,Math.max(0,value/target)):0;
   return `<span class="fd-arc" aria-hidden="true" style="--arc:${fraction*360}deg;--ink:${color[name]||color.kcal}"><i>${ic(icon,20)}</i></span>`;
@@ -123,9 +123,9 @@ export function foodPage(s,ui){
   <section class="fd-calendar" aria-label="Calendario de comidas"><div class="fd-week"><span>${shortDate(start)} – ${shortDate(end)}</span><div>${ib('food-prev','left','Semana anterior')}${action('today','Hoy','')}${ib('food-next','right','Semana siguiente')}</div></div><div class="fd-dates">${days}</div></section>
   ${summaryPages(s,key,day,totals,goal)}
   <div class="fd-plan-actions">${btn('profile-measures','Peso e IMC','list','fd-pill',`data-day="${key}"`)}${btn('profile-plan',goal.kcal==null?'Configurar mi plan':'Mi plan','target','fd-pill')}${btn('profile-goals','Mis objetivos','edit','fd-pill')}</div>${goal.reason?`<p class="fd-reason">${esc(goal.reason)}</p>`:''}
-  <section class="food-log"><div class="panel-title"><strong>${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</strong>${day.entries.length&&key<=today?btn('food-complete',day.complete?'Reabrir día':'Completar día',day.complete?'edit':'check','fd-pill'):''}</div><div class="panel-title"><h2>Registrado recientemente</h2><small>${key===today?'Hoy':shortDate(d)}</small></div>
+  <section class="food-log"><div class="panel-title"><strong>${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</strong>${day.entries.length&&key<=today?btn('food-complete',day.complete?'Reabrir día':'Completar día',day.complete?'edit':'check','fd-pill'):''}</div><div class="panel-title"><h2>Comidas del día</h2>${btn('food-add','Añadir comida','plus','button primary small fd-add')}</div>
   ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${e.grams!=null?num(e.grams,2)+' g':num(e.qty,3)+' × '+esc(e.serving)}</small></span><b>${unit(e.qty*e.nutrients.kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div><p>Toca + para añadir tu primera comida del día.</p></div>`}</section>
-  <button class="fd-add" data-act="food-add" aria-label="Añadir comida" title="Añadir comida">${ic('plus',28)}</button></div>`;
+  </div>`;
 }
 function foodForm(barcode=''){
   return `<form id="food-editor">${labelControls()}${field('name','Nombre del alimento','','maxlength="100" required')}${field('serving','Tamaño de ración','','placeholder="Ej. 30 g o 1 unidad" maxlength="80" required')}

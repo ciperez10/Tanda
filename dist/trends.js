@@ -32,9 +32,9 @@ export function weightChart(state,key,target){
     const lo=Math.floor(Math.min(...values))-.5,hi=Math.ceil(Math.max(...values))+.5;
     const x=i=>40+244*i/27,y=v=>10+96*(hi-v)/(hi-lo);
     const rule=(v,label,color,dash='')=>`<line x1="38" x2="286" y1="${y(v)}" y2="${y(v)}" stroke="${color}" stroke-dasharray="${dash}"/><text x="1" y="${y(v)+4}" fill="currentColor" font-size="10">${label}</text>`;
-    chart=`<svg viewBox="0 0 295 130" width="100%" role="img" aria-label="Pesajes y medias semanales de cuatro semanas">${rule(hi,num(hi),'#ccc')}${rule(lo,num(lo),'#ccc')}${Number.isFinite(target)?rule(target,num(target),'#a0522d','4 3'):''}
+    chart=`<svg viewBox="0 0 295 130" width="100%" role="img" aria-label="Pesajes y medias semanales de cuatro semanas">${rule(hi,num(hi),'#ccc')}${rule(lo,num(lo),'#ccc')}${Number.isFinite(target)?rule(target,num(target),'var(--accent)','4 3'):''}
       ${weeks.map((w,i)=>w.mean===null?'':`<line x1="${x(i*7)}" x2="${x(i*7+6)}" y1="${y(w.mean)}" y2="${y(w.mean)}" stroke="#4176af" stroke-width="3"/>`).join('')}
-      ${points.map(p=>`<circle cx="${x(p.day)}" cy="${y(p.weight)}" r="3.1" fill="#292532"><title>${p.date} · ${num(p.weight,2)} kg</title></circle>`).join('')}
+      ${points.map(p=>`<circle cx="${x(p.day)}" cy="${y(p.weight)}" r="3.1" fill="currentColor"><title>${p.date} · ${num(p.weight,2)} kg</title></circle>`).join('')}
       <text x="38" y="127" fill="currentColor" font-size="11">${shortDate(weeks[0].start)}</text><text x="286" y="127" text-anchor="end" fill="currentColor" font-size="11">${shortDate(parseDay(key))}</text></svg>
       <p class="form-help">● Pesajes en kg · Azul: media semanal${Number.isFinite(target)?' · Punteado: objetivo '+num(target)+' kg':''}</p>`;
   }
