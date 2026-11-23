@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "6fffc0c3698a91";
+const CACHE = PREFIX + "1621b5e0625fca";
 const FILES = [
   "./adaptive.js",
   "./app.js",
@@ -49,10 +49,12 @@ const FILES = [
   "./assets/tanda-logo-192.png",
   "./assets/tanda-logo-512.png",
   "./cardio.js",
+  "./daily-history.js",
   "./db.js",
   "./dialogs.js",
   "./exercises.css",
   "./exercises.js",
+  "./food-units.js",
   "./food.css",
   "./food.js",
   "./habits.js",

@@ -68,3 +68,8 @@ food-carousel{display:block;min-width:0}.fd-track.food-meters{display:flex;overf
 .training-calendar{--fd-ink:var(--text);--fd-sub:var(--muted)}
 .training-calendar .train-checked{position:relative;border-color:var(--accent)}
 .train-checked i{position:absolute;right:-4px;bottom:-3px;display:grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--accent);color:#171717}
+.fd-meal-group{padding:10px 15px;margin-top:10px}
+.fd-meal-group .panel-title{min-height:42px;display:flex;align-items:center;gap:10px;margin:0}
+.fd-meal-group h3{margin:0;flex:1;font-size:1rem}
+.fd-meal-group .panel-title>span,.fd-day-state{color:var(--muted);font-size:.85rem}
+.fd-meal-group .food-row:last-child{border-bottom:0}

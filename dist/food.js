@@ -3,6 +3,8 @@ import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic, touchToggle} from './ui.js';
 import {nutritionDay} from './profile.js';
 import {labelControls,scanLabelIntoForm} from './label-ocr.js';
+import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
+export {gramsPerServing};
 
 export const nutrients = [
   ['kcal','Calorías','kcal'], ['protein','Proteína','g'], ['carbs','Carbohidratos','g'],
@@ -12,14 +14,23 @@ export const nutrients = [
   ['calcium','Calcio','mg'], ['iron','Hierro','mg']
 ];
 const emptyLibrary = () => ({foods:[], meals:[], days:{}});
-export function gramsPerServing(f) {
-  if(f.grams>0)return f.grams;
-  const m=/^\s*(\d+(?:[.,]\d+)?)\s*(?:g|gramos?)\s*$/i.exec(f.serving||'');
-  return m?Number(m[1].replace(',','.')):null;
-}
 const emptyDay = () => ({water:null, entries:[]});
 const library = s => s.food || emptyLibrary();
 const diary = (s,key) => library(s).days[key] || emptyDay();
+const mealTimes = {breakfast:'Desayuno',lunch:'Almuerzo',dinner:'Cena',snack:'Merienda'};
+const mealTime = value => Object.hasOwn(mealTimes,value)?value:'';
+function mealPicker(value){
+  return `<label class="form-line">Comida del día<select name="mealTime" required>${!mealTime(value)?'<option value="">Elegir comida</option>':''}${Object.entries(mealTimes).map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${label}</option>`).join('')}</select></label>`;
+}
+function dayGroups(day){
+  return [...Object.entries(mealTimes),['','Sin clasificar']].map(([id,label])=>{
+    const entries=day.entries.filter(e=>mealTime(e.mealTime)===id);
+    if(!id&&!entries.length)return '';
+    const energy=sumNutrition(entries).kcal;
+    return `<section class="fd-card fd-meal-group"><div class="panel-title"><h3>${label}</h3><span>${entries.length?unit(energy,'kcal'):''}</span>${id?ib('food-add','plus','Añadir a '+label.toLowerCase(),`data-meal-time="${id}"`):''}</div>
+    ${entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${esc(e.id)}"><span><strong>${esc(e.name)}</strong><small>${esc(portionLabel(e))}</small></span><b>${unit(sumNutrition([e]).kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</section>`;
+  }).join('');
+}
 const field = (name,label,value='',attrs='') => `<label class="field-label">${esc(label)}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const action = (key, label, icon, extra='') => btn('food-'+key,label,icon,'button',extra);
 const submit = (key,label) => btn('food-'+key,label,'check','button primary wide');
@@ -144,14 +155,14 @@ export function foodPage(s,ui){
   ${summaryPages(s,key,day,totals,goal)}
   ${energyBalance(day,totals.kcal,goal,(s.history||[]).filter(w=>w.day===key))}
   <div class="fd-plan-actions">${btn('profile-measures','Peso e IMC','list','fd-pill',`data-day="${key}"`)}${btn('profile-plan','Mi plan','target','fd-pill',`data-day="${key}"`)}</div>${goal.reason?`<p class="fd-reason">${esc(goal.reason)}</p>`:''}
-  <section class="food-log"><div class="panel-title"><strong>${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</strong>${day.entries.length&&key<=today?touchToggle('data-act="food-complete"',!!day.complete,day.complete?'Reabrir día':'Completar día','check','day-check'):''}</div><div class="panel-title"><h2>Comidas del día</h2>${btn('food-add','Añadir comida','plus','button primary small fd-add')}</div>
-  ${day.entries.length ? `<div class="fd-card fd-entries">${day.entries.slice().reverse().map(e=>`<button class="food-row" data-act="food-entry" data-id="${e.id}"><span class="fd-utensil">${ic('meal',21)}</span><span><strong>${esc(e.name)}</strong><small>${e.grams!=null?num(e.grams,2)+' g':num(e.qty,3)+' × '+esc(e.serving)}</small></span><b>${unit(sumNutrition([e]).kcal,'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>`:`<div class="fd-empty"><div aria-hidden="true"><span>🥗</span><i></i></div></div>`}</section>
+  <section class="food-log"><div class="panel-title"><h2>Comidas del día</h2>${day.entries.length&&key<=today?touchToggle('data-act="food-complete"',!!day.complete,day.complete?'Reabrir día':'Completar día','check','day-check'):''}</div><small class="fd-day-state">${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</small>
+  ${dayGroups(day)}</section>
   </div>`;
 }
-function foodForm(barcode=''){
-  return `<form id="food-editor">${labelControls()}${field('name','Nombre del alimento','','maxlength="100" required')}${field('serving','Tamaño de ración','','placeholder="Ej. 30 g o 1 unidad" maxlength="80" required')}
-   ${field('grams','Gramos por ración (si se conocen)','','inputmode="decimal"')}${field('pack','Raciones por envase','','inputmode="decimal" placeholder="Opcional"')}${field('barcode','Código de barras',barcode,'inputmode="numeric" maxlength="32"')}
-   <h3>Valores por ración</h3><p class="form-help">Copia los valores de la etiqueta. Deja en blanco los nutrientes que desconozcas.</p><div class="food-inputs">${nutrients.map(([id,label,u])=>field(id,label+' ('+u+')','','inputmode="decimal" '+(id==='kcal'?'required':''))).join('')}</div>${submit('save','Guardar alimento')}</form>`;
+function foodForm(barcode='',f={}){
+  return `<form id="food-editor" data-id="${esc(f.id||'')}">${labelControls()}${field('name','Nombre del alimento',f.name||'','maxlength="100" required')}
+   ${basisFields(f)}<details class="credits" ${barcode?'open':''}><summary>Datos del envase (opcional)</summary>${field('pack','Número de raciones en el envase',f.pack??'','inputmode="decimal"')}${field('barcode','Código de barras',f.barcode||barcode,'inputmode="numeric" maxlength="32"')}</details>
+   <h3>Valores nutricionales para esa cantidad</h3><div class="food-inputs">${nutrients.map(([id,label,u])=>field(id,label+' ('+u+')',f.nutrients?.[id]??'','inputmode="decimal" '+(id==='kcal'?'required':''))).join('')}</div>${submit('save','Guardar alimento')}</form>`;
 }
 function directory(s){
   const db=library(s);
@@ -159,33 +170,29 @@ function directory(s){
   <div class="food-commands">${action('new','Crear alimento','plus')}${action('recipe','Crear combinación','layers')}${action('scan','Escanear código','camera')}</div>
   ${[['foods','Alimentos guardados'],['meals','Mis combinaciones']].map(([kind,title])=>`<section class="food-directory"><h3>${title}</h3>${db[kind].map(f=>`<button class="food-row" data-food-search="${esc(f.name+' '+(f.barcode||''))}" data-act="food-portion" data-id="${f.id}" data-kind="${kind}"><span><strong>${esc(f.name)}</strong><small>${esc(f.serving)} · ${unit(f.nutrients.kcal,'kcal')}</small></span>${ic('plus',18)}</button>`).join('')||'<p class="form-help">Todavía no hay registros.</p>'}</section>`).join('')}<p id="food-no-results" class="form-help" hidden>Sin coincidencias en tu biblioteca.</p>`;
 }
-function portion(f,kind){
-  return `<form id="food-portion" data-id="${f.id}" data-kind="${kind}"><p>${esc(f.serving)} · ${unit(f.nutrients.kcal,'kcal')} por ración</p>
-   ${f.pack!=null?`<p class="form-help">${num(f.pack)} raciones por envase</p>`:''}
-   ${f.parts?`<p class="form-help">${f.parts.map(p=>esc(p.name)+' × '+num(p.qty)).join(', ')} · Rinde ${num(f.yield)} raciones.</p>`:''}
-   ${!gramsPerServing(f)?field('referenceGrams','Peso de una ración para usar gramos (g)','','inputmode="decimal" placeholder="Opcional, según etiqueta o báscula"'):''}
-   <label class="form-line">Registrar en<select name="portionUnit"><option value="servings">Raciones</option><option value="grams">Gramos</option></select></label>${gramsPerServing(f)>0?`<p class="form-help">1 ración = ${num(gramsPerServing(f),2)} g</p>`:''}${field('qty','Cantidad consumida','1','inputmode="decimal" required')}
-   <output class="sheet-help" data-portion-preview data-energy="${f.nutrients.kcal??''}" data-mass="${gramsPerServing(f)??''}" aria-live="polite">${unit(f.nutrients.kcal,'kcal')}</output><details class="credits"><summary>Valores por ración</summary>${details(f.nutrients)}</details>${submit('log','Registrar en el día')}</form>`;
+function portion(f,kind,time,entry=null){
+  return `<form id="food-portion" data-id="${esc(f.id)}" data-kind="${kind}" data-edit="${entry?'1':''}">
+   ${entry?field('entryName','Nombre',entry.name,'required maxlength="100"'):''}${mealPicker(entry?entry.mealTime:time)}
+   ${portionFields(f,entry)}<details class="credits"><summary>Valores por ración</summary><p>${esc(f.serving||'1 ración')}</p>${details(f.nutrients)}</details>
+   ${submit('log',entry?'Guardar cambios':'Registrar en el día')}</form>
+   ${entry?btn('food-remove','Quitar de este día','trash','text-danger wide',`data-id="${esc(f.id)}"`):btn('food-edit-source',kind==='meals'?'Editar combinación':'Editar alimento','edit','button wide',`data-kind="${kind}" data-id="${esc(f.id)}"`)}`;
 }
-function recipe(db){
+function recipe(db,existing={}){
   if(!db.foods.length)return '<p class="form-help">Guarda un alimento para usarlo como ingrediente.</p>'+action('new','Crear alimento','plus');
-  return `<form id="food-recipe">${field('name','Nombre de la comida','','maxlength="100" required')}${field('yield','Raciones que rinde la preparación','1','inputmode="decimal" required')}
-  ${field('cooked','Peso final de toda la receta (g)','','inputmode="decimal" placeholder="Opcional"')}<h3>Ingredientes</h3><p class="form-help">Indica cuántas raciones de cada ingrediente lleva la preparación completa.</p>
-  ${db.foods.map(f=>`<label class="form-line"><span>${esc(f.name)}<small class="food-serving">${esc(f.serving)}</small></span><input inputmode="decimal" name="part-${f.id}" aria-label="Raciones de ${esc(f.name)}" placeholder="0"></label>`).join('')}${submit('save-recipe','Guardar combinación')}</form>`;
+  const servings=existing.yield??1, measure=existing.measureUnit||(existing.grams>0?'grams':'servings');
+  const total=servings*(existing.measureAmount??(measure==='grams'?existing.grams:1));
+  return `<form id="food-recipe" data-id="${esc(existing.id||'')}">${field('name','Nombre de la comida',existing.name||'','maxlength="100" required')}
+  <div class="food-inputs">${field('recipeTotal','Cantidad final preparada',Number(total.toPrecision(12)),'inputmode="decimal" required')}
+  <label class="field-label">Medida<select name="recipeUnit">${Object.entries({servings:'Raciones',grams:'Gramos (g)',ml:'Mililitros (ml)',units:'Unidades'}).map(([id,name])=>`<option value="${id}" ${id===measure?'selected':''}>${name}</option>`).join('')}</select></label></div>
+  <div data-recipe-servings ${measure==='servings'?'hidden':''}>${field('yield','Raciones en que divides la preparación',servings,'inputmode="decimal"')}</div><h3>Ingredientes</h3>
+  ${db.foods.map(f=>ingredientFields(f,existing.parts?.find(p=>p.id===f.id)?.qty)).join('')}${submit('save-recipe','Guardar combinación')}</form>`;
 }
+if(typeof document!=='undefined')document.addEventListener('change',({target})=>{
+  if(target.name==='recipeUnit'&&target.form?.id==='food-recipe'){
+    target.form.querySelector('[data-recipe-servings]').hidden=target.value==='servings';
+  }
+});
 const numberValue=v=> { const str=String(v??'').trim().replace(',','.'); if(!str)return null; return /^\d+(?:\.\d+)?$/.test(str)&&Number.isFinite(+str)?+str:NaN; };
-if(typeof document!=='undefined'){
-  const previewPortion=event=>{
-    const form=event.target.closest('#food-portion');
-    if(!form)return;
-    const output=form.querySelector('[data-portion-preview]'),amount=numberValue(form.elements.qty.value);
-    const grams=form.elements.portionUnit.value==='grams',basis=numberValue(output.dataset.mass)||numberValue(form.elements.referenceGrams?.value);
-    const energy=numberValue(output.dataset.energy);
-    output.textContent=validate(amount,true)&&energy!=null&&(!grams||validate(basis,true))?'Esta cantidad: '+unit(energy*(grams?amount/basis:amount),'kcal'):'Indica una cantidad y su peso de referencia.';
-  };
-  document.addEventListener('input',previewPortion);
-  document.addEventListener('change',previewPortion);
-}
 function readForm(id){const form=document.getElementById(id);if(!form?.reportValidity())return null;return new FormData(form);}
 function validate(n,positive=false){return n!=null&&Number.isFinite(n)&&(positive?n>0:n>=0);}
 async function changeFood(api,edit){
@@ -212,7 +219,7 @@ function lookup(code,api){
   const barcode=code.trim();
   if(!/^\d{6,32}$/.test(barcode)){api.toast('Introduce el código numérico del envase.');return;}
   const food=library(api.state).foods.find(f=>f.barcode===barcode);
-  if(food){api.open(food.name,portion(food,'foods'));return;}
+  if(food){api.open(food.name,portion(food,'foods',api.ui.mealTime));return;}
   api.open('Alimento nuevo',`<p class="sheet-help">El código ${esc(barcode)} aún no está en tu biblioteca. Añade los valores de la etiqueta.</p>`+foodForm(barcode));
 }
 export async function foodAction(act,button,api){
@@ -241,7 +248,8 @@ export async function foodAction(act,button,api){
       api.open('Nutrientes del día',`<p class="sheet-help">${shortDate(parseDay(key))} · Cantidades registradas y objetivos diarios.</p><dl class="food-facts">${nutrients.map(([id,label,u])=>`<div><dt>${label}</dt><dd>${unit(values[id],u)}${Number.isFinite(targets[id])?`<small>Objetivo de ${unit(targets[id],u)}</small>`:''}</dd></div>`).join('')}</dl>`);return;
     }
     case 'food-add': {
-      api.open('Añadir comida',directory(api.state));
+      api.ui.mealTime=mealTime(button.dataset.mealTime);
+      api.open(mealTimes[api.ui.mealTime]||'Añadir comida',directory(api.state));
       const search=document.getElementById('food-search');
       const normal=t=>t.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
       search.oninput=()=>{
@@ -252,57 +260,70 @@ export async function foodAction(act,button,api){
     }
     case 'food-label':scanLabelIntoForm(button,nutrients);return;
     case 'food-new':api.open('Nuevo alimento',foodForm());return;
-    case 'food-portion':{const f=db[kind].find(x=>x.id===button.dataset.id);if(f)api.open(f.name,portion(f,kind));return;}
+    case 'food-portion':{const f=db[kind].find(x=>x.id===button.dataset.id);if(f)api.open(f.name,portion(f,kind,api.ui.mealTime));return;}
+    case 'food-edit-source':{
+      const f=db[kind].find(x=>x.id===button.dataset.id);if(f)api.open(kind==='meals'?'Editar combinación':'Editar alimento',kind==='meals'?recipe(db,f):foodForm('',f));return;
+    }
     case 'food-save':{
       const data=readForm('food-editor');if(!data)return;
-      const name=data.get('name').trim(), serving=data.get('serving').trim(), barcode=data.get('barcode').trim(), pack=numberValue(data.get('pack')), values={};
-      if(!name||!serving||(pack!==null&&!validate(pack,true))||(barcode&&!/^\d{6,32}$/.test(barcode))){api.toast('Revisa el nombre, la ración y los datos del envase.');return;}
+      const editId=document.getElementById('food-editor').dataset.id, old=db.foods.find(f=>f.id===editId);
+      const basis=readBasis(data,old||{});
+      const name=data.get('name').trim(), barcode=data.get('barcode').trim(), pack=numberValue(data.get('pack')), values={};
+      if(!name||!basis||(pack!==null&&!validate(pack,true))||(barcode&&!/^\d{6,32}$/.test(barcode))){api.toast('Revisa el nombre, la cantidad de referencia y los datos del envase.');return;}
       for(const [id,label] of nutrients){
         const n=numberValue(data.get(id));
         if((id==='kcal'||n!=null)&&!validate(n)){api.toast('Revisa el valor de '+label.toLowerCase()+'.');return;}
         values[id]=n;
       }
-      const grams=numberValue(data.get('grams'));
-      if(grams!==null&&!validate(grams,true)){api.toast('Revisa los gramos por ración.');return;}
-      const food={id:uid(),grams,name,serving,barcode,pack,nutrients:values};
+      const food={...old,...basis,id:editId||uid(),name,barcode,pack,nutrients:values};
       let duplicate=false;
-      await changeFood(api,lib=>{duplicate=!!barcode&&lib.foods.some(f=>f.barcode===barcode);if(!duplicate)lib.foods.push(food);});
+      await changeFood(api,lib=>{
+        duplicate=!!barcode&&lib.foods.some(f=>f.id!==food.id&&f.barcode===barcode);
+        if(!duplicate){if(editId)lib.foods=lib.foods.map(f=>f.id===editId?food:f);else lib.foods.push(food);}
+      });
       if(duplicate){api.toast('Ya hay un alimento con ese código. Búscalo en tu biblioteca.');return;}
-      api.render();api.open(name,portion(food,'foods'));return;
+      api.render();api.open(name,portion(food,'foods',api.ui.mealTime));return;
     }
     case 'food-log':{
       const form=document.getElementById('food-portion'),data=readForm('food-portion');if(!data)return;
-      const amount=numberValue(data.get('qty'));if(!validate(amount,true)){api.toast('Indica una cantidad mayor que cero.');return;}
-      const id=form.dataset.id, group=form.dataset.kind;
-      const basis=numberValue(data.get('referenceGrams'));
-      if((basis!=null&&!validate(basis,true))||(data.get('portionUnit')==='grams'&&!gramsPerServing(db[group].find(x=>x.id===id)||{})&&!validate(basis,true))){api.toast('Indica cuántos gramos pesa una ración.');return;}
-      await changeFood(api,lib=>{const f=lib[group].find(x=>x.id===id);if(!f)return;
-        if(basis!=null)f.grams=basis;
-        const grams=data.get('portionUnit')==='grams'?amount:null;
-        const qty=grams==null?amount:grams/gramsPerServing(f);
-        if(!validate(qty,true))return;
-        const day=makeDay(lib,key);day.complete=false;
-        day.entries.push({id:uid(),source:id,qty,grams,name:f.name,serving:f.serving,nutrients:{...f.nutrients}});});
-      api.close();api.render();api.pulse();api.toast('Comida registrada.');return;
+      const id=form.dataset.id, group=form.dataset.kind,editing=form.dataset.edit==='1',time=mealTime(data.get('mealTime'));
+      const source=editing?diary(api.state,key).entries.find(e=>e.id===id):db[group].find(f=>f.id===id);
+      if(!source)return;
+      const quantity=readPortion(data,source),name=editing?String(data.get('entryName')||'').trim():source.name;
+      if(!time||!quantity||!name){api.toast('Revisa la comida, el nombre y la cantidad.');return;}
+      const updated={...quantity,mealTime:time,name};
+      await changeFood(api,lib=>{
+        const day=makeDay(lib,key);
+        if(editing){
+          const entry=day.entries.find(e=>e.id===id);if(!entry)return;
+          const referenceGrams=gramsPerServing(entry);
+          Object.assign(entry,updated,{referenceGrams});
+        }else{
+          day.entries.push({...updated,id:uid(),source:id,serving:source.serving,measureUnit:source.measureUnit,measureAmount:source.measureAmount,referenceGrams:gramsPerServing(source),nutrients:{...source.nutrients}});
+        }
+        day.complete=false;
+      });
+      api.close();api.render();api.pulse();api.toast(editing?'Comida actualizada.':'Comida registrada.');return;
     }
     case 'food-recipe':api.open('Nueva combinación',recipe(db));return;
     case 'food-save-recipe':{
       const data=readForm('food-recipe');if(!data)return;
-      const yieldCount=numberValue(data.get('yield')),name=data.get('name').trim(),parts=[];
-      if(!name||!validate(yieldCount,true)){api.toast('Indica un nombre y cuántas raciones rinde.');return;}
+      const total=numberValue(data.get('recipeTotal')),measureUnit=data.get('recipeUnit');
+      const yieldCount=measureUnit==='servings'?total:numberValue(data.get('yield'))??1,name=data.get('name').trim(),parts=[];
+      if(!name||!['servings','grams','ml','units'].includes(measureUnit)||!validate(total,true)||!validate(yieldCount,true)){api.toast('Revisa el nombre y la cantidad final de la preparación.');return;}
       for(const f of db.foods){
-        const qty=numberValue(data.get('part-'+f.id));
+        const qty=readIngredient(data,f);
         if(qty===null||qty===0)continue;
-        if(!validate(qty,true)){api.toast('Revisa las raciones de '+f.name+'.');return;}
+        if(!validate(qty,true)){api.toast('Revisa la cantidad de '+f.name+'.');return;}
         parts.push({id:f.id,name:f.name,qty,nutrients:f.nutrients});
       }
       if(!parts.length){api.toast('Añade al menos un ingrediente.');return;}
       const values=sumNutrition(parts);
       for(const [id] of nutrients)if(values[id]!=null)values[id]/=yieldCount;
-      const cooked=numberValue(data.get('cooked'));
-      if(cooked!=null&&!validate(cooked,true)){api.toast('Revisa el peso final en gramos.');return;}
-      const meal={id:uid(),grams:cooked==null?null:cooked/yieldCount,name,yield:yieldCount,serving:'1 ración de la preparación',parts:parts.map(({id,name,qty})=>({id,name,qty})),nutrients:values};
-      await changeFood(api,lib=>lib.meals.push(meal));api.render();api.open(name,portion(meal,'meals'));return;
+      const editId=document.getElementById('food-recipe').dataset.id;
+      const measureAmount=total/yieldCount, serving=measureUnit==='servings'?'1 ración de la preparación':portionLabel({amount:measureAmount,amountUnit:measureUnit});
+      const meal={id:editId||uid(),measureUnit,measureAmount,grams:measureUnit==='grams'?measureAmount:null,name,yield:yieldCount,serving,parts:parts.map(({id,name,qty})=>({id,name,qty})),nutrients:values};
+      await changeFood(api,lib=>{if(editId)lib.meals=lib.meals.map(m=>m.id===editId?meal:m);else lib.meals.push(meal);});api.render();api.open(name,portion(meal,'meals',api.ui.mealTime));return;
     }
     case 'food-scan':{
       api.open('Escanear alimento',`<p class="sheet-help">Fotografía el código de barras completo y enfocado. Se buscará en tus alimentos guardados.</p><label class="progress-photo"><span>${ic('camera')} Fotografiar código</span><input id="food-scan-file" type="file" accept="image/*" capture="environment"></label><p id="food-scan-result" role="status" class="form-help"></p><form id="food-code">${field('code','Escribir código de barras','','inputmode="numeric" required')}${submit('lookup','Buscar código')}</form>`);
@@ -323,7 +344,7 @@ export async function foodAction(act,button,api){
     }
     case 'food-entry':{
       const e=diary(api.state,key).entries.find(x=>x.id===button.dataset.id);if(!e)return;
-      api.open(e.name,`<p class="sheet-help">${e.grams!=null?num(e.grams,2)+' g · ':''}${num(e.qty,3)} × ${esc(e.serving)}</p>${details(sumNutrition([e]))}${btn('food-remove','Quitar de este día','trash','text-danger wide',`data-id="${e.id}"`)}`);return;
+      api.open('Editar comida',portion(e,'entries',e.mealTime,e));return;
     }
     case 'food-remove':{
       await changeFood(api,lib=>{const d=makeDay(lib,key);d.complete=false;d.entries=d.entries.filter(x=>x.id!==button.dataset.id);});api.close();api.render();return;

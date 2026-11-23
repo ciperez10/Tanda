@@ -7,6 +7,19 @@ import {readStepFile,stepsDay} from './dist/steps.js';
 
 const label=text=>Object.fromEntries(parseNutritionLabel(text).fields.map(f=>[f.name,f.value]));
 
+test('el diario agrupa las comidas sin asignar horarios inventados a registros anteriores',()=>{
+  const day='2026-11-23', entries=[
+    {id:'a',name:'Leche',mealTime:'breakfast',serving:'100 ml',amount:250,amountUnit:'ml',qty:2.5,nutrients:{kcal:40}},
+    {id:'b',name:'Manzana',qty:1,serving:'1 unidad',nutrients:{kcal:80}}
+  ];
+  const html=foodPage({history:[],food:{days:{[day]:{entries}}}},{foodDay:day});
+  const sections=html.match(/<section class="fd-card fd-meal-group">[\s\S]*?<\/section>/g);
+  assert.equal(sections.length,5);
+  assert.match(sections[0],/Desayuno[\s\S]*Leche[\s\S]*250 ml/);
+  assert.match(sections[4],/Sin clasificar[\s\S]*Manzana/);
+  assert.equal(sumNutrition(entries).kcal,180);
+});
+
 test('las columnas por ración y envase o por masa y volumen requieren revisión',()=>{
   for(const headers of ['Per serving | Per container','Por 100 g | Por 100 ml']){
     const result=parseNutritionLabel(headers+'\nCalories 170\nProteína 4 g');

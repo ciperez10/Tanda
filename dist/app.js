@@ -109,11 +109,13 @@ function repaintSheet() {
 }
 function openSheet(d) {
   if (!sheet.open) trigger=document.activeElement;
+  if(modal?.photoUrl)URL.revokeObjectURL(modal.photoUrl);
   modal=d; repaintSheet();
   if (!sheet.open) { sheet.showModal(); document.body.classList.add('dialog-open'); }
   sheet.scrollTop=0;
 }
 function closeSheet(restore=true) {
+  if(modal?.photoUrl)URL.revokeObjectURL(modal.photoUrl);
   modal=null;
   if(sheet.open) sheet.close();
   document.body.classList.remove('dialog-open');
@@ -389,6 +391,20 @@ async function handle(button) {
       });return;
     }
     case 'history-tab': ui.historyTab=value;render();return;
+    case 'history-page': ui.historyPage=Math.max(0,Number(button.dataset.page)||0);render();return;
+    case 'history-food-day':
+      ui.foodDay=day;ui.foodStart=dayKey(addDays(parseDay(day),-5));moveTo('comida');return;
+    case 'history-habit-day': ui.day=day;moveTo('habitos');return;
+    case 'history-photo': {
+      const record=state.history.find(w=>w.id===id);
+      if(!record?.hasPhoto)return;
+      const blob=await readPhoto(id);
+      if(!button.isConnected)return;
+      if(!blob){toast('No se encontró la foto de esta sesión.');return;}
+      const photoUrl=URL.createObjectURL(blob);
+      const title=parseDay(record.day).toLocaleDateString('es-DO',{dateStyle:'long'});
+      openSheet({kind:'custom',title,photoUrl,html:`<figure class="history-photo-view"><img src="${esc(photoUrl)}" alt="Foto de progreso de ${esc(record.name)}"><figcaption>${esc(record.name)}</figcaption></figure>`});return;
+    }
     case 'record': moveTo('registro/'+id);return;
     case 'train-day': case 'train-prev': case 'train-next': case 'train-today': {
       const selected=parseDay(ui.trainDay||dayKey(new Date()));

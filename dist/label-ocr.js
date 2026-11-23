@@ -1,4 +1,5 @@
 import {esc,ic} from './ui.js';
+import {parseServing} from './food-units.js';
 
 const labels = [
   ['trans', /^(?:grasas?\s+trans|trans\s+fat)/,'g'],
@@ -158,16 +159,29 @@ export function scanLabelIntoForm(button,nutrientDefs) {
       const result=await recognizeLabel(canvas,p=>{if(status.isConnected)status.textContent='Leyendo la etiqueta… '+p+' %';});
       if(!form.isConnected)return;
       const titles=Object.fromEntries(nutrientDefs.map(([id,title,u])=>[id,title+' ('+u+')']));
-      Object.assign(titles,{grams:'Gramos por ración',serving:'Tamaño de ración',pack:'Raciones por envase'});
+      Object.assign(titles,{basis:'Valores nutricionales por',pack:'Raciones por envase'});
       status.textContent=result.ambiguousBasis?'Se detectaron varias bases de cálculo. Transcribe los nutrientes de una sola columna.':result.fields.length?'Compara las cantidades con la etiqueta y selecciona las que quieras usar.':'Sin cantidades inequívocas. Puedes probar una foto más nítida o completar los campos a mano.';
       const candidates=result.fields.filter(f=>form.elements.namedItem(f.name));
-      review.innerHTML=`<details><summary>Ver foto y texto leído</summary><img alt="Etiqueta para revisar" src="${canvas.toDataURL('image/jpeg',.78)}"><p class="form-help" style="white-space:pre-wrap">${esc(result.text)}</p></details>${candidates.map((f,i)=>`<label class="group-option"><input type="checkbox" data-ocr-choice="${i}" ${form.elements.namedItem(f.name).value?'':'checked'}><span><b>${esc(titles[f.name])} · ${esc(f.value)}</b><small class="food-serving">${esc(f.line)}</small></span></label>`).join('')}${candidates.length?'<button type="button" class="button wide" data-ocr-apply>Usar valores seleccionados</button>':''}`;
+      const serving=result.fields.find(f=>f.name==='serving'), mass=result.fields.find(f=>f.name==='grams');
+      let basis=serving&&parseServing(serving.value);
+      if(!basis && mass)basis={measureAmount:mass.value,measureUnit:'grams'};
+      if(!basis && serving?.value==='1 envase completo')basis={measureAmount:1,measureUnit:'units'};
+      if(basis&&form.elements.baseUnit)candidates.unshift({name:'basis',value:basis.measureUnit==='grams'?basis.measureAmount+' g':serving.value,line:serving?.line??mass.line,basis});
+      if(!basis && serving)status.textContent+=' Comprueba la cantidad de referencia que aparece en la etiqueta: '+serving.value+'.';
+      review.innerHTML=`<details><summary>Ver foto y texto leído</summary><img alt="Etiqueta para revisar" src="${canvas.toDataURL('image/jpeg',.78)}"><p class="form-help" style="white-space:pre-wrap">${esc(result.text)}</p></details>${candidates.map((f,i)=>`<label class="group-option"><input type="checkbox" data-ocr-choice="${i}" ${(f.basis?form.dataset.id:form.elements.namedItem(f.name).value)?'':'checked'}><span><b>${esc(titles[f.name])} · ${esc(f.value)}</b><small class="food-serving">${esc(f.line)}</small></span></label>`).join('')}${candidates.length?'<button type="button" class="button wide" data-ocr-apply>Usar valores seleccionados</button>':''}`;
       const apply=review.querySelector('[data-ocr-apply]');
       if(apply)apply.onclick=()=>{
         const selected=[...review.querySelectorAll('[data-ocr-choice]:checked')];
         if(!selected.length){status.textContent='Selecciona al menos un valor.';return;}
         for(const mark of selected){
           const f=candidates[Number(mark.dataset.ocrChoice)],target=form.elements.namedItem(f.name);
+          if(f.basis){
+            form.elements.baseAmount.value=f.basis.measureAmount;
+            form.elements.baseUnit.value=f.basis.measureUnit;
+            form.elements.equivalentGrams.value=f.basis.measureUnit!=='grams'&&mass?mass.value:'';
+            form.elements.baseUnit.dispatchEvent(new Event('change',{bubbles:true}));
+            continue;
+          }
           target.value=f.value;target.dispatchEvent(new Event('input',{bubbles:true}));
         }
         status.textContent=selected.length+' valores trasladados al formulario. Revisa los campos y guarda el alimento.';
