@@ -1,13 +1,11 @@
-import { exerciseMedia } from './exercises.js';
+import {exerciseCatalog, exerciseInstructions, exerciseMedia} from './exercises.js';
 import { exerciseRecommendation } from './progression.js';
 import { latestPerformance,restContext } from './trends.js';
-import { exerciseDef, CATALOG, TYPES, clock, grouped, plural, fromKg, num } from './model.js';
+import { exerciseDef, TYPES, clock, grouped, plural, fromKg, num } from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
-import {exerciseFilters, searchAttributes} from './training.js';
 import {routineEditor} from './routine-editor.js';
 import {movement, offlineText} from './views.js';
-import {technique} from './lift-catalog.js';
 
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
 const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${ib('close','close','Cerrar')}</div>`;
@@ -19,18 +17,15 @@ export function sheetContent(s,d,ui) {
   switch(d.kind) {
     case 'routines':
       return sheetHeader('Mis rutinas')+btn('new-template','Crear rutina','plus','button primary wide',s.active?'disabled':'')+`<div class="options">${(s.savedRoutines||[]).map(r=>`<section class="template-row"><strong>${esc(r.name)}</strong><small>${r.items.length} ejercicios</small><div>${btn('start-template','Iniciar','play','button small',`data-id="${r.id}" ${s.active||!r.items.length?'disabled':''}`)}${btn('edit-template','Editar','edit','button small',`data-id="${r.id}" ${s.active?'disabled':''}`)}${ib('delete-template','trash','Eliminar '+r.name,`data-id="${r.id}"`)}</div></section>`).join('') || '<p class="form-help">Crea tu primera rutina para añadir ejercicios.</p>'}</div>${s.active?'<p class="form-help">Cierra el entrenamiento en curso para preparar o iniciar otra rutina.</p>':''}`;
-    case 'catalog': {
-      const entries = Object.entries(CATALOG).filter(([code, def]) => !def.hidden && (!d.replace || code !== item?.code));
-      return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio') + exerciseFilters(entries) + `<div class="catalog-options">
-       ${entries.map(([code,def])=>`<button class="catalog-row" data-act="choose-exercise" data-value="${esc(code)}" ${searchAttributes(def)}>${exerciseMedia({code,definition:def})}<span><strong>${esc(def.name)}</strong><small>${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic(d.replace?'replace':'plus',18)}</button>`).join('')}
-       <p class="empty compact" id="no-matches" ${entries.length?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p></div>`;
-    }
+    case 'catalog':
+      return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio')
+        + exerciseCatalog(d.replace?'replace':'choose',d.replace?item?.code:undefined);
     case 'preview': {
       if(!item) return '';
       const def=exerciseDef(item),rec=exerciseRecommendation(s,item);
       return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div></div>
       ${routineEditor(item)}
-      <details class="credits plan-advice"><summary>Ver técnica</summary>${movement(item,1)}${technique[item.code]?`<p class="form-help">${esc(technique[item.code])}</p>`:''}</details>
+      <details class="credits plan-advice"><summary>${def.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${movement(item,1)}${exerciseInstructions(item.code)}</details>
       <div class="exercise-actions plan-exercise-actions">${btn('exercise-progress','Progreso','history','button small',`data-code="${esc(item.code)}"`)}
       ${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>
       <details class="credits plan-advice"><summary>Última sesión y sugerencia</summary>

@@ -3,7 +3,6 @@ import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } fr
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
-import { filterCatalog } from './training.js';
 import { readRoutineEditor, routineSnapshot, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
 
 import {loadModes} from './loads.js';
@@ -12,7 +11,7 @@ import {exerciseRecommendation,useForToday,recordReserve,undoReserve} from './pr
 import {cleanPlan,weightText,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
 import { cardioAction } from './cardio.js';
-import { exerciseAction } from './exercises.js';
+import { exerciseAction, filterCatalog } from './exercises.js';
 import { profileAction } from './profile.js';
 import { stepsAction } from './steps.js';
 import { btn, esc, ib, photo } from './ui.js';
@@ -420,6 +419,7 @@ async function handle(button) {
     case 'plan-remove-set': updateRoutineRows(button); return;
     case 'start': await change(s=>startSession(s)); moveTo('sesion'); return;
     case 'catalog': openSheet({kind:'catalog',context:ctx}); return;
+    case 'catalog-more': filterCatalog(sheet,true); return;
     case 'replace': openSheet({kind:'catalog',context:ctx,id,replace:true}); return;
     case 'choose-exercise': {
       const d=modal; if(!d||!CATALOG[value]||CATALOG[value].hidden)return;
@@ -663,7 +663,7 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
-  if(n.id==='catalog-muscle'){filterCatalog(sheet);return;}
+  if(n.id==='catalog-muscle'||n.id==='catalog-gear'){filterCatalog(sheet);return;}
   if(n.name==='tracking' && n.form?.id==='routine-editor'){updateRoutineFields(n.form);return;}
   if(n.name==='loadMode' && n.form){n.form.elements.load.value='';n.form.elements.reps.value='';n.form.elements.loads.value='';n.form.elements.increment.value='';return;}
   if(n.matches('.touch-toggle input[data-act]')){pulse();handle(n).catch(err=>{saveError(err);render();});return;}

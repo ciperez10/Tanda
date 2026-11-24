@@ -198,6 +198,7 @@
 
 .exercise-filters {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 8px;
   padding-block: 5px;
   position: sticky;
@@ -206,9 +207,25 @@
   background: #202226;
 }
 
+.exercise-filters .search-field {
+  grid-column: 1 / -1;
+}
+
 .exercise-filters select {
   min-height: 44px;
   font-size: .875rem;
+}
+
+.catalog-count {
+  padding-block: 7px;
+}
+
+.exercise-instructions {
+  padding-inline-start: 1.4rem;
+}
+
+.exercise-instructions li + li {
+  margin-top: .5rem;
 }
 
 .session-progress {

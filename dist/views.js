@@ -71,8 +71,8 @@ function home(s,ui) {
 }
 export function movement(item, frame) {
   const e=exerciseDef(item);
-  if(e.media||e.custom) return `<div class="movement-photo">${exerciseMedia(item,true)}</div>`;
-  if(Object.hasOwn(newLifts,item.code))return `<div class="movement-photo"><img src="${photo(item.code)}" alt="${esc(e.name)}"></div>`;
+  if(e.media||e.custom||e.openCatalog&&!e.photoCount) return `<div class="movement-photo">${exerciseMedia(item,true)}</div>`;
+  if(Object.hasOwn(newLifts,item.code)||e.openCatalog&&e.photoCount===1)return `<div class="movement-photo"><img src="${photo(item.code)}" alt="${esc(e.name)}"></div>`;
   return `<div class="movement-photo"><img src="${photo(item.code,frame)}" alt="${esc(e.name)}, posición ${frame} de 2"><button class="frame-button" data-act="frame" data-code="${esc(item.code)}" data-frame="${frame}" data-name="${esc(e.name)}" aria-label="Ver la otra posición de ${esc(e.name)}">${ic('replace',15)} <span>Posición ${frame}/2</span></button></div>`;
 }
 export function actions(item,ctx) {

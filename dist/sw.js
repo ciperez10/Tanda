@@ -1,5 +1,8 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "8909ac7fdea3a8";
+const CACHE = PREFIX + "f44d9ad853dade";
+const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
+const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
+const MAX_PHOTOS = 240;
 const FILES = [
   "./adaptive.js",
   "./app.js",
@@ -66,6 +69,7 @@ const FILES = [
   "./assets/exercises/machinerow-2.webp",
   "./assets/exercises/machineshoulderpress-1.webp",
   "./assets/exercises/machineshoulderpress-2.webp",
+  "./assets/exercises/open/LICENSE.txt",
   "./assets/exercises/overheadtricepsdb-1.webp",
   "./assets/exercises/overheadtricepsdb-2.webp",
   "./assets/exercises/pecdeck-1.webp",
@@ -135,6 +139,7 @@ const FILES = [
   "./loads.js",
   "./manifest.webmanifest",
   "./model.js",
+  "./open-exercises.js",
   "./profile.css",
   "./profile.js",
   "./progression.js",
@@ -150,7 +155,25 @@ const FILES = [
   "./version.js"
 ];
 const home = new URL("./index.html", self.registration.scope).href;
+const photoDirectory = new URL("./assets/exercises/open/", self.registration.scope).pathname;
 const urls = new Set(FILES.map(p => new URL(p, self.registration.scope).href));
+async function catalogPhoto(request, key) {
+  let cache;
+  try {
+    cache = await caches.open(PHOTO_CACHE);
+    const saved = await cache.match(key);
+    if (saved) return saved;
+  } catch { /* The connection can still deliver the image. */ }
+  const response = await fetch(request);
+  if (cache && response.ok && (response.headers.get("Content-Type") || "").startsWith("image/webp")) {
+    try {
+      await cache.put(key, response.clone());
+      const keys = await cache.keys();
+      await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_PHOTOS)).map(old => cache.delete(old)));
+    } catch { /* A full cache leaves the image available while connected. */ }
+  }
+  return response;
+}
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -174,7 +197,9 @@ self.addEventListener("install", event => {
 });
 self.addEventListener("activate", event => {
   event.waitUntil((async () => {
-    for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);
+    for (const key of await caches.keys()) {
+      if ((key.startsWith(PREFIX) && key !== CACHE) || (key.startsWith(PHOTO_PREFIX) && key !== PHOTO_CACHE)) await caches.delete(key);
+    }
     await self.clients.claim();
   })());
 });
@@ -186,6 +211,10 @@ self.addEventListener("fetch", event => {
   const root = new URL("./", self.registration.scope).pathname;
   const isHome = req.mode === "navigate" && [root,root+"index.html"].includes(url.pathname);
   url.search = ""; url.hash = "";
+  if (url.pathname.startsWith(photoDirectory) && url.pathname.endsWith(".webp")) {
+    event.respondWith(catalogPhoto(req, url.href));
+    return;
+  }
   if (isHome || urls.has(url.href)) {
     event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(isHome ? home : url.href)) || fetch(req)));
   }

@@ -1,4 +1,5 @@
 import {newLifts,photographedExercises,activeRate,activeMinutes} from './lift-catalog.js';
+import {openExercises} from './open-exercises.js';
 const ORIGINAL = {
   ...newLifts,
   goblet:   { name: 'Sentadilla goblet', gear: 'Mancuerna', muscle: 'Cuádriceps', reps: 10 },
@@ -13,7 +14,8 @@ const ORIGINAL = {
   pulldown: { name: 'Jalón al pecho', gear: 'Polea', muscle: 'Espalda', reps: 10, aliases: 'Jalón en polea alta' },
   lateral:  { name: 'Elevaciones laterales', gear: 'Mancuernas', muscle: 'Hombros', reps: 12 },
   calf:     { name: 'Elevación de talones', gear: 'Mancuernas', muscle: 'Pantorrillas', reps: 15 },
-  ...photographedExercises
+  ...photographedExercises,
+  ...openExercises
 };
 export const CATALOG = {...ORIGINAL};
 export function syncExerciseCatalog(state) {
@@ -42,7 +44,8 @@ export const TRACKING = {
 };
 export function trackingMode(item) {
   if (Object.hasOwn(TRACKING, item.tracking)) return item.tracking;
-  return item.code === 'plank' || ORIGINAL[item.code]?.cardio ? 'time' : 'load-reps';
+  const definition = ORIGINAL[item.code];
+  return item.code === 'plank' || definition?.cardio || definition?.timed ? 'time' : 'load-reps';
 }
 export const uid = () => crypto.randomUUID();
 export const num = (n, digits = 1) => new Intl.NumberFormat('es-DO', { maximumFractionDigits: digits }).format(n);
@@ -56,9 +59,10 @@ export function makeSet(reps, kg = 0, type = 'normal') {
 }
 export function makeExercise(code, unit, state) {
   const definition = {...ORIGINAL[code], ...state?.exerciseEdits?.[code]};
-  const sets = Array.from({ length: definition.cardio ? 1 : 3 }, () => makeSet(definition.reps));
+  const timedBlock = definition.cardio || definition.timed;
+  const sets = Array.from({ length: timedBlock ? 1 : 3 }, () => makeSet(definition.reps));
   if (code === 'plank') for (const set of sets) set.targetSeconds = 30;
-  return { id: uid(), code, definition, unit, rest: definition.cardio ? 0 : 90, group: null, sets };
+  return { id: uid(), code, definition, unit, rest: timedBlock ? 0 : 90, group: null, sets };
 }
 export function makeRoutine(template, unit, state) {
   return { name: template.name, items: template.ids.filter(code => !state?.exerciseEdits?.[code]?.hidden).map(code => makeExercise(code, unit, state)) };

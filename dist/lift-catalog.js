@@ -1,3 +1,5 @@
+import {openExercises} from './open-exercises.js';
+
 // 2024 Adult Compendium, Conditioning Exercise: 02054, 02052 and 02022.
 // Category estimates, not measurements of individual lifts.
 export const newLifts={
@@ -155,6 +157,7 @@ export const technique={
 };
 export function referenceMet(code){
   if(code==='stationarybike')return 6.8; // 2024 Adult Compendium 01200.
+  if(Object.hasOwn(openExercises,code))return openExercises[code].category==='Fuerza'?3.5:null;
   if(Object.hasOwn(photographedExercises,code))return photographedExercises[code].cardio?null:3.5;
   if(['goblet','rdl','hipthrust','lunge','row','shoulder','calf'].includes(code))return 3.5;
   if(!illustrated.has(code))return null;

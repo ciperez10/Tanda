@@ -3,7 +3,8 @@ import {currentWeight,dayKey,num} from './model.js';
 import {CATALOG, exerciseDef, syncExerciseCatalog, tidyGroups, uid} from './model.js';
 import {readPhoto, photoBlob} from './db.js';
 import {btn, esc, ic, thumb, photo} from './ui.js';
-import {exerciseFilters, searchAttributes} from './training.js';
+import {muscleGroups} from './training.js';
+import {openAliases, openInstructions} from './open-exercises.js';
 
 const urls = new Map();
 async function hydrate() {
@@ -22,15 +23,23 @@ async function hydrate() {
   }
 }
 let hydrating=false, again=false;
-if(typeof document!=='undefined')new MutationObserver(async()=>{
-  if(hydrating){again=true;return;}
-  hydrating=true;
-  try {do {again=false;await hydrate();} while(again);}catch{ /* An unreadable attachment leaves its title available. */ }
-  finally{hydrating=false;}
-}).observe(document.body,{subtree:true,childList:true});
+if(typeof document!=='undefined'){
+  new MutationObserver(async()=>{
+    if(hydrating){again=true;return;}
+    hydrating=true;
+    try {do {again=false;await hydrate();} while(again);}catch{ /* An unreadable attachment leaves its title available. */ }
+    finally{hydrating=false;}
+  }).observe(document.body,{subtree:true,childList:true});
+  document.addEventListener('error', event => {
+    const image=event.target;
+    if(!image.matches?.('img[src^="./assets/exercises/open/"]'))return;
+    image.alt='Foto disponible con conexión';
+    image.src='./assets/tanda-logo-192.png';
+  },true);
+}
 export function exerciseMedia(item,large=false){
   const e=exerciseDef(item);
-  if(!e.media && e.custom)return `<span class="${large?'ex-placeholder':'thumb ex-placeholder'}" aria-label="Sin imagen">${ic('train',large?52:22)}</span>`;
+  if(!e.media && (e.custom || e.openCatalog && !e.photoCount))return `<span class="${large?'ex-placeholder':'thumb ex-placeholder'}" aria-label="Sin imagen">${ic('train',large?52:22)}</span>`;
   if(!e.media)return thumb(item.code);
   const tag=e.media.video?'video':'img', label=esc(e.name);
   return `<${tag} class="${large?'ex-display':'thumb'}" data-ex-media="${esc(e.media.id)}" ${tag==='img'?`alt="${label}"`:`aria-label="${label}" playsinline preload="metadata" ${large?'controls':'muted'}`}>${tag==='video'?'</video>':''}`;
@@ -44,17 +53,98 @@ function energyInfo(code,e,state,key=dayKey(new Date())){
   const source=code==='stationarybike'?'bicycling':'conditioning-exercise';
   return '<p class="form-help">'+label+(e.rate!=null?' · tasa personal':' · estimación')+'. Se usa la categoría «'+category+'» ('+num(met)+' MET) y se descuenta 1 MET de reposo. <a href="https://pacompendium.com/'+source+'/" target="_blank" rel="noopener">Compendium 2024</a></p>';
 }
+
+const pageSize=24;
+const stopWords=new Set(['de','del','el','la','los','las','en','al','con','y','a']);
+const normalize = text => String(text??'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const equipmentGroups = [
+  ['Mancuernas',/\bmancuernas?\b/],
+  ['Barra',/\bbarra\b(?! z\b)/],
+  ['Máquina',/\bmaquina\b|\bprensa\b|\bbicicleta\b|\bcinta\b/],
+  ['Polea',/\bpolea\b/],
+  ['Banco',/\bbanco\b/],
+  ['Peso corporal',/\bpeso corporal\b/]
+];
+
+function gearGroups(gear='') {
+  const normalized=normalize(gear);
+  const groups=equipmentGroups.filter(([,pattern])=>pattern.test(normalized)).map(([label])=>label);
+  return groups.length ? groups : [gear || 'Equipo sin especificar'];
+}
+
+function catalogEntries(excluded) {
+  return Object.entries(CATALOG).filter(([code,exercise])=>code!==excluded && !exercise.hidden);
+}
+
+function catalogRows(entries, mode) {
+  const edit=mode==='edit';
+  const icon=edit?'edit':mode==='replace'?'replace':'plus';
+  return entries.map(([code,e])=>`<button type="button" class="catalog-row" ${edit?`data-act="ex-edit" data-code="${esc(code)}"`:`data-act="choose-exercise" data-value="${esc(code)}"`}>
+    ${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${[e.gear,e.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic(icon,17)}</button>`).join('');
+}
+
+const catalogCount=(shown,total)=>total ? num(shown,0)+' de '+num(total,0)+' ejercicios' : '';
+export function exerciseCatalog(mode, excluded='') {
+  const entries=catalogEntries(excluded);
+  const options=values=>[...new Set(values)].sort((a,b)=>a.localeCompare(b,'es')).map(label=>'<option>'+esc(label)+'</option>').join('');
+  const shown=Math.min(pageSize,entries.length);
+  return `<div data-catalog-mode="${mode}" data-excluded="${esc(excluded)}" data-shown="${shown}">
+    <div class="exercise-filters">
+      <label class="search-field">${ic('search')}<input type="search" id="catalog-search" aria-label="Buscar ejercicio" placeholder="Ejercicio, músculo o equipo"></label>
+      <select id="catalog-muscle" aria-label="Filtrar por grupo muscular"><option value="">Todos los músculos</option>${options(entries.flatMap(([,e])=>muscleGroups(e.muscle)))}</select>
+      <select id="catalog-gear" aria-label="Filtrar por equipo"><option value="">Todo el equipo</option>${options(entries.flatMap(([,e])=>gearGroups(e.gear)))}</select>
+    </div>
+    <p class="form-help catalog-count" role="status" data-catalog-count>${catalogCount(shown,entries.length)}</p>
+    <div class="catalog-options" id="catalog-list">${catalogRows(entries.slice(0,shown),mode)}</div>
+    <p class="empty compact" id="no-matches" ${shown?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p>
+    ${btn('catalog-more','Mostrar más ejercicios','plus','button wide',`aria-controls="catalog-list" ${shown===entries.length?'hidden':''}`)}
+    </div>`;
+}
+
+export function filterCatalog(root, more=false) {
+  const catalog=root.querySelector('[data-catalog-mode]');
+  if(!catalog)return;
+  const {catalogMode,excluded,shown}=catalog.dataset;
+  const query=catalog.querySelector('#catalog-search').value;
+  const terms=(normalize(query).match(/[\p{L}\p{N}]+/gu)||[]).filter(term=>!stopWords.has(term));
+  const muscle=catalog.querySelector('#catalog-muscle').value, gear=catalog.querySelector('#catalog-gear').value;
+  const matched=catalogEntries(excluded).filter(([code,e])=>{
+    if(muscle&&!muscleGroups(e.muscle).includes(muscle))return false;
+    if(gear&&!gearGroups(e.gear).includes(gear))return false;
+    const label=normalize([e.name,e.gear,e.muscle,e.category,e.aliases,openAliases[code]].join(' '));
+    return terms.every(term=>label.includes(term));
+  });
+  const start=more?Number(shown):0, end=Math.min(start+pageSize,matched.length);
+  const list=catalog.querySelector('#catalog-list');
+  const rows=catalogRows(matched.slice(start,end),catalogMode);
+  if(more){
+    list.insertAdjacentHTML('beforeend',rows);
+    list.children[start]?.focus({preventScroll:true});
+    list.children[start]?.scrollIntoView({block:'nearest'});
+  }else list.innerHTML=rows;
+  catalog.dataset.shown=end;
+  catalog.querySelector('[data-catalog-count]').textContent=catalogCount(end,matched.length);
+  catalog.querySelector('#no-matches').hidden=!!end;
+  catalog.querySelector('[data-act="catalog-more"]').hidden=end>=matched.length;
+}
+
+export function exerciseInstructions(code) {
+  if(technique[code])return `<p class="form-help">${esc(technique[code])}</p>`;
+  const instructions=openInstructions[code];
+  return instructions?.length ? `<ol class="exercise-instructions" lang="en">${instructions.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>` : '';
+}
+
 function library(api){
   syncExerciseCatalog(api.state);
-  const entries=Object.entries(CATALOG).filter(([,e])=>!e.hidden);
-  const rows=entries.map(([code,e])=>`<button type="button" class="catalog-row" data-act="ex-edit" data-code="${esc(code)}" ${searchAttributes(e)}>${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${[e.gear,e.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic('edit',17)}</button>`).join('');
-  api.open('Mis ejercicios',btn('ex-new','Crear ejercicio','plus','button exercise-library-create')+exerciseFilters(entries)+rows+`<p class="empty compact" id="no-matches" ${rows?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p>`);
+  api.open('Mis ejercicios',btn('ex-new','Crear ejercicio','plus','button exercise-library-create')+exerciseCatalog('edit'));
 }
 function editor(code,api){
   const creating=!CATALOG[code],e=CATALOG[code]||{name:'',gear:'',muscle:''};
-  api.open(creating?'Crear ejercicio':'Editar ejercicio',`<div id="ex-fields">${technique[code]?`<div class="movement-photo">${e.media?exerciseMedia({code,definition:e},true):`<img src="${photo(code)}" alt="${esc(e.name)}">`}</div><p>${technique[code]}</p>`:''}<label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
+  const instructions=exerciseInstructions(code);
+  const image=e.media||e.openCatalog&&!e.photoCount?exerciseMedia({code,definition:e},true):`<img src="${photo(code)}" alt="${esc(e.name)}">`;
+  api.open(creating?'Crear ejercicio':'Editar ejercicio',`<div id="ex-fields">${(instructions||e.openCatalog)?`<div class="movement-photo">${image}</div>${instructions?`<details class="credits" ${e.openCatalog?'':'open'}><summary>${e.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${instructions}</details>`:''}`:''}<label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
     <label class="field-label">Equipo<input name="gear" maxlength="70" value="${esc(e.gear)}"></label><label class="field-label">Grupo muscular<input name="muscle" maxlength="70" value="${esc(e.muscle)}"></label>
-    ${e.cardio?'':'<label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="'+(e.reps??10)+'"></label>'}<label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
+    ${(e.cardio||e.timed)?'':'<label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="'+(e.reps??10)+'"></label>'}<label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
     ${energyInfo(code,e,api.state)}<label class="field-label">Foto o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
     ${e.media?`<label><input type="checkbox" name="original"> ${e.custom?'Quitar archivo':'Recuperar imágenes originales'}</label>`:''}
     ${creating?'':btn('exercise-progress','Progreso y meta de fuerza','history','button wide',`data-code="${code}"`)}${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${creating?'':btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
@@ -73,7 +163,8 @@ export async function exerciseAction(act,button,api){
   if(act==='ex-edit'){if(CATALOG[code]&&!CATALOG[code].hidden)editor(code,api);else api.toast('Este ejercicio ya no está en el catálogo.');return;}
   if(act==='ex-save'){
     const name=value('name'), gear=value('gear'), muscle=value('muscle'),rate=number('rate');
-    const reps=CATALOG[code]?.cardio?CATALOG[code].reps:number('defaultReps');
+    const current=CATALOG[code];
+    const reps=(current?.cardio||current?.timed)?current.reps:number('defaultReps');
     if(!Number.isSafeInteger(reps)||reps<1){api.toast('Indica las repeticiones iniciales por serie.');return;}
     if(!name||Number.isNaN(rate)){api.toast('Escribe el nombre y una tasa válida o deja la tasa vacía.');return;}
     const file=document.querySelector('#ex-fields [name=file]').files[0], original=document.querySelector('#ex-fields [name=original]')?.checked;

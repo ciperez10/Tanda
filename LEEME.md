@@ -6,9 +6,11 @@ Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda
 
 1. Abre el enlace de Tanda en Safari con conexión. Accede con tu cuenta si el enlace privado te lo pide.
 2. En el menú **Compartir**, elige **Agregar a inicio**. Si aparece **Abrir como app web**, actívalo y toca **Agregar**.
-3. Abre Tanda desde el nuevo icono y espera a ver **Lista sin conexión** en la cabecera. Desde ese momento puedes usarla en modo avión, incluidas las fotos del catálogo.
+3. Abre Tanda desde el nuevo icono y espera a ver **Lista sin conexión** en la cabecera. En modo avión puedes consultar el catálogo y usar las fotos que ya descargaste.
 
 ## Registrar una sesión
+
+En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés y filtrar por músculo y equipo. Las fichas de Free Exercise DB conservan sus nombres e instrucciones originales. Sus fotos se descargan al consultarlas y Tanda guarda las últimas que se abrieron.
 
 En **Entrenar**, toca un ejercicio para editar sus series, el descanso y las notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Toca **Iniciar entrenamiento** y usa la tira de imágenes para cambiar de ejercicio. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs.
 
@@ -47,6 +49,7 @@ La carpeta `dist` contiene la aplicación completa y se puede servir desde un al
 ## Recursos
 
 - La portada es una imagen original generada para Tanda. El catálogo incluye fotografías de [Free Exercise DB](https://github.com/yuhonas/free-exercise-db), publicadas bajo [Unlicense](https://github.com/yuhonas/free-exercise-db/blob/main/LICENSE.md).
+- Para regenerar las fichas y fotos de la biblioteca abierta, usa `node preparar-catalogo.mjs /ruta/al/free-exercise-db` con el archivo fuente de la [revisión importada](https://github.com/yuhonas/free-exercise-db/tree/f00c92c7dcf1216a928a52c3706c7ce8e2f71ed5) descomprimido e ImageMagick disponible.
 - El peso muerto rumano incluye fotogramas de una demostración de Capt. Matthew Holfinger, USMC. [DVIDS](https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift)
 - La sentadilla goblet muestra dos posiciones ilustradas. [Exercise data by RepDB (repdb.co)](https://repdb.co/)
 - La tipografía Barlow Condensed se distribuye con [su licencia OFL](dist/assets/barlow-license.txt).

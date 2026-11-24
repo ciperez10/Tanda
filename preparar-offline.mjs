@@ -15,10 +15,17 @@ async function walk(dir) {
 }
 const files = (await walk(root)).sort();
 const paths = files.map(p => './' + relative(root, p).replaceAll('\\', '/'));
+const isCatalogPhoto = path => path.startsWith('./assets/exercises/open/') && path.endsWith('.webp');
 // Worker changes must install in a fresh cache even when all asset bytes match.
 const hash = createHash('sha256').update(await readFile(fileURLToPath(import.meta.url)));
-for (let i=0; i<files.length; i++) hash.update(paths[i]).update(await readFile(files[i]));
+const photos = createHash('sha256');
+for (let i=0; i<files.length; i++) {
+  const data = await readFile(files[i]);
+  hash.update(paths[i]).update(data);
+  if (isCatalogPhoto(paths[i])) photos.update(paths[i]).update(data);
+}
 const revision = hash.digest('hex').slice(0, 14);
+const photoRevision = photos.digest('hex').slice(0, 14);
 const manifestPath = join(root, 'version.json');
 let previous;
 try { previous = JSON.parse(await readFile(manifestPath, 'utf8')); }
@@ -27,13 +34,35 @@ const version = previous?.revision === revision ? previous.version : (previous?.
 const release = JSON.stringify({version, revision});
 await writeFile(manifestPath, release + '\n');
 await writeFile(join(root, 'version.js'), 'export const release = ' + release + ';\n');
-paths.push('./version.js');
+const shellFiles = paths.filter(path => !isCatalogPhoto(path));
+shellFiles.push('./version.js');
 const worker = [
   'const PREFIX = "tanda-offline:" + self.registration.scope + ":";',
   'const CACHE = PREFIX + ' + JSON.stringify(revision) + ';',
-  'const FILES = ' + JSON.stringify(paths, null, 2) + ';',
+  'const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";',
+  'const PHOTO_CACHE = PHOTO_PREFIX + ' + JSON.stringify(photoRevision) + ';',
+  'const MAX_PHOTOS = 240;',
+  'const FILES = ' + JSON.stringify(shellFiles, null, 2) + ';',
   'const home = new URL("./index.html", self.registration.scope).href;',
+  'const photoDirectory = new URL("./assets/exercises/open/", self.registration.scope).pathname;',
   'const urls = new Set(FILES.map(p => new URL(p, self.registration.scope).href));',
+  'async function catalogPhoto(request, key) {',
+  '  let cache;',
+  '  try {',
+  '    cache = await caches.open(PHOTO_CACHE);',
+  '    const saved = await cache.match(key);',
+  '    if (saved) return saved;',
+  '  } catch { /* The connection can still deliver the image. */ }',
+  '  const response = await fetch(request);',
+  '  if (cache && response.ok && (response.headers.get("Content-Type") || "").startsWith("image/webp")) {',
+  '    try {',
+  '      await cache.put(key, response.clone());',
+  '      const keys = await cache.keys();',
+  '      await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_PHOTOS)).map(old => cache.delete(old)));',
+  '    } catch { /* A full cache leaves the image available while connected. */ }',
+  '  }',
+  '  return response;',
+  '}',
   'self.addEventListener("install", event => {',
   '  event.waitUntil((async () => {',
   '    const cache = await caches.open(CACHE);',
@@ -57,7 +86,9 @@ const worker = [
   '});',
   'self.addEventListener("activate", event => {',
   '  event.waitUntil((async () => {',
-  '    for (const key of await caches.keys()) if (key.startsWith(PREFIX) && key !== CACHE) await caches.delete(key);',
+  '    for (const key of await caches.keys()) {',
+  '      if ((key.startsWith(PREFIX) && key !== CACHE) || (key.startsWith(PHOTO_PREFIX) && key !== PHOTO_CACHE)) await caches.delete(key);',
+  '    }',
   '    await self.clients.claim();',
   '  })());',
   '});',
@@ -69,6 +100,10 @@ const worker = [
   '  const root = new URL("./", self.registration.scope).pathname;',
   '  const isHome = req.mode === "navigate" && [root,root+"index.html"].includes(url.pathname);',
   '  url.search = ""; url.hash = "";',
+  '  if (url.pathname.startsWith(photoDirectory) && url.pathname.endsWith(".webp")) {',
+  '    event.respondWith(catalogPhoto(req, url.href));',
+  '    return;',
+  '  }',
   '  if (isHome || urls.has(url.href)) {',
   '    event.respondWith(caches.open(CACHE).then(async cache => (await cache.match(isHome ? home : url.href)) || fetch(req)));',
   '  }',
@@ -76,4 +111,4 @@ const worker = [
   ''
 ].join('\n');
 await writeFile(join(root, 'sw.js'), worker);
-console.log(paths.length + ' recursos locales · ' + revision);
+console.log(shellFiles.length + ' recursos iniciales · ' + (paths.length + 1 - shellFiles.length) + ' fotos al consultar · ' + revision);

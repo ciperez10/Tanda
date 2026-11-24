@@ -20,31 +20,6 @@ export function muscleGroups(muscle) {
   return matches.length ? matches : [name || 'Sin clasificar'];
 }
 
-export function exerciseFilters(entries) {
-  const groups = [...new Set(entries.flatMap(([, def]) => muscleGroups(def.muscle)))];
-  const options = groups.sort((a, b) => a.localeCompare(b, 'es')).map(name => '<option>' + esc(name) + '</option>').join('');
-  return `<div class="exercise-filters">
-    <label class="search-field">${ic('search')}<input type="search" id="catalog-search" aria-label="Buscar ejercicio" placeholder="Ejercicio, músculo o equipo"></label>
-    <select id="catalog-muscle" aria-label="Filtrar por grupo muscular"><option value="">Todos los músculos</option>${options}</select>
-    </div>`;
-}
-
-export function searchAttributes(def) {
-  return `data-catalog-name="${esc([def.name, def.gear, def.muscle, def.aliases, ...muscleGroups(def.muscle)].join(' '))}" data-catalog-groups="${esc(JSON.stringify(muscleGroups(def.muscle)))}"`;
-}
-
-export function filterCatalog(root) {
-  const terms = normalize(root.querySelector('#catalog-search').value).match(/[\p{L}\p{N}]+/gu) || [];
-  const group = root.querySelector('#catalog-muscle').value;
-  let matches = 0;
-  for (const row of root.querySelectorAll('[data-catalog-name]')) {
-    const name = normalize(row.dataset.catalogName);
-    row.hidden = !terms.every(term => name.includes(term)) || !!group && !JSON.parse(row.dataset.catalogGroups).includes(group);
-    if (!row.hidden) matches++;
-  }
-  root.querySelector('#no-matches').hidden = matches > 0;
-}
-
 export function setResult(item, set) {
   const mode = trackingMode(item);
   if (mode === 'time') return Number.isFinite(set.began) && Number.isFinite(set.finished)
