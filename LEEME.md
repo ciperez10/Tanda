@@ -14,7 +14,7 @@ En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés 
 
 En **Entrenar**, toca un ejercicio para editar sus series, el descanso y las notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Toca **Iniciar entrenamiento** y usa la tira de imágenes para cambiar de ejercicio. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs.
 
-Usa **Iniciar serie** al comenzar el movimiento y **Completar serie** al terminar para medir el tiempo activo. También puedes marcar las series de repeticiones o carga directamente. **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie. **Más** permite reemplazar, reordenar o agrupar ejercicios. En una superserie, Tanda pasa al compañero pendiente antes del descanso.
+La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Usa el cronómetro para medir el tiempo activo. También puedes marcar las series de repeticiones o carga directamente. **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie. **Más** permite reemplazar, reordenar o agrupar ejercicios. En una superserie, Tanda pasa al compañero pendiente antes del descanso.
 
 **Terminar** abre el resumen de las series completadas. Puedes revisar el tiempo activo por ejercicio, anotar las calorías activas de tu reloj o añadir una foto antes de **Guardar entrenamiento**. El dato del reloj sustituye la estimación para esa sesión. El volumen suma la carga externa × las repeticiones de las series que registran ambos datos. **Cancelar entrenamiento** descarta la sesión actual y deja la rutina lista para volver a iniciar, incluso si hay un cronómetro activo. En **Historial → Ejercicio** puedes revisar las sesiones y las series por músculo y equipo para el periodo elegido.
 
@@ -38,9 +38,9 @@ El déficit o superávit estimado aparece en **Calorías del día**. Toca el bal
 
 ## Historial y peso
 
-El calendario está arriba en las cuatro pestañas. En **Historial** toca una fecha para ver ese día o usa el selector junto al título para consultar una semana, un mes o todo el historial. El resumen diario destaca el déficit o superávit total estimado con la comida y el gasto que se usaron para calcularlo. Si el diario es parcial, el balance se marca como provisional. El balance de un periodo suma los días con diario completo, calorías registradas y gasto estimable. Los avances comparan series normales del mismo ejercicio entre sesiones.
+Los siete días del calendario permanecen arriba al deslizar en el teléfono. El contorno coral marca la fecha elegida y los puntos indican días con registros. En **Historial** toca una fecha para ver ese día o usa el selector junto al título para consultar una semana, un mes o todo el historial. El resumen diario destaca el déficit o superávit total estimado e indica qué dato falta cuando está pendiente. Si el diario es parcial, el balance se marca como provisional. El balance de un periodo suma los días con diario completo, calorías registradas y gasto estimable. Los avances comparan series normales del mismo ejercicio entre sesiones.
 
-En **Entrenar → Registrar peso** añade tu peso y, si quieres, adjunta una foto al guardar. En **Historial → Peso** puedes consultar cuánto cambió tu peso, desde qué pesaje se hizo la comparación y la gráfica del periodo. Toca un pesaje para editarlo o su foto para verla en grande.
+En **Entrenar → Registrar peso** añade tu peso y, si quieres, adjunta una foto al guardar. En **Historial → Peso** puedes consultar el cambio y la gráfica del periodo. Con dos pesajes que tengan foto, **Comparar fotos** abre las imágenes lado a lado con su fecha, su peso y la diferencia. Toca un pesaje para editarlo o su foto para verla en grande.
 
 ## Control de hábitos
 

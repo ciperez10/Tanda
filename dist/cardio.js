@@ -89,6 +89,7 @@ function openCardio(api, existing) {
 export async function cardioAction(act,button,api) {
   if (act==='cardio-open') {
     const existing = api.state.history.find(w=>w.id===button.dataset.id);
+    if(button.dataset.id&&existing?.kind!=='cardio')return;
     openCardio(api,existing);
     return;
   }

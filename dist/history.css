@@ -29,12 +29,12 @@
   font-variant-numeric: tabular-nums;
 }
 .history-balance > p:not(.history-balance-reading), .history-balance small { color: var(--muted); font-size: .875rem; }
-.history-energy { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin: 0; }
-.history-energy > div { min-width: 0; padding: 8px 9px; border: 1px solid var(--line); background: var(--bg); border-radius: var(--control-radius); }
+.history-energy { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin: 3px 0; }
+.history-energy > div { min-width: 0; padding-block: 3px; }
 .history-energy dt { color: var(--muted); font-size: .875rem; }
 .history-energy dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere; }
-.history-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 9px; }
-.history-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 10px; overflow-wrap: anywhere; }
+.history-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px 9px; margin-top: 9px; padding: 13px; }
+.history-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; overflow-wrap: anywhere; }
 .history-card > strong { font: 700 clamp(1.35rem,5.3vw,2rem)/1.12 var(--display); font-variant-numeric: tabular-nums; }
 .history-card p { color: var(--muted); font-size: .875rem; }
 .history-improvements, .history-week-detail { margin-top: 11px; padding: 14px; }
@@ -60,7 +60,7 @@
 .journal-day .journal-status { display: inline-block; margin-block: 6px 8px; font-size: .875rem; }
 .journal-day-balance { display: block; color: var(--muted); font-size: .875rem; margin-top: 2px; }
 .journal-day-balance b { color: var(--accent); }
-.journal-energy { padding: 12px; border: 1px solid #57423b; border-radius: var(--control-radius); background: linear-gradient(140deg,#362823,var(--bg) 92%); }
+.journal-energy { padding: 12px; border-radius: var(--control-radius); background: linear-gradient(140deg,#362823,var(--bg) 92%); }
 .journal-day .journal-energy { padding: 0; border: none; background: none; }
 .journal-energy h3 { display: flex; gap: 7px; align-items: center; }
 .journal-energy h3 .ico { color: var(--accent); }
@@ -70,12 +70,16 @@
 .journal-energy-reading small, .journal-energy-parts small { color: var(--muted); font-size: .875rem; }
 .journal-energy-parts { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: stretch; gap: 5px; }
 .journal-energy.pending .journal-energy-parts { grid-template-columns: repeat(2,minmax(0,1fr)); }
-.journal-energy-parts > :is(button,div) { display: grid; gap: 3px; align-content: center; min-width: 0; min-height: 55px; padding: 7px 8px; border-radius: 8px; background: var(--bg); }
+.journal-energy-parts > :is(button,div) { display: grid; gap: 3px; align-content: center; min-width: 0; min-height: 48px; padding: 5px 4px; border-radius: 8px; }
 .journal-energy-parts > :is(button,div) > span { color: var(--muted); font-size: .875rem; line-height: 1.2; }
-.journal-energy-parts > button { border: 1px solid var(--line); background: var(--raised); text-align: start; }
+.journal-energy-parts > button { text-align: start; }
+.journal-energy-parts > button:hover { background: var(--raised); }
 .journal-energy-parts > button .ico { color: var(--accent); }
 .journal-energy-parts b { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
 .journal-energy-minus { align-self: center; color: var(--muted); }
+.journal-balance-note { border-top: 1px solid var(--line); margin-top: 7px; padding-top: 7px; }
+.journal-balance-note p { color: var(--muted); font-size: .875rem; }
+.journal-balance-note .fd-link { color: var(--accent); padding-inline: 0; margin-bottom: -6px; }
 .journal-habit-details { border-top: 1px solid var(--line); margin-top: 6px; }
 .journal-habit-details summary, .journal-weight-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 0; text-align: start; }
 .journal-habit-details summary { list-style: none; cursor: pointer; }

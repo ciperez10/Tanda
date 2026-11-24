@@ -1,4 +1,4 @@
-import { syncExerciseCatalog, CATALOG, ROUTINES, TYPES, addDays, clock, dayKey, decimal, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, trackingMode, uid } from './model.js';
+import { syncExerciseCatalog, CATALOG, ROUTINES, TYPES, addDays, clock, currentWeight, dayKey, decimal, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, totals, trackingMode, uid } from './model.js';
 import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } from './db.js';
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
@@ -19,7 +19,7 @@ import { release } from './version.js';
 import { backupPanel, backupStatusText, createBackups } from './backups.js';
 import { navigateCalendar, selectCalendarDay } from './week-calendar.js';
 import { validHistoryPeriod, validHistoryView } from './daily-history.js';
-import { progressPhotos } from './weight.js';
+import { progressPhotos, weightComparison } from './weight.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', historyPeriod:'week', flash: '' };
@@ -84,17 +84,27 @@ function moveTo(route, replace = false) {
   ui.frame=1; render(); window.scrollTo(0,0);
   app.querySelector('h1[tabindex="-1"]')?.focus({preventScroll:true});
 }
+function focusSessionControl() {
+  app.querySelector('#session-dock .session-dock-body:not([hidden]) .primary')?.focus({preventScroll:true});
+}
 function tick() {
   const a=state?.active, now=Date.now(), elapsed=app.querySelector('[data-elapsed]');
   if (elapsed && a) elapsed.textContent=clock(now-a.started-(a.pausedMs||0));
   const series=app.querySelector('[data-series-timer]');
   if (series) series.textContent=clock(now-Number(series.dataset.seriesTimer));
-  const dock=document.getElementById('rest-dock');
+  const dock=document.getElementById('session-dock');
   if (dock && a) {
-    dock.hidden=!a.restEnd || a.restEnd<=now;
-    if (!dock.hidden) dock.querySelector('[data-rest]').textContent=clock(Math.ceil((a.restEnd-now)/1000)*1000);
-    document.body.classList.toggle('resting',!dock.hidden);
-  } else document.body.classList.remove('resting');
+    const rest=dock.querySelector('#rest-dock'), next=dock.querySelector('#series-dock');
+    const resting=!dock.hasAttribute('data-finished')&&a.restEnd>now;
+    const wasResting=!rest.hidden, previous=wasResting?rest:next;
+    const transfer=wasResting!==resting&&previous?.contains(document.activeElement);
+    rest.hidden=!resting;
+    if(resting)rest.querySelector('[data-rest]').textContent=clock(Math.ceil((a.restEnd-now)/1000)*1000);
+    if(next)next.hidden=resting;
+    dock.hidden=!(resting||next);
+    if(transfer&&!sheet.open)focusSessionControl();
+  }
+  document.body.classList.toggle('session-docked',!!dock&&!dock.hidden);
   const today=dayKey(new Date());
   if (today!==lastDay) {
     if(ui.day===lastDay){ui.day=today;delete ui.habitStart;}
@@ -137,6 +147,7 @@ function repaintSheet() {
   if (!modal) return;
   const customHeader=title=>'<div class="sheet-head"><h2 id="sheet-title">'+esc(title)+'</h2>'+ib('close','close','Cerrar')+'</div>';
   const content=modal.kind==='backups'?customHeader('Copias de seguridad')+backupPanel(ui.backup,ui.backupDownload):
+    modal.kind==='weight-comparison'?customHeader('Comparar fotos')+weightComparison(state,modal):
     modal.kind==='custom'?customHeader(modal.title)+modal.html:sheetContent(state,modal,ui);
   if (!content) { closeSheet(); return; }
   sheet.className=modal.kind==='habit-detail'?'detail-sheet':'';
@@ -310,8 +321,8 @@ async function handle(button) {
     render();
     if(act==='history-day')window.scrollTo(0,0);
     if(focused){
-      const root=app.querySelector('[data-calendar-view="'+calendar+'"]');
-      const control=button.classList.contains('fd-date')?root?.querySelector('.fd-date.selected'):root?.querySelector('[data-act="'+act+'"]');
+      const control=button.classList.contains('fd-date')?app.querySelector('[data-calendar-view="'+calendar+'"] .fd-date.selected'):
+        app.querySelector('[data-calendar-tools="'+calendar+'"] [data-act="'+act+'"]');
       control?.focus({preventScroll:true});
     }
     return;
@@ -528,7 +539,8 @@ async function handle(button) {
     case 'select-exercise':
     case 'jump-exercise':
       await editPlan('active',id,p=>{p.selected=id;});ui.frame=1;
-      if(act==='jump-exercise')moveTo('sesion');else render();return;
+      if(act==='jump-exercise')moveTo('sesion');
+      else {render();if(button.closest('#session-dock'))focusSessionControl();}return;
     case 'unit': await editPlan('active',id,(_,x)=>{if(['kg','lbs'].includes(value)) x.unit=value;});render();return;
     case 'set-type': openSheet({kind:'set-type',context:'active',id,set});return;
     case 'apply-type': if(TYPES[value]) await editRow(modal.id,modal.set,(_,x,t)=>{t.type=value;});redrawDone();return;
@@ -546,10 +558,10 @@ async function handle(button) {
           t.began=Date.now();
           a.restEnd=null;a.restSet=null;
         }
-      });render();app.querySelector('[data-act="complete-series"]')?.focus({preventScroll:true});return;
+      });render();focusSessionControl();return;
     case 'cancel-series':
       await editRow(id,set,(_,x,t)=>{if(!t.done)delete t.began;});
-      render();app.querySelector('[data-act="begin-set"]')?.focus({preventScroll:true});return;
+      render();focusSessionControl();return;
     case 'complete-series':
     case 'toggle-set': {
       let issue='', prev=state.active?.selected;
@@ -564,7 +576,7 @@ async function handle(button) {
       });
       if(state.active?.selected!==prev)ui.frame=1; render();
       if(issue)toast(issue);
-      else if(act==='complete-series')app.querySelector('.series-next .primary')?.focus({preventScroll:true});
+      else if(act==='complete-series')focusSessionControl();
       return;
     }
     case 'open-reserve': openSheet({kind:'reserve',context:'active',id,set});return;
@@ -618,17 +630,27 @@ async function handle(button) {
       await change(s=>{const a=s.active;if(a?.ended!=null){a.pausedMs=(a.pausedMs||0)+Date.now()-a.ended;a.ended=null;}});
       moveTo('sesion',true);return;
     case 'workout-energy': {
-      const a=state.active;if(a?.ended==null)return;
-      featureAPI.open('Calorías activas',`<p class="sheet-help">Introduce el total de calorías activas que registró tu reloj o aplicación para esta sesión.</p>
-        <form><label class="field-label">Calorías activas (kcal)<input name="kcal" type="number" min="0" step="1" required value="${a.manualKcal??''}"></label>
-        ${btn('workout-energy-save','Guardar calorías','check','button primary wide',`data-id="${a.id}"`)}
-        ${a.manualKcal!=null?btn('workout-energy-reset','Usar cálculo automático','','button wide',`data-id="${a.id}"`):''}</form>`);return;
+      const a=id?state.history.find(w=>w.id===id&&w.kind!=='cardio'):state.active;
+      if(a?.ended==null)return;
+      const manual=id?(a.kcalSource==='manual'?a.activeKcal:null):a.manualKcal;
+      const attrs=`data-id="${esc(a.id)}" data-context="${id?'record':'active'}"`;
+      featureAPI.open('Calorías activas',`<p class="sheet-help">${id?esc(a.name)+' · ':''}Introduce las calorías activas de esta sesión registradas por tu reloj o aplicación.</p>
+        <form><label class="field-label">Calorías activas (kcal)<input name="kcal" type="number" inputmode="numeric" min="0" step="1" required value="${Number.isFinite(manual)?manual:''}"></label>
+        ${btn('workout-energy-save','Guardar calorías','check','button primary wide',attrs)}
+        ${manual!=null?btn('workout-energy-reset','Usar cálculo automático','','button wide',attrs):''}</form>`);return;
     }
     case 'workout-energy-save':
     case 'workout-energy-reset': {
       const kcal=act==='workout-energy-save'?button.form.elements.kcal.valueAsNumber:null;
-      if(kcal!==null&&(!button.form.reportValidity()||!Number.isSafeInteger(kcal)))return;
+      if(kcal!==null&&(!button.form.reportValidity()||!Number.isSafeInteger(kcal)||kcal<0))return;
       await change(s=>{
+        if(context==='record'){
+          const w=s.history.find(record=>record.id===id&&record.kind!=='cardio');
+          if(!w)return;
+          w.activeKcal=w.kcal=kcal??totals(w,w.bodyKg??currentWeight(s,w.day)??s.settings.bodyKg).activeKcal;
+          if(kcal===null)delete w.kcalSource;else w.kcalSource='manual';
+          return;
+        }
         if(s.active?.id!==id||s.active.ended==null)return;
         if(kcal===null)delete s.active.manualKcal;else s.active.manualKcal=kcal;
       });redrawDone();return;
@@ -657,9 +679,16 @@ async function handle(button) {
     case 'weight-history':
       if(day)selectCalendarDay(ui,'historial',day);
       ui.historyTab='weight';ui.historyPeriod='month';ui.historyWeightLimit=8;moveTo('historial');return;
-    case 'history-food-day':
-      selectCalendarDay(ui,'comida',day);moveTo('comida');return;
+    case 'history-food-day': {
+      if(!selectCalendarDay(ui,'comida',day))return;
+      moveTo('comida');
+      if(button.dataset.complete==='meal')return foodAction('food-add',{dataset:{}},featureAPI);
+      if(button.dataset.complete==='kcal')return foodAction('food-gaps',{dataset:{nutrient:'kcal'}},featureAPI);
+      return;
+    }
     case 'history-habit-day': selectCalendarDay(ui,'habitos',day);moveTo('habitos');return;
+    case 'history-compare':
+      openSheet({kind:'weight-comparison',before:button.dataset.before,after:button.dataset.after});return;
     case 'history-photo': {
       const record=progressPhotos(state).find(w=>w.id===id);
       if(!record)return;
@@ -717,6 +746,15 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.dataset.field==='weight-compare-date'&&modal?.kind==='weight-comparison'){
+    const side=n.name;
+    if(side!=='before'&&side!=='after')return;
+    modal[side]=n.value;
+    const scroll=sheet.scrollTop;
+    repaintSheet();sheet.scrollTop=scroll;
+    sheet.querySelector(`select[name="${side}"]`)?.focus({preventScroll:true});
+    return;
+  }
   if(n.dataset.field==='history-period'){
     if(!validHistoryPeriod(n.value))return;
     ui.historyPeriod=n.value;ui.historyPage=0;ui.historyWeightLimit=8;ui.historyWeekOpen=false;

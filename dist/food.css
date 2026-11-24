@@ -59,16 +59,17 @@
 .fd-energy-main { min-width: 0; }
 .fd-energy-value { color: var(--accent); line-height: 1; font-variant-numeric: tabular-nums; }
 .fd-energy-value strong { font: 700 clamp(2.5rem, 13vw, 4.5rem)/.9 var(--display); letter-spacing: -.035em; }
-.fd-energy-value span { font-weight: 650; }
-.fd-energy-status { margin-top: 4px; font-size: .9375rem; font-weight: 600; }
+.fd-energy-unit { font-weight: 650; }
+.fd-energy-prefix, .fd-energy-suffix { color: var(--text); font-size: .9375rem; font-weight: 600; line-height: 1.3; }
+.fd-energy-prefix { display: block; margin-bottom: 4px; }
 .fd-energy-pending { max-width: 25ch; font: 700 clamp(1.55rem, 6vw, 2.25rem)/1.03 var(--display); }
 .fd-energy-main[data-calorie-status="reached"] .fd-energy-value { color: var(--green); }
 .fd-energy-main[data-calorie-status="over"] .fd-energy-value { color: #f2a5a1; }
 .calorie-overview:has([data-calorie-status="reached"]) { --meter-fill: var(--green); }
 .calorie-overview:has([data-calorie-status="over"]) { --meter-fill: #f2a5a1; }
 .calorie-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 8px; margin: 0; }
-.calorie-grid > div { min-width: 0; padding-left: 12px; border-left: 1px solid #59494a; }
-.calorie-grid > div:first-child { padding-left: 0; border-left: none; }
+.calorie-grid > div { min-width: 0; padding-inline-start: 6px; }
+.calorie-grid > div:first-child { padding-inline-start: 0; }
 .calorie-grid dt { font-size: .875rem; color: var(--muted); }
 .calorie-grid dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: .9375rem; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
 .calorie-overview > .button { min-height: 48px; }

@@ -43,15 +43,16 @@ export function navigateCalendar(ui,act,day,today=dayKey(new Date())) {
 
 export function weekCalendar({key,start,today,label,actions,view,classes='',status}) {
   const [previous,reset,next,select]=actions;
+  const weekdays=['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'];
   const days=Array.from({length:7},(_,i)=>{
     const date=addDays(start,i), day=dayKey(date), mark=status(day);
     const selected=day===key;
-    return `<button type="button" class="fd-date ${selected?'selected':''} ${day>today?'future':''}" data-act="${select}" data-day="${day}" aria-pressed="${selected}" ${day===today?'aria-current="date"':''} aria-label="${esc(calendarDate(date,true)+(mark.label?', '+mark.label:''))}"><small>${['Dom','Lun','Mar','Mié','Jue','Vie','Sáb'][date.getDay()]}</small><b class="fd-ring ${mark.ring}">${date.getDate()}${mark.check?`<i aria-hidden="true">${ic('check',12)}</i>`:''}</b></button>`;
+    return `<button type="button" class="fd-date ${selected?'selected':''} ${day>today?'future':''}" data-act="${select}" data-day="${day}" aria-pressed="${selected}" ${day===today?'aria-current="date"':''} aria-label="${esc(calendarDate(date,true)+(mark.label?', '+mark.label:''))}">
+      <small>${day===today?'Hoy':weekdays[date.getDay()]}</small><b>${date.getDate()}</b>${mark.recorded?`<span class="calendar-dot ${mark.tone?`calendar-dot-${mark.tone}`:''}" aria-hidden="true"></span>`:''}</button>`;
   }).join('');
   const range=`${shortDate(start)} – ${shortDate(addDays(start,6))}`;
-  return `<section class="week-calendar ${classes}" data-calendar-view="${view}" aria-label="${label}">
-    <div class="fd-week"><label class="calendar-range">${ic('calendar',16)}<span>${range}</span>
+  return `<div class="fd-week" data-calendar-tools="${view}"><label class="calendar-range">${ic('calendar',16)}<span>${range}</span>
       <input type="date" data-field="calendar-date" data-view="${view}" value="${key}" aria-label="Elegir fecha"></label>
       <div class="calendar-controls" role="group" aria-label="Cambiar semana">${ib(previous,'left','Semana anterior')}${btn(reset,'Hoy')}${ib(next,'right','Semana siguiente')}</div>
-    </div><div class="fd-dates">${days}</div></section>`;
+    </div><section class="week-calendar ${classes}" data-calendar-view="${view}" aria-label="${label}"><div class="fd-dates">${days}</div></section>`;
 }

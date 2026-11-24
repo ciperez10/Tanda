@@ -359,32 +359,43 @@
   border-bottom: 1px solid var(--line);
 }
 
-.series-next {
+.session-dock {
+  position: fixed;
+  z-index: 5;
+  inset-inline: max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right));
+  bottom: var(--nav-space,22px);
+  max-width: 500px;
+  margin-inline: auto;
+  padding: 8px 10px;
+  border: 1px solid #5a4b45;
+  border-radius: 17px;
+  background: #24252df7;
+  box-shadow: 0 10px 32px #0008;
+  backdrop-filter: blur(16px);
+}
+
+.session-dock-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "label action";
   align-items: center;
-  gap: 6px 12px;
-  margin-top: 12px;
-  padding: 12px;
-  border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line));
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 7%, var(--panel));
+  gap: 4px 8px;
 }
-
-.series-next .button {
+.session-dock-body > :first-child { grid-area: label; overflow-wrap: anywhere; }
+.session-dock-body > .primary {
+  grid-area: action;
   min-height: 46px;
-  padding-inline: 10px;
+  padding-inline: 9px;
 }
-
-.series-next.timing {
-  border-color: #496474;
-  background: #22303a;
+.series-next.timing, #rest-dock { grid-template-areas: "extra extra" "label action"; }
+.rest-adjustments { grid-area: extra; display: flex; justify-content: end; gap: 6px; }
+.rest-adjustments .button { min-width: 52px; min-height: 44px; }
+.session-docked { --session-dock-space: 142px; }
+.session-docked .session-page {
+  padding-bottom: calc(var(--nav-space,0px) + var(--session-dock-space));
 }
-
-.series-next.series-finished {
-  border-color: #405a4f;
-  background: #21302b;
-}
+.session-docked #toast { bottom: calc(var(--nav-space,0px) + var(--session-dock-space)); }
+.session-docked .set-row input { scroll-margin-bottom: calc(var(--nav-space,0px) + var(--session-dock-space)); }
 
 .series-next-label {
   display: grid;
@@ -406,7 +417,8 @@
 }
 
 .series-cancel {
-  grid-column: 1 / -1;
+  grid-area: extra;
+  justify-self: start;
   min-height: 44px;
   color: var(--muted);
   font-size: .875rem;
@@ -595,10 +607,6 @@
 }
 
 @media (max-width: 360px) {
-  .series-next {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
   .plan-set {
     gap: 4px;
     padding: 5px;
@@ -616,8 +624,4 @@
     padding: 12px;
   }
 
-  .week-calendar .fd-ring {
-    width: 30px;
-    height: 30px;
-  }
 }

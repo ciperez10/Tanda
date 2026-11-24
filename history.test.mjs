@@ -3,7 +3,7 @@ import test from 'node:test';
 import {dayOverview,historyPage,historyRange,periodOverview,recordedDates} from './dist/daily-history.js';
 import {foodPage} from './dist/food.js';
 import {initialState} from './dist/model.js';
-import {weightOverview} from './dist/weight.js';
+import {weightComparison,weightOverview,weightPhotoPair} from './dist/weight.js';
 
 test('historial une fechas reales y distingue cantidades pendientes y registros cero',()=>{
   const s=initialState(),key='2025-03-04';
@@ -43,6 +43,9 @@ test('el balance del periodo empareja comida completa y gasto del mismo día',()
   assert.equal(daily.match(/1,220 kcal/g)?.length,1);
   assert.match(foodPage(s,{foodDay:partial}),/Déficit calórico total del día<\/span>[\s\S]*?<strong>1,645 kcal<\/strong>/);
   assert.match(historyPage(s,{historyPeriod:'day',historyDay:full}),/Superávit calórico total del día<\/h3>[\s\S]*?<strong>108 kcal<\/strong><small>Estimado<\/small>/);
+  assert.match(historyPage(s,{historyPeriod:'day',historyDay:unknown}),/Faltan calorías en una o más comidas[\s\S]*data-complete="kcal"/);
+  s.history[1].name='Sesión de fuerza';
+  assert.match(historyPage(s,{historyPeriod:'day',historyDay:pending}),/Faltan las calorías activas de Sesión de fuerza[\s\S]*data-act="workout-energy" data-id="gasto-pendiente"/);
   const range=historyRange('week',full,partial,'2025-03-07');
   assert.deepEqual(range,{start:partial,end:'2025-03-07'});
   const result=periodOverview(s,range);
@@ -64,4 +67,21 @@ test('la variación de un pesaje usa el anterior y excluye pesajes de después d
   assert.equal(none.change,null);
   assert.equal(none.latestKnown.kg,82.5);
   assert.equal(weightOverview(s,'2025-04-01','2025-04-30').change,.5);
+});
+
+test('comparar fotos usa dos pesajes distintos del periodo si están disponibles',()=>{
+  const s=initialState();
+  s.settings.unit='kg';
+  s.weights={'2025-03-01':84,'2025-03-04':82.5,'2025-04-01':83,'2025-04-05':82};
+  s.weightPhotos={'2025-03-01':'first'};
+  assert.equal(weightPhotoPair(s,'2025-03-01','2025-03-31'),null);
+  Object.assign(s.weightPhotos,{'2025-03-04':'second','2025-04-01':'third'});
+  const march=weightPhotoPair(s,'2025-03-01','2025-03-31');
+  assert.deepEqual(march,{before:'2025-03-01',after:'2025-03-04'});
+  assert.deepEqual(weightPhotoPair(s,'2025-04-01','2025-04-30'),{before:'2025-03-01',after:'2025-04-01'});
+  const compared=weightComparison(s,march);
+  assert.match(compared,/Bajaste 1.5 kg/);
+  assert.match(compared,/data-photo="first"/);
+  assert.match(compared,/data-photo="second"/);
+  assert.doesNotMatch(compared,/data-photo="third"/);
 });

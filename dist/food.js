@@ -74,13 +74,13 @@ export function sumNutrition(entries) {
   }
   return total;
 }
-const ringInfo = {
-  partial:['Parcial','Hay comidas registradas. Falta confirmar el día para incluirlo en la media.'],
+const calendarInfo = {
+  partial:['Azul','Hay comidas registradas. Falta confirmar el día para incluirlo en la media.'],
   green:['Verde','Hasta 100 kcal por encima de tu objetivo, incluidos los días por debajo de la meta.'],
   yellow:['Amarillo','Más de 100 y hasta 200 kcal por encima de tu objetivo.'],
   red:['Rojo','Más de 200 kcal por encima de tu objetivo.'],
-  empty:['Punteado','No se registraron comidas ese día.'],
-  unknown:['Gris continuo','Hay comidas registradas y falta una meta o un total de calorías para compararlas.']
+  empty:['Sin punto','Todavía no hay registros de comida ni agua.'],
+  unknown:['Gris','Hay agua o comidas registradas, con datos pendientes para comparar con la meta.']
 };
 export function foodRing(entries,goal) {
   if(!entries.length)return 'empty';
@@ -97,8 +97,8 @@ function foodStreak(s,key) {
   while(diary(s,dayKey(date)).entries.length){days++;date=addDays(date,-1);}
   return days;
 }
-function ringLegend(){
-  return `<p class="sheet-help">El anillo compara lo que registraste con la meta de calorías vigente para esa fecha.</p><ul class="fd-legend">${Object.entries(ringInfo).map(([key,[name,help]])=>`<li><i class="fd-ring fd-ring-${key}"></i><span><strong>${name}</strong><small>${help}</small></span></li>`).join('')}</ul>`;
+function foodCalendarLegend(){
+  return `<p class="sheet-help">El punto marca un día con registros. Su color indica el estado del diario y de la meta de calorías.</p><ul class="fd-legend">${Object.entries(calendarInfo).map(([key,[name,help]])=>`<li><i class="calendar-dot calendar-dot-${key}" aria-hidden="true"></i><span><strong>${name}</strong><small>${help}</small></span></li>`).join('')}</ul>`;
 }
 function progress(value,target,label,u) {
   if(!Number.isFinite(value)||!Number.isFinite(target)||target<=0)return '';
@@ -116,8 +116,8 @@ function calorieOverview(reading,goal,sessions,key,day){
   const remaining=goalDelta(consumed,goal.kcal);
   const hasBurn=sessions.some(w=>Number.isFinite(w.activeKcal)&&w.activeKcal>=0);
   const metric=(label,value)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`;
-  const headline=remaining!=null?`<p class="fd-energy-value"><strong>${num(Math.abs(remaining))}</strong> <span>kcal</span></p>
-    <p class="fd-energy-status">${remaining===0?'Meta alcanzada':remaining<0?'Sobre tu meta':'Restantes de tu meta'}</p>`:
+  const headline=remaining!=null?`<p class="fd-energy-value"><span class="fd-energy-prefix">${remaining===0?'Meta alcanzada':remaining<0?'Pasaste tu meta por':'Te quedan'}</span>
+    <strong>${num(Math.abs(remaining))}</strong> <span class="fd-energy-unit">kcal</span>${remaining>0?' <span class="fd-energy-suffix">para tu meta</span>':''}</p>`:
     `<p class="fd-energy-pending">${reading.missing?'Total de calorías pendiente':'Configura tu meta de calorías'}</p>`;
   const logged=reading.value==null?'Pendientes':unit(reading.value,'kcal')+(reading.missing?' · parcial':'');
   const exercise=hasBurn?unit(goal.knownBurn,'kcal')+(goal.burned==null?' · parcial':''):sessions.length?'Pendientes':'Sin sesión';
@@ -176,8 +176,10 @@ function energyBalance(day,consumed,goal){
 export function foodPage(s,ui){
   const dates=calendarState(ui,'comida'), {key,today}=dates;
   const calendar=weekCalendar({...dates,status:k=>{
-    const record=diary(s,k), h=record.entries.length&&!record.complete?'partial':foodRing(record.entries,nutritionDay(s,k).kcal);
-    return {ring:'fd-ring-'+h,label:ringInfo[h][1]};
+    const record=diary(s,k);
+    const h=record.entries.length?(record.complete?foodRing(record.entries,nutritionDay(s,k).kcal):'partial'):
+      record.water!=null?'unknown':'empty';
+    return {recorded:h!=='empty',tone:h,label:calendarInfo[h][1]};
   }});
   const day=diary(s,key),goal=nutritionDay(s,key),streak=foodStreak(s,key);
   const readings=Object.fromEntries(essentials.map(([id])=>[id,nutritionReading(day.entries,id)]));
@@ -410,7 +412,7 @@ export async function foodAction(act,button,api){
       await changeFood(api,lib=>{const d=makeDay(lib,key);if(key<=dayKey(new Date())&&d.entries.length)d.complete=complete;});
       api.render();return;
     }
-    case 'food-legend':api.open('Colores de los anillos',ringLegend());return;
+    case 'food-legend':api.open('Colores del calendario',foodCalendarLegend());return;
     case 'food-streak':{
       const n=foodStreak(api.state,key);
       api.open('Racha de alimentación',`<p class="sheet-help">${n} ${n===1?'día consecutivo':'días consecutivos'} con comidas registradas. Cada fecha con al menos una comida suma un día. Si hoy todavía no has registrado comidas, la racha de ayer sigue activa hasta terminar el día.</p>`);return;

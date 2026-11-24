@@ -36,7 +36,7 @@ export function itemList(items, active) {
 function trainingCalendar(history,dates){
   const trained=new Set(history.map(w=>w.day));
   return weekCalendar({...dates,classes:'training-calendar',status:day=>({
-      ring:trained.has(day)?'train-checked':'fd-ring-empty',check:trained.has(day),
+      recorded:trained.has(day),
       label:trained.has(day)?'entrenamiento registrado':day<=dates.today?'sin entrenamiento registrado':''
     })});
 }
@@ -104,29 +104,15 @@ export function sessionGuidance(state,item) {
   const use=rec.applicable && pendingWork(item).length?btn('use-for-today','Usar para hoy','check','button small',`data-id="${esc(item.id)}"`):'';
   return `<div class="session-guidance"><small>Última sesión${last?' · '+shortDate(parseDay(last.day)):''}</small><p>${previous||'Primer registro de este ejercicio'}</p><small>Objetivo de hoy</small><strong>${suggestion}</strong>${use}<details><summary>Por qué se sugiere</summary><p>${esc(rec.reason)}</p></details></div>`;
 }
-function setsPanel(state,item) {
+function setsPanel(state,item,running,next) {
   const attrs=`data-id="${item.id}"`, mode=trackingMode(item), tracking=TRACKING[mode];
-  const active=state.active, running=runningSeries(active), ownTimer=running?.item===item;
-  const completed=item.sets.filter(s=>s.done).length, next=ownTimer?running.set:item.sets.find(s=>!s.done);
-  const index=active.items.indexOf(item), other=[...active.items.slice(index+1),...active.items.slice(0,index)].find(x=>x.sets.some(set=>!set.done));
+  const active=state.active, completed=item.sets.filter(s=>s.done).length;
   const fieldCount=tracking.load&&tracking.reps?2:1;
-  const nextAttrs=attrs+` data-set="${next?.id||''}"`;
-  const n=item.sets.indexOf(next)+1;
-  const start=next && (ownTimer?btn('complete-series','Completar serie '+n,'check','button primary',nextAttrs)
-    :btn('begin-set','Iniciar serie '+n,'play','button primary',nextAttrs));
   const last=active.items.flatMap(x=>x.sets.filter(t=>t.done).map(t=>({item:x,set:t}))).sort((a,b)=>(b.set.finished||0)-(a.set.finished||0))[0];
   const reserve=last && trackingMode(last.item)==='load-reps' && last.set.rir==null && !running
     ? btn('open-reserve','Anotar esfuerzo','edit','button small',`data-id="${last.item.id}" data-set="${last.set.id}" title="${esc(exerciseDef(last.item).name)}"`) : '';
   return `<section class="panel sets-panel" style="--set-fields:${fieldCount}">
     <div class="panel-title"><div><h2>Series</h2><p class="series-count">${completed} de ${item.sets.length} completas</p></div>${tracking.load?`<div class="segmented" role="group" aria-label="Unidad de peso">${['lbs','kg'].map(u=>`<button type="button" data-act="unit" ${attrs} data-value="${u}" class="${item.unit===u?'on':''}" aria-pressed="${item.unit===u}">${u}</button>`).join('')}</div>`:`<span class="series-mode">${tracking.label}</span>`}</div>
-    <div class="series-next ${ownTimer?'timing':completed===item.sets.length&&completed?'series-finished':''}">
-    ${running&&!ownTimer?`<p>Serie en curso en ${esc(exerciseDef(running.item).name)}</p>${btn('select-exercise','Volver al cronómetro','timer','button primary',`data-id="${running.item.id}"`)}`
-      :next?`<div class="series-next-label"><span>${ownTimer?'Tiempo activo':'Siguiente serie'}</span><strong ${ownTimer?`data-series-timer="${next.began}" role="timer"`:''}>${ownTimer?clock(Date.now()-next.began):'Serie '+n+' de '+item.sets.length}</strong>
-      ${tracking.time&&next.targetSeconds?`<small>Objetivo ${clock(next.targetSeconds*1000)}</small>`:''}</div>${start}
-      ${ownTimer?btn('cancel-series','Cancelar cronómetro','','series-cancel',nextAttrs):''}`
-      :other?`<p>Completaste este ejercicio</p>${btn('select-exercise','Siguiente ejercicio','play','button primary',`data-id="${other.id}"`)}<small>${esc(exerciseDef(other).name)}</small>`
-      :completed?`<p>Series completadas</p>${btn('finish','Terminar entrenamiento','check','button primary',`data-id="${esc(active.id)}"`)}`:'<p>Añade una serie para registrar este ejercicio.</p>'}
-    </div>
     <div class="set-grid set-head"><span>Serie</span>${tracking.load?`<span>Carga (${item.unit})</span>`:''}${tracking.reps?'<span>Rep.</span>':''}
     ${tracking.time?'<span>Tiempo</span>':''}<span class="sr">Completada</span></div>
     ${item.sets.map((s,i)=>{const a=`${attrs} data-set="${s.id}"`;
@@ -142,12 +128,43 @@ function setsPanel(state,item) {
     }).join('')}
     <div class="series-extras">${btn('add-set','Añadir serie','plus','button small',attrs)}${reserve}</div></section>`;
 }
+function seriesControl(a,item,running,next,finished){
+  const primary='button primary';
+  if(finished)return `<strong>Series completadas</strong>${btn('finish','Terminar entrenamiento','check',primary,`data-id="${esc(a.id)}"`)}`;
+  if(running&&running.item!==item)return `<div class="series-next-label"><span>Serie en curso</span><strong>${esc(exerciseDef(running.item).name)}</strong></div>
+    ${btn('select-exercise','Volver al cronómetro','timer',primary,`data-id="${running.item.id}"`)}`;
+  if(next){
+    const attrs=`data-id="${item.id}" data-set="${next.id}"`, n=item.sets.indexOf(next)+1;
+    const target=TRACKING[trackingMode(item)].time&&next.targetSeconds?`<small>Objetivo ${clock(next.targetSeconds*1000)}</small>`:'';
+    const label=running?`<span>Serie ${n} · Tiempo activo</span><strong data-series-timer="${next.began}" role="timer">${clock(Date.now()-next.began)}</strong>`:
+      `<strong>Serie ${n} de ${item.sets.length}</strong>`;
+    return `<div class="series-next-label">${label}${target}</div>
+      ${running?btn('complete-series','Completar serie','check',primary,attrs):btn('begin-set','Iniciar serie','play',primary,attrs)}
+      ${running?btn('cancel-series','Cancelar cronómetro','','series-cancel',attrs):''}`;
+  }
+  const index=a.items.indexOf(item);
+  const other=[...a.items.slice(index+1),...a.items.slice(0,index)].find(x=>x.sets.some(set=>!set.done));
+  return other?`<div class="series-next-label"><span>Siguiente</span><strong>${esc(exerciseDef(other).name)}</strong></div>
+    ${btn('select-exercise','Siguiente ejercicio','play',primary,`data-id="${other.id}"`)}`:'';
+}
+function sessionDock(a,item,running,next,finished){
+  const series=seriesControl(a,item,running,next,finished), resting=!finished&&a.restEnd>Date.now();
+  return `<aside id="session-dock" class="session-dock" aria-label="Controles de la sesión" ${finished?'data-finished':''} ${!resting&&!series?'hidden':''}>
+    ${series?`<div id="series-dock" class="session-dock-body series-next ${running?.item===item?'timing':''}" ${resting?'hidden':''}>${series}</div>`:''}
+    <div id="rest-dock" class="session-dock-body" ${resting?'':'hidden'}>
+      <div class="series-next-label"><span>Descanso</span><strong data-rest role="timer">00:00</strong></div>
+      ${btn('skip-rest','Omitir descanso','play','button primary')}
+      <div class="rest-adjustments" role="group" aria-label="Ajustar descanso">${btn('adjust-rest','−15 s','','button small','data-value="-15" aria-label="Restar 15 segundos"')}
+        ${btn('adjust-rest','+15 s','','button small','data-value="15" aria-label="Sumar 15 segundos"')}</div></div></aside>`;
+}
 function session(s,ui) {
   const a=s.active, item=a.items.find(x=>x.id===a.selected)||a.items[0];
   const workout=`data-id="${esc(a.id)}"`;
   const series=counts(a.items).sets, done=a.items.reduce((n,x)=>n+x.sets.filter(set=>set.done).length,0);
+  const finished=series>0&&done===series, running=runningSeries(a);
+  const next=running?.item===item?running?.set:item?.sets.find(set=>!set.done);
   const def=item&&exerciseDef(item);
-  const tools=`<div class="session-tools"><span class="timer-label" aria-label="Duración de la sesión">${ic('timer',18)}<b data-elapsed>${clock(Date.now()-a.started-(a.pausedMs||0))}</b></span>${btn('finish','Terminar','check','button',workout)}</div>`;
+  const tools=`<div class="session-tools"><span class="timer-label" aria-label="Duración de la sesión">${ic('timer',18)}<b data-elapsed>${clock(Date.now()-a.started-(a.pausedMs||0))}</b></span>${finished?'':btn('finish','Terminar','check','button',workout)}</div>`;
   return `${pageHeading(a.name,{before:btn('home','Entrenar','left','back-link'),actions:tools,className:'session-head'})}
     <div class="panel session-progress">
       <div class="session-completion"><div><span>Progreso de la sesión</span><strong>${done} de ${series} series</strong></div><progress max="${series||1}" value="${done}" aria-label="Progreso del entrenamiento"></progress></div>
@@ -157,13 +174,12 @@ function session(s,ui) {
       <div class="detail-date">Ejercicio ${a.items.indexOf(item)+1} de ${a.items.length}${item.group?' · Superserie':''}</div>
       <h2>${esc(def.name)}</h2><p class="exercise-caption">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></section>
       ${carousel(a)}
-      <div class="session-grid">${setsPanel(s,item)}<section class="panel current-exercise"><h2 class="technique-title">Técnica y ajustes</h2>${movement(item,ui.frame)}<div class="exercise-info">
+      <div class="session-grid">${setsPanel(s,item,running,next)}<section class="panel current-exercise"><h2 class="technique-title">Técnica y ajustes</h2>${movement(item,ui.frame)}<div class="exercise-info">
       ${item.notes?`<div class="session-notes"><h3>Mis notas</h3><p>${esc(item.notes)}</p></div>`:''}
       ${actions(item,'active')}${trackingMode(item)==='load-reps'?`<details class="credits session-advice"><summary>Última sesión y objetivo</summary>${sessionGuidance(s,item)}
         ${btn('exercise-progress','Configurar equipo','gear','button small',`data-code="${esc(item.code)}" data-equipment="1"`)}</details>`:''}</div></section></div>`:
     emptyState('train','Añade tu primer ejercicio','Elige un ejercicio para registrar tus series.',btn('catalog','Elegir ejercicio','plus','button primary','data-context="active"'))}
-    <div class="rest-dock" id="rest-dock" ${!a.restEnd||a.restEnd<=Date.now()?'hidden':''}><div class="rest-title">${ic('moon',21)}<span>Descanso<b data-rest>00:00</b></span></div>
-    <button type="button" data-act="adjust-rest" data-value="-15" aria-label="Restar 15 segundos">−15 s</button><button type="button" data-act="adjust-rest" data-value="15" aria-label="Sumar 15 segundos">+15 s</button><button type="button" class="rest-skip" data-act="skip-rest" aria-label="Omitir descanso">Omitir</button></div>`;
+    ${sessionDock(a,item,running,next,finished)}`;
 }
 function metrics(m,unit) {
   return `<dl class="metrics">${[['timer','Duración',duration(m.ms)],['train','Volumen',Number.isFinite(m.volume)?num(fromKg(m.volume,unit))+' '+unit:'Pendiente'],['layers','Series',m.sets??'Pendientes'],['fire','Calorías activas',m.kcal==null?'Pendientes':num(m.kcal,0)+' kcal']].map(([icon,label,value])=>`<div><dt>${ic(icon,16)}<span>${label}</span></dt><dd>${value}</dd></div>`).join('')}</dl>`;
@@ -201,7 +217,7 @@ function recordPage(s,w) {
   const viewFood=btn('history-food-day','Ver día en Comida','meal','button small record-food-link',`data-day="${esc(w.day)}"`);
   if(w.kind==='cardio') return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${parseDay(w.day).toLocaleDateString('es-DO',{dateStyle:'long'})}</div>${cardioDetails(w)}${viewFood}${btn('delete-record','Eliminar entrenamiento','trash','text-danger wide',`data-id="${w.id}"`)}</section></div>`;
   return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
-    ${viewFood}
+    <div class="summary-energy-actions">${btn('workout-energy',w.kcalSource==='manual'?'Editar calorías':'Anotar calorías activas','edit','button small',`data-id="${esc(w.id)}"`)}${viewFood}</div>
     ${sessionGains(s,w)}<h2>Series completadas</h2><div class="record-exercises">${grouped(w.items).map(group=>`<div class="exercise-block ${group.length>1?'super':''}">${group.length>1?'<div class="group-label">Superserie</div>':''}${group.map(x=>`<button class="record-exercise" data-act="exercise-progress" data-code="${esc(x.code)}">${exerciseMedia(x)}<div><strong>${esc(exerciseDef(x).name)}</strong><small>${trackingMode(x)==='load-reps'?loadModes[x.loadMode||'standard']:TRACKING[trackingMode(x)].label}</small>${x.sets.map((t,i)=>`<small>${i+1}. ${(TYPES[t.type]||TYPES.normal).name} · ${setResult(x,t)}</small>`).join('')}</div></button>`).join('')}</div>`).join('')}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
 }
 export function page(s,route,arg,ui) {

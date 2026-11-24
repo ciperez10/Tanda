@@ -56,6 +56,32 @@ function chart(points,unit) {
 
 const weightDate=key=>shortDate(parseDay(key))+' '+parseDay(key).getFullYear();
 
+export function weightPhotoPair(state,start,end) {
+  const photos=weighings(state).filter(point=>point.photo);
+  if(photos.length<2)return null;
+  const inPeriod=photos.filter(point=>point.day>=start&&point.day<=end);
+  const choices=inPeriod.length>=2?inPeriod:photos;
+  return {before:choices[0].day,after:choices.at(-1).day};
+}
+
+export function weightComparison(state,selection) {
+  const photos=weighings(state).filter(point=>point.photo);
+  const before=photos.find(point=>point.day===selection.before), after=photos.find(point=>point.day===selection.after);
+  if(!before||!after||before.day>=after.day)return '<p class="sheet-help">Elige dos pesajes con foto disponibles.</p>';
+  const unit=state.settings.unit;
+  const panel=(point,label,name,choices)=>`<figure class="weight-comparison-card">
+    <label>${label}<select name="${name}" data-field="weight-compare-date">${choices.map(choice=>
+      `<option value="${choice.day}" ${choice.day===point.day?'selected':''}>${weightDate(choice.day)}</option>`).join('')}</select></label>
+    <div class="weight-comparison-image"><img data-photo="${esc(point.photo)}" alt="${esc('Foto del pesaje del '+weightDate(point.day))}"><span>Foto no disponible</span></div>
+    <figcaption>${displayWeight(point.kg,unit)}</figcaption></figure>`;
+  return `<section class="weight-comparison" aria-label="Comparación de pesajes">
+    <p class="weight-comparison-change" role="status">${weightChange(after.kg-before.kg,unit)}</p>
+    <div class="weight-comparison-grid">
+      ${panel(before,'Antes','before',photos.filter(point=>point.day<after.day))}
+      ${panel(after,'Después','after',photos.filter(point=>point.day>before.day))}
+    </div></section>`;
+}
+
 export function weightTrend(state,{start,end,actionDay,today,limit=8}){
   const {points,latest,baseline,latestKnown,change}=weightOverview(state,start,end), unit=state.settings.unit;
   const earlier=points.slice(0,-1);
@@ -64,6 +90,8 @@ export function weightTrend(state,{start,end,actionDay,today,limit=8}){
     edit?'edit':'plus','button primary',`data-day="${actionDay}"`):'';
   const editLatest=latest&&latest.day!==actionDay?ib('profile-measures','edit','Editar el último pesaje',`data-day="${latest.day}"`):'';
   const latestPhoto=latest?.photo?photoTile({id:latest.photo,day:latest.day,name:'pesaje'}):'';
+  const pair=weightPhotoPair(state,start,end);
+  const compare=pair?btn('history-compare','Comparar fotos','photo','button',`data-before="${pair.before}" data-after="${pair.after}"`):'';
   return `<div class="weight-trend">
     <section class="panel weight-overview" aria-labelledby="weight-latest-title">
       <h2 id="weight-latest-title">${ic('target',19)} Último pesaje</h2>
@@ -73,7 +101,7 @@ export function weightTrend(state,{start,end,actionDay,today,limit=8}){
         ${latest?`<div class="weight-change"><strong>${weightChange(change,unit)}</strong>${baseline?`<small>Desde el ${weightDate(baseline.day)}</small>`:''}</div>`:''}
       </div>`:''}
       ${latest?'':'<p class="weight-empty">Sin pesajes en este periodo.</p>'}
-      ${register||editLatest||latestPhoto?`<div class="weight-actions">${register}${editLatest}${latestPhoto}</div>`:''}
+      ${register||editLatest||latestPhoto||compare?`<div class="weight-actions">${register}${editLatest}${latestPhoto}${compare}</div>`:''}
       ${chart(points,unit)}
     </section>
     ${earlier.length?`<section class="panel weight-log"><div class="panel-title"><h3>Pesajes anteriores</h3><span>${earlier.length} ${plural(earlier.length,'registro','registros')}</span></div>

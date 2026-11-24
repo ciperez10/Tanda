@@ -42,16 +42,16 @@ function dayIntake(s,key){
 }
 function dayExpenditure(s,key){
   const goal=nutritionDay(s,key);
-  return {burned:goal.burned,knownBurn:goal.knownBurn,total:estimatedExpenditure(goal)};
+  return {burned:goal.burned,knownBurn:goal.knownBurn,total:estimatedExpenditure(goal),maintenanceIssue:goal.maintenanceIssue};
 }
 
 export function dayOverview(s,key){
   const sessions=s.history.filter(w=>w.day===key), food=dayIntake(s,key);
   const goals=goalsForDay(habitRows(s),key);
-  const {burned,knownBurn,total}=dayExpenditure(s,key);
+  const {burned,knownBurn,total,maintenanceIssue}=dayExpenditure(s,key);
   return {sessions,ms:sessions.reduce((n,w)=>n+(w.ms||0),0),...food,
     water:s.food?.days?.[key]?.water,steps:stepsDay(s,key),weight:s.weights?.[key],
-    goalCount:goals.length,achieved:goals.filter(row=>row.done).length,goals,burned,knownBurn,total,
+    goalCount:goals.length,achieved:goals.filter(row=>row.done).length,goals,burned,knownBurn,total,maintenanceIssue,
     balance:energyDifference(food.intake,total)};
 }
 
@@ -140,15 +140,32 @@ function habitDetails(d,key){
     <ul class="journal-habits">${d.goals.map(h=>`<li>${ic(h.done?'check':'minus',16)}<span>${esc(h.name)}</span><small ${h.done?'class="sr"':''}>${h.done?'Logrado':key<dayKey(new Date())?'Sin cumplir':'Pendiente'}</small></li>`).join('')}</ul>
     ${btn('history-habit-day','Abrir Hábitos','right','fd-link',`data-day="${key}"`)}</details>`;
 }
+function pendingBalance(d,key){
+  const today=dayKey(new Date());
+  const notice=(message,action='')=>`<div class="journal-balance-note"><p>${esc(message)}</p>${action}</div>`;
+  if(key>today)return notice('El balance estará disponible cuando llegue este día y tengas registros.');
+  const foodAction=(mode,label)=>btn('history-food-day',label,'right','fd-link',`data-day="${key}" data-complete="${mode}"`);
+  if(!d.foodCount)return notice('Falta registrar la comida de este día.',foodAction('meal','Añadir comida'));
+  if(d.intake==null)return notice('Faltan calorías en una o más comidas.',foodAction('kcal','Completar calorías'));
+  if(d.maintenanceIssue){
+    const message=key===today?d.maintenanceIssue:'El gasto necesita datos del perfil de esta fecha. '+d.maintenanceIssue;
+    return notice(message,btn('profile-open',key===today?'Revisar mi perfil':'Ver mi perfil actual','right','fd-link'));
+  }
+  const workout=d.sessions.find(w=>!Number.isFinite(w.activeKcal)||w.activeKcal<0);
+  if(workout)return notice('Faltan las calorías activas de '+workout.name+'.',
+    btn(workout.kind==='cardio'?'cardio-open':'workout-energy','Completar calorías del ejercicio','right','fd-link',`data-id="${esc(workout.id)}"`));
+  return notice('Todavía falta un total de gasto para calcular este día.');
+}
 function dayEnergy(d,key,reading,headline){
   const spent=`<div><span>Gasto total estimado</span><b>${kcal(d.total)}</b></div>`;
-  const consumed=`<button type="button" data-act="history-food-day" data-day="${key}"><span>Comida registrada ${ic('right',13)}</span>
-    <b>${d.foodCount?kcal(d.knownIntake):'Sin registro'}</b>${d.intake==null&&d.knownIntake!=null?'<small>Calorías parciales</small>':''}</button>`;
+  const foodText=`<b>${d.foodCount?kcal(d.knownIntake):'Sin registro'}</b>${d.intake==null&&d.knownIntake!=null?'<small>Calorías parciales</small>':''}`;
+  const consumed=d.intake==null?`<div><span>Comida registrada</span>${foodText}</div>`:
+    `<button type="button" data-act="history-food-day" data-day="${key}"><span>Comida registrada ${ic('right',13)}</span>${foodText}</button>`;
   const parts=reading.tone==='surplus'?[consumed,spent]:[spent,consumed];
   const minus=reading.tone==='pending'?'':'<span class="journal-energy-minus" aria-hidden="true">−</span>';
   return `<section class="journal-energy ${reading.tone}" ${headline?`aria-labelledby="day-energy-${key}"`:''}>
     ${headline?`<h3 id="day-energy-${key}">${ic('fire',18)} ${reading.label}</h3><p class="journal-energy-reading"><strong>${reading.amount}</strong>${reading.tone==='pending'?'':`<small>${d.complete?'Estimado':'Provisional'}</small>`}</p>`:''}
-    <div class="journal-energy-parts">${parts.join(minus)}</div></section>`;
+    <div class="journal-energy-parts">${parts.join(minus)}</div>${reading.tone==='pending'?pendingBalance(d,key):''}</section>`;
 }
 function dayDetail(s,key,gains,photos,detail=true){
   const d=dayOverview(s,key), reading=dayBalanceReading(d.balance), unit=s.settings.unit;
@@ -172,7 +189,7 @@ function dayDetail(s,key,gains,photos,detail=true){
 
 function periodCards(s,summary){
   const b=balance(summary.balance), unit=s.settings.unit, last=summary.weights.latest, count=summary.gym.length;
-  const card=(icon,title,amount,notes)=>'<section class="panel history-card"><h3>'+ic(icon,18)+title+'</h3><strong>'+amount+'</strong>'+
+  const card=(icon,title,amount,notes)=>'<section class="history-card"><h3>'+ic(icon,18)+title+'</h3><strong>'+amount+'</strong>'+
     notes.map(note=>'<p>'+note+'</p>').join('')+'</section>';
   return '<section class="panel history-balance '+b.tone+'" aria-label="Balance calórico">'+
     '<h2>'+ic('fire',19)+' Balance calórico</h2><p class="history-balance-reading">'+(b.amount?'<strong>'+b.amount+'</strong> ':'')+'<span>'+b.label+'</span></p>'+
@@ -181,7 +198,7 @@ function periodCards(s,summary){
     '<p>'+(summary.matchedDays?summary.matchedDays+' '+plural(summary.matchedDays,'día completo con gasto','días completos con gasto')+' · '+kcal(summary.matchedIntake)+' de comida en esos días.':
       'El balance usa días de comida completos con gasto estimado.')+'</p>'+
     (summary.foodDays?'<small>Calorías completas en '+summary.fullCalorieDays+' de '+summary.foodDays+' días registrados · '+summary.complete+' diarios completos.</small>':'')+'</section>'+
-    '<div class="history-cards">'+
+    '<div class="panel history-cards">'+
     card('train','Ejercicio',summary.activity.sessions?duration(summary.activity.ms):'Sin sesiones',[
       summary.activity.sessions+' '+plural(summary.activity.sessions,'sesión','sesiones')+(summary.activity.kcal!=null?' · '+kcal(summary.activity.kcal)+(summary.activity.pending?' conocidas':' activas'):''),
       count?'Gimnasio · '+duration(summary.gymMs)+' en '+summary.gymDays+' '+plural(summary.gymDays,'día','días'):'Gimnasio · sin sesiones',
@@ -225,8 +242,9 @@ export function historyPage(s,ui){
   const recorded=recordedDates(s), range=historyRange(period,key,recorded.at(-1),today);
   const caption=period==='month'?cap(monthLabel.format(parseDay(key))):'';
   const present=new Set(recorded);
-  const calendar=weekCalendar({...dates,classes:'history-calendar',status:day=>present.has(day)?
-    {ring:'history-recorded',check:true,label:'con registros'}:{ring:'fd-ring-empty',label:'sin registros'}});
+  const calendar=weekCalendar({...dates,classes:'history-calendar',status:day=>({
+    recorded:present.has(day),label:present.has(day)?'con registros':'sin registros'
+  })});
   const options=periods.map(([value,label])=>`<option value="${value}" ${period===value?'selected':''}>${label}</option>`).join('');
   const select=`<select class="history-period" data-field="history-period" aria-label="Periodo del historial">${options}</select>`;
   const controls='<div class="segmented view-tabs" role="group" aria-label="Vista del historial">'+

@@ -23,7 +23,7 @@ function calculatedDay(s, key, p) {
   const knownBurn = known.reduce((n,w) => n+w.activeKcal,0);
   const burned = known.length === sessions.length ? knownBurn : null;
   const result = {kcal:null,protein:null,carbs:null,fat:null,water:p?.water ?? null,sugar:p?.sugar ?? null,burned,knownBurn,reason:''};
-  const stop = reason => ({...result,reason});
+  const stop = reason => ({...result,reason,maintenanceIssue:result.maintenance==null?reason:undefined});
   const kg=currentWeight(s,key)??p?.weightKg;
   if (!p || ![kg,p.heightCm,p.age].every(positive) || !['female','male'].includes(p.sex)) return stop('Completa peso, estatura, edad y sexo en tu perfil.');
   if (p.age < 20 || p.age > 78 || p.special) return stop('Este cálculo combina referencias para adultos de 20 a 78 años fuera del embarazo y la lactancia.');

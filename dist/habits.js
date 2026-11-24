@@ -132,7 +132,7 @@ export function habitsPage(state, ui) {
   const dates=calendarState(ui,'habitos'), {key}=dates;
   const calendar=weekCalendar({...dates,status:k=>{
     const recorded=state.habits.some(h=>due(h,k)&&markedDays(h,state.history).has(k));
-    return {ring:recorded?'habit-recorded':'fd-ring-empty',label:recorded?'con registros de hábitos':''};
+    return {recorded,label:recorded?'con registros de hábitos':''};
   }});
   const scheduled = state.habits.filter(h => due(h,key));
   const oldTasks = scheduled.filter(h => h.type==='task' && h.days.some(d => d >= h.start && d <= key));
