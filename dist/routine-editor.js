@@ -1,5 +1,8 @@
 import {exerciseDef, inKg, makeSet, TRACKING, trackingMode, weightText} from './model.js';
 import {btn, esc, ib, ic} from './ui.js';
+import {blockDetails,blockReps,hasBlocks,normalizeBlocks} from './series-blocks.js';
+
+const rowBlocks=row=>row.dataset.blocks?normalizeBlocks(JSON.parse(row.dataset.blocks)):null;
 
 function patternField(key, label, unit, value, limits, tracking) {
   const enabled = !!tracking[key];
@@ -10,12 +13,14 @@ function patternField(key, label, unit, value, limits, tracking) {
 
 function seriesRow(set, unit, mode) {
   const tracking = TRACKING[mode];
-  return `<div class="plan-set" data-plan-set="${set.id}" data-type="${set.type || 'normal'}">
+  const blocks=hasBlocks(set)?set.blocks:null;
+  return `<div class="plan-set${blocks?' has-blocks':''}" data-plan-set="${set.id}" data-type="${set.type || 'normal'}" ${blocks?`data-blocks="${esc(JSON.stringify(blocks))}"`:''}>
     <span class="plan-set-number" aria-hidden="true"></span>
     ${patternField('reps', 'Rep.', '', set.reps, 'min="1" step="1" required', tracking)}
     ${patternField('load', 'Carga', unit, weightText(set.kg, unit), 'min="0" step="any" required', tracking)}
     ${patternField('time', 'Objetivo', 's', set.targetSeconds, 'min="1" max="86400" step="1" placeholder="—"', tracking)}
     ${ib('plan-remove-set', 'minus', 'Quitar serie')}
+    ${blocks?`<small class="series-block-caption" ${tracking.reps?'':'hidden'}>${blockDetails(blocks)}</small>`:''}
     </div>`;
 }
 
@@ -27,6 +32,7 @@ export function routineEditor(item) {
     <div class="routine-fields"><label class="field-label">Registro<select name="tracking">${options}</select></label>
     <label class="field-label"><span>Descanso <small>(s)</small></span><input type="number" name="rest" min="0" max="3600" step="1" required value="${item.rest}"></label></div>
     <fieldset class="plan-series"><legend>Series</legend>
+    ${btn('series-blocks','Series por bloques','layers','button small plan-blocks-action',`data-id="${esc(item.id)}" data-context="routine" ${TRACKING[mode].reps?'':'hidden'}`)}
     <div id="plan-series-list">${sets.map(set => seriesRow(set, item.unit, mode)).join('')}</div>
     ${btn('plan-add-set', 'Añadir serie', 'plus', 'button wide')}
     </fieldset>
@@ -37,6 +43,7 @@ export function routineEditor(item) {
 
 export function updateRoutineFields(form) {
   const tracking = TRACKING[form.elements.tracking.value];
+  form.querySelector('.plan-blocks-action').hidden=!tracking.reps;
   const rows = [...form.querySelectorAll('[data-plan-set]')];
   rows.forEach((row, i) => {
     const n = i + 1;
@@ -44,9 +51,12 @@ export function updateRoutineFields(form) {
     const remove = row.querySelector('[data-act="plan-remove-set"]');
     remove.disabled = rows.length === 1;
     remove.setAttribute('aria-label', 'Quitar serie ' + n);
+    const caption=row.querySelector('.series-block-caption');
+    if(caption)caption.hidden=!tracking.reps;
     for (const label of row.querySelectorAll('[data-plan-field]')) {
       const input = label.querySelector('input');
       label.hidden = input.disabled = !tracking[label.dataset.planField];
+      input.readOnly=label.dataset.planField==='reps'&&!!row.dataset.blocks;
       input.setAttribute('aria-label', (label.dataset.planField === 'reps' ? 'Repeticiones' : input.dataset.label) + ' de la serie ' + n);
       if (!input.value && label.dataset.planField === 'reps') input.value = '10';
       if (!input.value && label.dataset.planField === 'load') input.value = '0';
@@ -61,6 +71,8 @@ export function updateRoutineRows(button) {
     if (rows.children.length >= 1000) return;
     const last = rows.lastElementChild;
     const set = makeSet(last.querySelector('[name=reps]').value || 10, inKg(last.querySelector('[name=load]').valueAsNumber || 0, form.dataset.unit));
+    const blocks=rowBlocks(last);
+    if(blocks){set.blocks=blocks;set.reps=blockReps(blocks);}
     set.targetSeconds = last.querySelector('[name=time]').value;
     rows.insertAdjacentHTML('beforeend', seriesRow(set, form.dataset.unit, form.elements.tracking.value));
     updateRoutineFields(form);
@@ -80,7 +92,8 @@ export function routineSnapshot(item) {
     set.id, set.type || 'normal',
     tracking.reps ? set.reps : null,
     tracking.load ? set.kg : null,
-    tracking.time ? set.targetSeconds : null
+    tracking.time ? set.targetSeconds : null,
+    tracking.reps&&hasBlocks(set)?set.blocks:null
   ]);
   return JSON.stringify([item.code, item.unit, item.rest, item.notes || '', mode, sets]);
 }
@@ -96,6 +109,8 @@ export function readRoutineEditor(form) {
       kg: tracking.load ? inKg(get('load'), form.dataset.unit) : 0
     };
     if (tracking.time && Number.isFinite(get('time'))) set.targetSeconds = get('time');
+    const blocks=tracking.reps?rowBlocks(row):null;
+    if(blocks){set.blocks=blocks;set.reps=blockReps(blocks);}
     return set;
   });
   if (sets.some(set => tracking.reps && !Number.isSafeInteger(set.reps) || !Number.isFinite(set.kg))) return null;

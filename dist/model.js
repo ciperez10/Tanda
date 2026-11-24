@@ -1,5 +1,6 @@
 import {newLifts,photographedExercises,activeRate,activeMinutes} from './lift-catalog.js';
 import {openExercises} from './open-exercises.js';
+import {blockReps,canConfigureSeries,hasBlocks,normalizeBlocks} from './series-blocks.js';
 const ORIGINAL = {
   ...newLifts,
   goblet:   { name: 'Sentadilla goblet', gear: 'Mancuerna', muscle: 'Cuádriceps', reps: 10 },
@@ -83,7 +84,24 @@ export function initialState() {
   };
 }
 export function cleanPlan(items) {
-  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,...s}) => ({ ...s, id: uid(), done: false })) }));
+  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,blockRun,blockMs,...s}) => ({ ...s, id: uid(), done: false })) }));
+}
+
+export function configureBlocks(item, rows, count){
+  const blocks=normalizeBlocks(rows);
+  if(!TRACKING[trackingMode(item)].reps||!blocks||!Number.isSafeInteger(count)||count<1||count>1000)return false;
+  const reps=blockReps(blocks), pending=item.sets.filter(canConfigureSeries), retained=new Set(pending.slice(0,count));
+  const base=pending.at(-1)||item.sets.at(-1);
+  item.sets=item.sets.filter(set=>!canConfigureSeries(set)||retained.has(set));
+  for(let n=retained.size;n<count;n++){
+    const added=makeSet(reps,base?.kg??0);
+    item.sets.push(added);retained.add(added);
+  }
+  for(const set of retained){
+    set.blocks=blocks.map(block=>({...block}));
+    set.reps=reps;
+  }
+  return true;
 }
 export function startSession(state, now = Date.now()) {
   if (state.active || !state.routine.items.length) return;
@@ -137,7 +155,7 @@ export function finishSession(state, id) {
   const next = cleanPlan(!a.todayOverrides?nextItems:nextItems.map(item=>({...item,sets:item.sets.map(set=>{
     const original=a.todayOverrides[set.id];
     if(!original)return set;
-    return {...set,kg:set.kg===original.appliedKg?original.kg:set.kg,reps:set.reps===original.appliedReps?original.reps:set.reps};
+    return {...set,kg:set.kg===original.appliedKg?original.kg:set.kg,reps:!hasBlocks(set)&&set.reps===original.appliedReps?original.reps:set.reps};
   })})));
   for (const x of next) x.definition = {...ORIGINAL[x.code], ...state.exerciseEdits?.[x.code]};
   tidyGroups(next);
@@ -164,9 +182,10 @@ export function tidyGroups(items) {
 export function setGroup(plan, anchorId, ids) {
   const chosen = plan.items.filter(x => ids.includes(x.id));
   const anchor = plan.items.find(x => x.id === anchorId);
-  if (!anchor || !chosen.includes(anchor) || chosen.length < 2) return;
-  const old = anchor.group;
-  const group = uid();
+  if (chosen.length < 2 || chosen.length !== ids.length || anchorId && !anchor) return false;
+  const old = anchor?.group;
+  if (anchor && !old && !chosen.includes(anchor)) return false;
+  const group = old || uid();
   const first = plan.items.findIndex(x => chosen.includes(x));
   if (old) for (const x of plan.items) if (x.group === old) x.group = null;
   for (const x of chosen) x.group = group;
@@ -182,13 +201,19 @@ export function setGroup(plan, anchorId, ids) {
     return plan.items.filter(y => y.group === x.group);
   });
   tidyGroups(plan.items);
+  return true;
 }
-export function moveBlock(plan, id, delta) {
+export function moveBlock(plan, id, delta, withinGroup = false) {
   const blocks = grouped(plan.items);
-  const index = blocks.findIndex(block => block.some(x => x.id === id));
-  if (index < 0 || !blocks[index + delta]) return;
-  [blocks[index], blocks[index + delta]] = [blocks[index + delta], blocks[index]];
+  const groupIndex = blocks.findIndex(block => block.some(x => x.id === id));
+  if (groupIndex < 0) return false;
+  const list = withinGroup ? blocks[groupIndex] : blocks;
+  const index = withinGroup ? list.findIndex(item => item.id === id) : groupIndex;
+  const target = index + delta;
+  if (!list[target] || target === index) return false;
+  [list[index], list[target]] = [list[target], list[index]];
   plan.items = blocks.flat();
+  return true;
 }
 export function runningSeries(workout) {
   for (const item of workout.items) {
@@ -196,6 +221,37 @@ export function runningSeries(workout) {
     if (set) return { item, set };
   }
   return null;
+}
+export function beginSeries(workout,set,now=Date.now()){
+  const running=runningSeries(workout), blocks=hasBlocks(set);
+  if(set.done||running&&(running.set!==set||!blocks||Number.isFinite(set.blockRun?.began)))return false;
+  if(blocks&&workout.restEnd>now)return false;
+  if(blocks){
+    set.blockRun??={index:0,ms:0};
+    set.blockRun.began=now;
+  }
+  set.began??=now;
+  workout.restEnd=null;workout.restSet=null;
+  return true;
+}
+export function clearSeriesTiming(workout,set){
+  delete set.began;delete set.finished;delete set.blockRun;delete set.blockMs;
+  if(workout.restSet===set.id){workout.restEnd=null;workout.restSet=null;}
+}
+export function completeBlock(workout,item,set,index,now=Date.now()){
+  const current=set.blockRun;
+  if(!hasBlocks(set)||set.done||!current||current.index!==index||!Number.isFinite(current.began)||current.began>now)return false;
+  const ms=current.ms+now-current.began;
+  if(index===set.blocks.length-1){
+    if(!toggleSet(workout,item,set,now))return false;
+    set.blockMs=ms;delete set.blockRun;
+  }else{
+    const rest=set.blocks[index].rest;
+    set.blockRun={index:index+1,ms};
+    workout.restEnd=rest?now+rest*1000:null;
+    workout.restSet=workout.restEnd?set.id:null;
+  }
+  return true;
 }
 export function toggleSet(a, item, set, now = Date.now()) {
   if (!set.done) {
@@ -207,8 +263,7 @@ export function toggleSet(a, item, set, now = Date.now()) {
   }
   set.done = !set.done;
   if (!set.done) {
-    delete set.began; delete set.finished;
-    if (a.restSet === set.id) { a.restEnd = null; a.restSet = null; }
+    clearSeriesTiming(a,set);
     return true;
   }
   set.finished=now;
@@ -218,6 +273,8 @@ export function toggleSet(a, item, set, now = Date.now()) {
     const completed = item.sets.filter(s => s.done).length;
     const next = [...partners.slice(at + 1), ...partners.slice(0, at)].find(x => x.sets.some(s => !s.done) && x.sets.filter(s => s.done).length < completed);
     if (next) { a.selected = next.id; a.restEnd = null; a.restSet = null; return true; }
+    const firstPending = partners.find(x => x.sets.some(s => !s.done));
+    if (firstPending) a.selected = firstPending.id;
   }
   a.restEnd = item.rest ? now + item.rest * 1000 : null;
   a.restSet = a.restEnd ? set.id : null;

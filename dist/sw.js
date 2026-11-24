@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "e837bc780d0993";
+const CACHE = PREFIX + "27e399b1a02cff";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;
@@ -126,6 +126,7 @@ const FILES = [
   "./backup-format.js",
   "./backups.js",
   "./barcode.js",
+  "./block-editor.js",
   "./calendar.css",
   "./cardio.js",
   "./daily-history.js",
@@ -150,6 +151,8 @@ const FILES = [
   "./profile.js",
   "./progression.js",
   "./routine-editor.js",
+  "./routine-order.js",
+  "./series-blocks.js",
   "./steps.js",
   "./styles.css",
   "./training.css",

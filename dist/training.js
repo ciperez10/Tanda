@@ -1,5 +1,6 @@
 import {addDays, clock, dayKey, dayNumber, duration, exerciseDef, fromKg, num, parseDay, plural, trackingMode} from './model.js';
 import {esc, ic} from './ui.js';
+import {blockDetails,hasBlocks} from './series-blocks.js';
 
 const normalize = text => text.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const regions = [
@@ -23,9 +24,10 @@ export function setResult(item, set) {
   const mode = trackingMode(item);
   if (mode === 'time') return Number.isFinite(set.began) && Number.isFinite(set.finished)
     ? clock(set.finished - set.began) : 'Tiempo sin registrar';
-  if (mode === 'reps') return num(set.reps, 0) + ' rep.';
+  const blocks=hasBlocks(set)?' · '+blockDetails(set.blocks):'';
+  if (mode === 'reps') return num(set.reps, 0) + ' rep.'+blocks;
   const load = Number.isFinite(set.kg) ? num(fromKg(set.kg, item.unit), 2) + ' ' + item.unit : 'Sin carga';
-  return mode === 'load' ? load : load + ' × ' + set.reps;
+  return mode === 'load' ? load : load + ' × ' + set.reps+(blocks?' rep.'+blocks:'');
 }
 
 export function activitySummary(history, end, span) {

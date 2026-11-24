@@ -1,4 +1,5 @@
 import {openExercises} from './open-exercises.js';
+import {hasBlocks} from './series-blocks.js';
 
 // 2024 Adult Compendium, Conditioning Exercise: 02054, 02052 and 02022.
 // Category estimates, not measurements of individual lifts.
@@ -176,7 +177,7 @@ export function activeRate(code,personalRate,kg){
 }
 export function activeMinutes(item){
   if(item.minutes>0)return item.minutes;
-  const sets=item.sets.filter(t=>t.done);
-  return sets.length && sets.every(t=>Number.isFinite(t.began)&&Number.isFinite(t.finished)&&t.finished>t.began)?
-    sets.reduce((sum,t)=>sum+(t.finished-t.began)/60000,0):null;
+  const times=item.sets.filter(set=>set.done).map(set=>hasBlocks(set)?set.blockMs:
+    Number.isFinite(set.began)&&Number.isFinite(set.finished)?set.finished-set.began:null);
+  return times.length&&times.every(ms=>Number.isFinite(ms)&&ms>0)?times.reduce((sum,ms)=>sum+ms,0)/60000:null;
 }

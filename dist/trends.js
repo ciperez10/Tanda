@@ -3,6 +3,7 @@ import {esc,ic} from './ui.js';
 import {addDays,dayKey,parseDay,shortDate,num,fromKg,TYPES,TRACKING,plural,trackingMode} from './model.js';
 import {markedDays} from './habits.js';
 import {setResult} from './training.js';
+import {hasBlocks,normalSeries} from './series-blocks.js';
 
 // Weekly windows end on the selected date, so future entries never affect a review.
 export function reviewWeeks(state,key) {
@@ -53,18 +54,18 @@ export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.
     return sets.length?[{day:w.day,ended:w.ended,sets,volume}]:[];
   });
 }
-const normal=t=>!t.type || t.type==='normal';
-const recorded=t=>normal(t)&&Number.isFinite(t.kg)&&t.kg>=0;
+const recorded=t=>normalSeries(t)&&Number.isFinite(t.kg)&&t.kg>=0;
 export function measuredRest(sets,set){
   if(!Number.isFinite(set?.began))return null;
   const ends=sets.filter(t=>t!==set && t.done!==false && Number.isFinite(t.finished) && t.finished<=set.began).map(t=>t.finished);
   return ends.length?Math.round((set.began-Math.max(...ends))/1000):null;
 }
 export function restContext(state,item,set){
+  if(hasBlocks(set))return '';
   const seconds=measuredRest(item.sets,set);
   if(seconds==null)return '';
   const label=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
-  const sameType=t=>(t.type||'normal')===(set.type||'normal');
+  const sameType=t=>!hasBlocks(t)&&(t.type||'normal')===(set.type||'normal');
   const index=item.sets.filter(sameType).indexOf(set);
   const prior=exerciseHistory(state,item.code,modeFor(state,item),trackingMode(item)).at(-1);
   const previous=prior?.sets.filter(sameType)[index];
@@ -215,9 +216,10 @@ export function exerciseProgress(state,code){
   return '<div class="lift-flow">'+record+loadGraph(rows,unit,mode)+status+'<section class="lift-card"><h3>Historial de sesiones</h3>'+rows.slice().reverse().map((r,i)=>{
     const best=bestSet(r.sets,mode);
     return '<details class="lift-session" '+(i===0?'open':'')+'><summary><strong>'+shortDate(parseDay(r.day))+'</strong><span>'+r.sets.length+' '+plural(r.sets.length,'serie','series')+(best?' · '+setLabel(best,unit):'')+'</span></summary><table><thead><tr><th>Serie</th><th>Carga</th><th>Rep.</th></tr></thead><tbody>'+r.sets.map((t,j)=>{
-      const type=TYPES[t.type||'normal']?.name||'Serie', rest=measuredRest(r.sets,t);
-      const firstDay=first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
-      return '<tr><td>'+ (j+1)+(normal(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(rest!=null?' · descanso '+rest+' s':'')+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
+      const blocked=hasBlocks(t),type=blocked?'Por bloques':TYPES[t.type||'normal']?.name||'Serie';
+      const rest=measuredRest(r.sets,t);
+      const firstDay=!blocked&&first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
+      return '<tr><td>'+ (j+1)+(normalSeries(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(rest!=null?' · descanso '+rest+' s':'')+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
     }).join('')+'</tbody></table><p>'+(mode==='assist'?'Asistencia excluida del volumen externo':'Volumen registrado · '+loadLabel(r.volume,unit))+'</p></details>';
   }).join('')+'</section>'+alternatives+'</div>';
 }

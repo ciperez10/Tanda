@@ -1,12 +1,15 @@
 import {exerciseCatalog, exerciseInstructions, exerciseMedia} from './exercises.js';
 import { exerciseRecommendation } from './progression.js';
 import { latestPerformance,restContext } from './trends.js';
-import { exerciseDef, TYPES, clock, grouped, plural, fromKg, num } from './model.js';
+import { exerciseDef, TYPES, TRACKING, clock, fromKg, num, trackingMode } from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
 import {routineEditor} from './routine-editor.js';
 import {movement, offlineText} from './views.js';
 import {backupStatusText} from './backups.js';
+import {blockEditor} from './block-editor.js';
+import {hasBlocks,normalSeries} from './series-blocks.js';
+import {groupEditor,routineOrder} from './routine-order.js';
 
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
 const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${ib('close','close','Cerrar')}</div>`;
@@ -25,25 +28,27 @@ export function sheetContent(s,d,ui) {
       if(!item) return '';
       const def=exerciseDef(item),rec=exerciseRecommendation(s,item);
       return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div></div>
-      ${routineEditor(item)}
+      ${routineEditor({...item,...d.draft})}
       <details class="credits plan-advice"><summary>${def.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${movement(item,1)}${exerciseInstructions(item.code)}</details>
       <div class="exercise-actions plan-exercise-actions">${btn('exercise-progress','Progreso','history','button small',`data-code="${esc(item.code)}"`)}
       ${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>
-      <details class="credits plan-advice"><summary>Última sesión y sugerencia</summary>
+      ${item.sets.some(hasBlocks)&&!item.sets.some(normalSeries)?'':`<details class="credits plan-advice"><summary>Última sesión y sugerencia</summary>
       ${latestPerformance(s,item)}
       ${rec.applicable?`<strong class="lift-prescription">${rec.sets} × ${rec.reps} rep.${rec.kg>0?' · '+num(fromKg(rec.kg,item.unit),2)+' '+item.unit:' · peso corporal'}</strong>`:''}
       <p class="form-help">${esc(rec.reason)}</p>${rec.applicable?btn('apply-recommendation','Aplicar a mi rutina','check','button wide',attrs):''}
-      <p class="form-help">La sugerencia compara las series normales y el equipo que configuraste. <a href="https://pubmed.ncbi.nlm.nih.gov/41843416/" target="_blank" rel="noopener">Guía de fuerza del ACSM</a></p></details>`;
+      <p class="form-help">La sugerencia compara las series normales y el equipo que configuraste. <a href="https://pubmed.ncbi.nlm.nih.gov/41843416/" target="_blank" rel="noopener">Guía de fuerza del ACSM</a></p></details>`}`;
     }
-    case 'more': {
-      if(!item) return '';
-      const blocks=grouped(plan.items), b=blocks.findIndex(g=>g.some(x=>x.id===d.id));
-      return sheetHeader(exerciseDef(item).name)+`<div class="options">${option('exercise-progress','Progreso del ejercicio','','history',`data-code="${item.code}"`)}${option('ex-edit','Editar ficha del ejercicio','','edit',`data-code="${item.code}"`)}${option('replace','Reemplazar ejercicio','','replace',attrs)}${option('group',item.group?'Editar superserie':'Crear superserie','Agrupa los ejercicios para alternarlos.','link',attrs)}
-      ${item.group?option('ungroup','Separar superserie','','layers',attrs):''}${b>0?option('move','Subir en el orden','','up',attrs+' data-value="-1"'):''}${b<blocks.length-1?option('move','Bajar en el orden','','down',attrs+' data-value="1"'):''}</div>`;
+    case 'series-blocks': {
+      if(!item)return '';
+      const exercise={...item,...d.returnTo?.draft};
+      return TRACKING[trackingMode(exercise)].reps?sheetHeader('Series por bloques')+blockEditor(exercise,d.context):'';
     }
+    case 'more':
+      return item?sheetHeader(exerciseDef(item).name)+`<div class="options">${option('exercise-progress','Progreso del ejercicio','','history',`data-code="${item.code}"`)}${option('ex-edit','Editar ficha del ejercicio','','edit',`data-code="${item.code}"`)}${option('replace','Reemplazar ejercicio','','replace',attrs)}</div>`:'';
+    case 'routine-order':
+      return plan?sheetHeader('Orden y superseries')+routineOrder(plan):'';
     case 'group':
-      return sheetHeader('Elegir superserie')+`<p class="sheet-help">Elige los ejercicios que harás juntos, en el orden de la rutina.</p>
-       <div class="options">${plan.items.map(x=>`<label class="group-option">${exerciseMedia(x)}<span>${esc(exerciseDef(x).name)}</span><input type="checkbox" name="group-item" value="${x.id}" ${x.id===item.id||item.group&&x.group===item.group?'checked':''} ${x.id===item.id?'disabled':''}></label>`).join('')}</div>${btn('apply-group','Guardar superserie','link','button primary wide',attrs)}`;
+      return plan?sheetHeader(item?.group?'Editar superserie':'Crear superserie')+groupEditor(plan,item):'';
     case 'reserve':
       if(!item?.sets.some(t=>t.id===d.set && t.done))return '';
       return sheetHeader('¿Cuántas más podías hacer?')+`<p class="sheet-help">${esc(exerciseDef(item).name)} · Serie ${item.sets.findIndex(t=>t.id===d.set)+1}</p>${restContext(s,item,item.sets.find(t=>t.id===d.set))}<p>Cuenta las repeticiones que sentías que aún podías hacer con buena técnica.</p><div class="reserve-options">${[0,1,2,3,4].map(n=>btn('record-reserve',n===4?'4+':String(n),'','button',`data-value="${n}" aria-label="${n===4?'4 o más':n} en reserva"`)).join('')}</div>${btn('close','Omitir','','button wide')}`;

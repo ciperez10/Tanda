@@ -1,12 +1,12 @@
 import {harder,modeFor,nextLoad} from './loads.js';
 import {exerciseDef,trackingMode} from './model.js';
 import {exerciseHistory} from './trends.js';
+import {normalSeries as normal} from './series-blocks.js';
 
 // These are Tanda's editable working ranges; recommendations do not infer a 1RM.
 // ACSM 2026: https://pubmed.ncbi.nlm.nih.gov/41843416/
 // Gradual load progression: https://pubmed.ncbi.nlm.nih.gov/19204579/
 const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
-const normal = set => set.type == null || set.type === 'normal';
 const comparableLoad = (a,b) => Math.abs(a-b) < 0.00001;
 
 export const pendingWork = item => item.sets.filter(set=>normal(set) && !set.done);
@@ -77,7 +77,7 @@ export function undoReserve(active,item,set){
   const change=active.reserveChanges?.[set.id];
   if(!change)return;
   const target=item.sets.find(t=>t.id===change.target);
-  if(target && !target.done && target.kg===change.kg && target.reps===change.reps){
+  if(target && !target.done && normal(target) && target.kg===change.kg && target.reps===change.reps){
     writeToday(active,target,change.before);
   }
   delete active.reserveChanges[set.id];

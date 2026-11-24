@@ -1,4 +1,4 @@
-import { syncExerciseCatalog, CATALOG, ROUTINES, TYPES, addDays, clock, currentWeight, dayKey, decimal, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, totals, trackingMode, uid } from './model.js';
+import { syncExerciseCatalog, CATALOG, ROUTINES, TRACKING, TYPES, addDays, beginSeries, clearSeriesTiming, clock, completeBlock, configureBlocks, currentWeight, dayKey, decimal, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, totals, trackingMode, uid } from './model.js';
 import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } from './db.js';
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
@@ -20,6 +20,8 @@ import { backupPanel, backupStatusText, createBackups } from './backups.js';
 import { navigateCalendar, selectCalendarDay } from './week-calendar.js';
 import { validHistoryPeriod, validHistoryView } from './daily-history.js';
 import { progressPhotos, weightComparison } from './weight.js';
+import { changeBlockRows, readBlockEditor, updateBlockEditor, updateBlockTotal } from './block-editor.js';
+import { canConfigureSeries, hasBlocks, normalSeries } from './series-blocks.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', historyPeriod:'week', flash: '' };
@@ -155,6 +157,8 @@ function repaintSheet() {
   sheet.innerHTML=content;
   const routine=sheet.querySelector('#routine-editor');
   if(routine)updateRoutineFields(routine);
+  const blockForm=sheet.querySelector('#block-editor');
+  if(blockForm)updateBlockEditor(blockForm);
   respectHaptics(sheet);
   attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
@@ -177,11 +181,15 @@ function closeSheet(restore=true) {
   if(restore && trigger?.isConnected) trigger.focus({preventScroll:true});
   trigger=null;
 }
-sheet.addEventListener('cancel',e=>{e.preventDefault();closeSheet();});
+function dismissSheet(){
+  if(modal?.returnTo)openSheet(modal.returnTo);
+  else closeSheet();
+}
+sheet.addEventListener('cancel',e=>{e.preventDefault();dismissSheet();});
 sheet.addEventListener('click',e=>{
   if(e.target!==sheet) return;
   const b=sheet.getBoundingClientRect();
-  if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom) closeSheet();
+  if(e.clientX<b.left || e.clientX>b.right || e.clientY<b.top || e.clientY>b.bottom) dismissSheet();
 });
 function confirm(title,message,label,run,backLabel) {
   openSheet({kind:'confirm',title,message,label,run,backLabel});
@@ -317,6 +325,32 @@ async function saveRoutineEditor(form) {
     submit.disabled = false;
   }
 }
+const pendingBlocks=item=>JSON.stringify(item.sets.filter(canConfigureSeries).map(set=>[set.id,set.blocks]));
+async function saveBlockEditor(form,clear=false){
+  const d=modal, submit=form.querySelector('button[type="submit"]');
+  if(d?.kind!=='series-blocks'||submit.disabled)return;
+  const config=clear?null:readBlockEditor(form);
+  if(config&&!config.blocks){toast('Revisa las repeticiones y las pausas de los bloques.');return;}
+  let saved=false;
+  submit.disabled=true;
+  try{
+    await editPlan(d.context,d.id,(plan,item)=>{
+      if(d.context==='active'&&(plan.id!==d.sessionId||pendingBlocks(item)!==d.pending))return;
+      if(d.returnTo&&routineSnapshot(item)!==d.returnTo.snapshot)return;
+      const exercise=d.returnTo?{...item,...structuredClone(d.returnTo.draft)}:item;
+      if(clear){
+        for(const set of exercise.sets.filter(canConfigureSeries))delete set.blocks;
+        saved=true;
+      }else saved=configureBlocks(exercise,config.blocks,config.count);
+      if(saved&&exercise!==item)Object.assign(item,exercise);
+    });
+    if(modal!==d)return;
+    if(!saved){toast('La configuración cambió. Vuelve a abrir Series por bloques.');return;}
+    redrawDone();
+    if(d.context==='routine')openRoutineEditor(d.id);
+    toast(clear?'Series normales guardadas.':'Series por bloques guardadas.');
+  }finally{submit.disabled=false;}
+}
 const featureAPI = {get state(){return state;},get route(){return path()[0];},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
 async function handle(button) {
   const {act,id,set,value,context,day,to}=button.dataset;
@@ -346,7 +380,7 @@ async function handle(button) {
       confirm('Eliminar entrenamiento','Se borrarán esta sesión y su foto. Se actualizarán el gimnasio y las calorías de ese día.','Eliminar',async()=>{
         await change((s,photos)=>{s.history=s.history.filter(w=>w.id!==id);photos.delete(id);});moveTo('historial',true);toast('Entrenamiento eliminado.');
       });return;
-    case 'close': closeSheet(); return;
+    case 'close': dismissSheet(); return;
     case 'confirm': { const run=modal?.run; if(run){closeSheet(false);await run();} return; }
     case 'home': moveTo('entrenar'); return;
     case 'nav': moveTo(to==='entrenar' && state.active ? 'sesion' : to); return;
@@ -413,11 +447,11 @@ async function handle(button) {
       await editPlan('routine',id,(plan,x,s)=>{
         const advice=exerciseRecommendation(s,x);
         if(!advice.applicable||advice.kg==null)return;
-        const normal=t=>!t.type||t.type==='normal';
-        const work=x.sets.filter(normal);
+        const work=x.sets.filter(normalSeries);
+        if(!work.length&&x.sets.some(hasBlocks))return;
         let remaining=advice.sets;
         x.sets=x.sets.flatMap(t=>{
-          if(!normal(t))return [t];
+          if(!normalSeries(t))return [t];
           if(!remaining)return [];
           remaining--;
           const rows=[{...t,kg:advice.kg,reps:advice.reps,done:false}];
@@ -522,18 +556,60 @@ async function handle(button) {
       return;
     }
     case 'more': openSheet({kind:'more',id,context:ctx}); return;
+    case 'routine-order':
+      if(planFor(state,ctx)?.items.length>1)openSheet({kind:'routine-order',context:ctx,sessionId:state.active?.id});
+      return;
+    case 'order-move': {
+      const d=modal, scope=button.dataset.scope;
+      if(d?.kind!=='routine-order')return;
+      let moved=false;
+      await editPlan(d.context,id,p=>{
+        if(d.context==='active'&&p.id!==d.sessionId)return;
+        moved=moveBlock(p,id,Number(value),scope==='member');
+      });
+      if(!moved)return;
+      render();
+      if(modal!==d)return;
+      trigger=app.querySelector(`[data-act="routine-order"][data-context="${d.context}"]`);
+      const scroll=sheet.scrollTop;
+      repaintSheet();sheet.scrollTop=scroll;
+      const arrows=[...sheet.querySelectorAll('[data-act="order-move"]')].filter(control=>!control.disabled&&control.dataset.id===id&&control.dataset.scope===scope);
+      const arrow=arrows.find(control=>control.dataset.value===value)||arrows[0];
+      arrow?.focus({preventScroll:true});
+      arrow?.closest('.order-row,.order-group-head')?.scrollIntoView({block:'nearest'});
+      return;
+    }
     case 'group': {
-      if(planFor(state,ctx).items.length<2){toast('Añade otro ejercicio para crear una superserie.');return;}
-      openSheet({kind:'group',id,context:ctx});return;
+      const order=modal;
+      if(order?.kind!=='routine-order'||id&&!item)return;
+      openSheet({kind:'group',id,context:ctx,group:item?.group,returnTo:order});return;
     }
-    case 'apply-group': {
+    case 'apply-group':
+    case 'ungroup': {
+      const d=modal;
+      if(d?.kind!=='group')return;
       const ids=[...sheet.querySelectorAll('[name="group-item"]:checked')].map(el=>el.value);
-      if(ids.length<2){toast('Elige al menos dos ejercicios.');return;}
-      await editPlan(ctx,id,p=>setGroup(p,id,ids)); redrawDone(); return;
+      let saved=false;
+      button.disabled=true;
+      try{
+        await editPlan(d.context,d.id,(p,x)=>{
+          if((d.context==='active'&&p.id!==d.returnTo.sessionId)||(d.id&&x.group!==d.group))return;
+          if(act==='apply-group')saved=setGroup(p,d.id,ids);
+          else if(x?.group){
+            const group=x.group;
+            for(const item of p.items)if(item.group===group)item.group=null;
+            saved=true;
+          }
+        });
+        if(modal!==d)return;
+        if(!saved){toast('La rutina se actualizó. Vuelve a abrir Orden y superseries.');return;}
+        render();
+        trigger=app.querySelector(`[data-act="routine-order"][data-context="${d.context}"]`);
+        openSheet(d.returnTo);
+        toast(act==='ungroup'?'Ejercicios separados.':'Superserie guardada.');
+      }finally{button.disabled=false;}
+      return;
     }
-    case 'ungroup':
-      await editPlan(ctx,id,(p,x)=>{const group=x.group;for(const v of p.items)if(v.group===group)v.group=null;});redrawDone();return;
-    case 'move': await editPlan(ctx,id,p=>moveBlock(p,id,Number(value)));redrawDone();return;
     case 'remove-exercise':
       if(!item)return;
       confirm('Borrar ejercicio','Se quitará '+CATALOG[item.code].name+' con sus series de esta rutina.','Borrar ejercicio',async()=>{
@@ -549,6 +625,17 @@ async function handle(button) {
       if(act==='jump-exercise')moveTo('sesion');
       else {render();if(button.closest('#session-dock'))focusSessionControl();}return;
     case 'unit': await editPlan('active',id,(_,x)=>{if(['kg','lbs'].includes(value)) x.unit=value;});render();return;
+    case 'series-blocks': {
+      if(!item)return;
+      if(ctx==='routine'&&modal?.kind==='preview'&&button.form){
+        if(!button.form.reportValidity())return;
+        const draft=readRoutineEditor(button.form);
+        if(draft&&TRACKING[draft.tracking].reps)openSheet({kind:'series-blocks',context:ctx,id,returnTo:{...modal,draft}});
+      }else if(TRACKING[trackingMode(item)].reps)openSheet({kind:'series-blocks',context:ctx,id,sessionId:state.active?.id,pending:pendingBlocks(item)});
+      return;
+    }
+    case 'block-add':case 'block-remove': changeBlockRows(button);return;
+    case 'block-clear': await saveBlockEditor(button.form,true);return;
     case 'set-type': openSheet({kind:'set-type',context:'active',id,set});return;
     case 'apply-type': if(TYPES[value]) await editRow(modal.id,modal.set,(_,x,t)=>{t.type=value;});redrawDone();return;
     case 'delete-set':
@@ -556,18 +643,14 @@ async function handle(button) {
     case 'add-set':
       await editPlan('active',id,(_,x)=>{
         const last=x.sets.at(-1), series=makeSet(last?.reps||exerciseDef(x).reps,last?.kg||0);
+        if(hasBlocks(last))series.blocks=last.blocks.map(block=>({...block}));
         if(last?.targetSeconds)series.targetSeconds=last.targetSeconds;
         x.sets.push(series);
       });render();return;
     case 'begin-set':
-      await editRow(id,set,(a,x,t)=>{
-        if(!t.done && !runningSeries(a)){
-          t.began=Date.now();
-          a.restEnd=null;a.restSet=null;
-        }
-      });render();focusSessionControl();return;
+      await editRow(id,set,(a,x,t)=>beginSeries(a,t));render();focusSessionControl();return;
     case 'cancel-series':
-      await editRow(id,set,(_,x,t)=>{if(!t.done)delete t.began;});
+      await editRow(id,set,(a,x,t)=>{if(!t.done)clearSeriesTiming(a,t);});
       render();focusSessionControl();return;
     case 'complete-series':
     case 'toggle-set': {
@@ -577,6 +660,11 @@ async function handle(button) {
         if(t.done===wanted)return;
         const running=runningSeries(a);
         if(wanted && running && running.set!==t) { issue='Termina o cancela la serie que está en curso.'; return; }
+        if(act==='complete-series'&&hasBlocks(t)){
+          if(!completeBlock(a,x,t,Number(button.dataset.block)))issue='Revisa la carga y el bloque en curso.';
+          return;
+        }
+        if(wanted&&t.blockRun){issue='Completa los bloques con el botón inferior.';return;}
         if(!toggleSet(a,x,t)){
           issue=trackingMode(x)==='time'?'Inicia el cronómetro antes de completar la serie.':'Revisa la carga y las repeticiones de la serie.';
         } else if(!t.done)undoReserve(a,x,t);
@@ -622,7 +710,7 @@ async function handle(button) {
       await editPlan('active',null,a=>{
         if (!hasCompleted(a)) return;
         for (const item of a.items) for (const series of item.sets) {
-          if (!series.done) delete series.began;
+          if (!series.done) clearSeriesTiming(a,series);
         }
         a.ended=Date.now();
         a.restEnd=null;
@@ -736,6 +824,7 @@ async function storeFile(input) {
 }
 document.addEventListener('input',e=>{
   const node=e.target, {field,id,set}=node.dataset;
+  if(node.form?.id==='block-editor'){updateBlockTotal(node.form);return;}
   if(node.id==='catalog-search') {filterCatalog(sheet);return;}
   if(node.name==='habit-name'){sheet.querySelector('#preview-name').textContent=node.value||'Mi hábito';return;}
   if(field==='workout-name') {
@@ -748,11 +837,15 @@ document.addEventListener('input',e=>{
   editRow(id,set,(a,x,t)=>{
     if(field==='weight') t.kg=valid?inKg(raw,x.unit):null;
     else t.reps=valid?raw:null;
-    if(!valid&&t.done){t.done=false;delete t.finished;delete t.began;undoReserve(a,x,t);if(a.restSet===t.id){a.restSet=null;a.restEnd=null;}}
+    if(!valid&&t.done){t.done=false;clearSeriesTiming(a,t);undoReserve(a,x,t);}
   }).catch(saveError);
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.name==='group-item'&&modal?.kind==='group'){
+    sheet.querySelector('[data-act="apply-group"]').disabled=sheet.querySelectorAll('[name="group-item"]:checked').length<2;
+    return;
+  }
   if(n.dataset.field==='weight-compare-date'&&modal?.kind==='weight-comparison'){
     const side=n.name;
     if(side!=='before'&&side!=='after')return;
@@ -848,6 +941,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault();
   const form=e.target;
   if(form.id==='routine-editor')saveRoutineEditor(form).catch(saveError);
+  if(form.id==='block-editor')saveBlockEditor(form).catch(saveError);
   if(form.id==='habit-form')submitHabit(form).catch(saveError);
   if(form.id==='settings-form')submitSettings(form).catch(saveError);
   const submit=form.querySelector('button[type="submit"][data-act^="food-"],button[type="submit"][data-act="profile-weigh"]');
