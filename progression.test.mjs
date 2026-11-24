@@ -119,7 +119,7 @@ test('dominadas: conserva cuatro series y añade una sola repetición si hay mar
   const completed=[set(0,3),set(0,3),set(0,2),set(0,2)];
   const s=state([],completed);
   for(const w of s.history)w.items[0].code='pullup';
-  assert.equal(exerciseRecommendation(s,pullup).title,'Repite la carga');
+  assert.equal(exerciseRecommendation(s,pullup).title,'Repite las series');
   assert.deepEqual(reps(exerciseRecommendation(s,pullup)),[3,3,2,2]);
   s.history[1].items[0].sets=structuredClone(completed);
   assert.deepEqual(reps(exerciseRecommendation(s,pullup)),[3,3,2,2]);
@@ -144,6 +144,44 @@ test('al repetir el jueves, la primera sesión solo permite añadir una repetici
   assert.deepEqual(reps(advice()),[10,10,11]);
   recorded.items[0].sets.at(-1).rir=0;
   assert.deepEqual(reps(advice()),[10,10,8]);
+});
+
+test('una caída marcada al final de la superserie pide descanso y reserva antes de sumar repeticiones',()=>{
+  const dips={...item,code:'dips',group:'pair',sets:[{...set(0,6),rir:3},set(0,6),set(0,5),set(0,3)]};
+  const pullup={...item,code:'pullup',group:'pair',sets:[set(0,3),set(0,3),set(0,2),set(0,2)]};
+  const workout={id:'dips-session',day:'2026-11-24',items:[pullup,dips]};
+  const s={history:[workout]};
+  const advice=()=>exerciseRecommendation(s,dips,{workout,day:'2026-11-26'});
+  assert.equal(advice().title,'Repite las series');
+  assert.deepEqual(reps(advice()),[6,6,5,3]);
+  assert.match(advice().reason,/6 a 3.*tras cada ronda.*reserva/);
+  dips.sets.at(-1).rir=3;
+  assert.deepEqual(reps(advice()),[6,6,5,4]);
+});
+
+test('el historial muestra la reserva y distingue los bloques sin carga y la plancha sin tiempo',async()=>{
+  const {makeExercise}=await import('./dist/model.js');
+  const {exampleBlocks}=await import('./dist/series-blocks.js');
+  const {page}=await import('./dist/views.js');
+  const curl={...makeExercise('barcurl','lbs'),sets:[{...set(0,25),blocks:exampleBlocks}]};
+  const plank={...makeExercise('plank','lbs'),estimatedMinutes:2,sets:[{done:true,began:1000,finished:1000}]};
+  const dips={...makeExercise('dips','lbs'),sets:[{...set(0,6),rir:2}]};
+  const workout={id:'three-exercises',name:'Prueba',day:'2026-11-24',ended:Date.parse('2026-11-24'),ms:900000,items:[curl,plank,dips],timeEdit:{}};
+  const s={settings:{unit:'lbs'},history:[workout]};
+  const advice=exercise=>exerciseRecommendation(s,exercise,{workout});
+  assert.equal(advice(curl).title,'Registra la carga');
+  assert.deepEqual(advice(curl).targets,[]);
+  assert.equal(advice(plank).title,'Registra el tiempo');
+  const html=page(s,'registro',workout.id,{offline:'ready'});
+  assert.match(html,/Registra la carga/);
+  assert.match(html,/Tiempo sin registrar/);
+  assert.match(html,/Registra el tiempo/);
+  assert.match(html,/Peso corporal · 6 rep\. · 2 en reserva/);
+  curl.sets[0].kg=inKg(15,'lbs');
+  assert.equal(advice(curl).title,'Repite los bloques');
+  plank.sets[0].recordedSeconds=30;
+  assert.equal(advice(plank),null);
+  assert.match(page(s,'registro',workout.id,{offline:'ready'}),/Normal · 00:30/);
 });
 
 test('una variante intercalada no oculta el último día comparable',()=>{

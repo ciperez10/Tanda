@@ -1,4 +1,4 @@
-import {addDays, clock, dayKey, dayNumber, duration, exerciseDef, fromKg, num, parseDay, plural, trackingMode} from './model.js';
+import {addDays, clock, dayKey, dayNumber, duration, exerciseDef, fromKg, isBodyweightExercise, num, parseDay, plural, recordedSetSeconds, trackingMode} from './model.js';
 import {btn, esc, ic} from './ui.js';
 import {blockDetails,hasBlocks} from './series-blocks.js';
 
@@ -27,11 +27,15 @@ export function reserveChoices(attrs=''){
 
 export function setResult(item, set, showBlocks = true) {
   const mode = trackingMode(item);
-  if (mode === 'time' && set.recordedSeconds>0) return clock(set.recordedSeconds*1000);
-  if (mode === 'time') return Number.isFinite(set.began) && Number.isFinite(set.finished)
-    ? clock(set.finished - set.began) : 'Tiempo sin registrar';
+  if (mode === 'time') {
+    const seconds=recordedSetSeconds(set);
+    return seconds==null?'Tiempo sin registrar':clock(seconds*1000);
+  }
   const blocks=showBlocks&&hasBlocks(set)?' · '+blockDetails(set.blocks):'';
   if (mode === 'reps') return num(set.reps, 0) + ' rep.'+blocks;
+  if (mode==='load-reps'&&set.kg===0&&(item.loadMode==='assist'||item.loadMode==='added'||isBodyweightExercise(item))){
+    return (item.loadMode==='assist'?'Sin asistencia':'Peso corporal')+' · '+num(set.reps,0)+' rep.'+blocks;
+  }
   const load = Number.isFinite(set.kg) ? num(fromKg(set.kg, item.unit), 2) + ' ' + item.unit : 'Sin carga';
   return mode === 'load' ? load : load + ' × ' + set.reps+(blocks?' rep.'+blocks:'');
 }

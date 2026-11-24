@@ -25,6 +25,7 @@ export function syncExerciseCatalog(state) {
   for(const [code,edits] of Object.entries(state.exerciseEdits||{})) CATALOG[code]={...ORIGINAL[code],...edits};
 }
 export const exerciseDef = item => item.definition || ORIGINAL[item.code];
+export const isBodyweightExercise = item => /peso corporal/i.test(exerciseDef(item)?.gear||'');
 export const ROUTINES = [
   { name: 'Tren inferior', ids: ['goblet', 'rdl', 'hipthrust'] },
   { name: 'Tren superior', ids: ['bench', 'row', 'shoulder', 'curl'] },
@@ -312,6 +313,12 @@ export function toggleSet(a, item, set, now = Date.now()) {
   a.restEnd = rest ? now + rest * 1000 : null;
   a.restSet = a.restEnd ? set.id : null;
   return true;
+}
+export function recordedSetSeconds(set) {
+  const {recordedSeconds,began,finished}=set;
+  if(Number.isFinite(recordedSeconds)&&recordedSeconds>=1)return recordedSeconds;
+  if(Number.isFinite(began)&&Number.isFinite(finished)&&finished-began>=1000)return (finished-began)/1000;
+  return null;
 }
 export function clock(ms) {
   const total = Math.max(0, Math.floor(ms / 1000));

@@ -1,14 +1,14 @@
 import {harder,modeFor,nextLoad,sameLoad} from './loads.js';
-import {dayKey,dayNumber,exerciseDef,runningSeries,TRACKING,trackingMode} from './model.js';
+import {dayKey,dayNumber,isBodyweightExercise,recordedSetSeconds,runningSeries,TRACKING,trackingMode} from './model.js';
 import {exerciseHistory,sameTrainingSetup,trainingSetup} from './trends.js';
-import {normalSeries as normal} from './series-blocks.js';
+import {hasBlocks,normalSeries as normal} from './series-blocks.js';
 
 // Working ranges and checks for Tanda's double progression.
 // https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/
 // https://doi.org/10.7717/peerj.14142
 const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
 const referenceDays = 28;
-const hasReserve = set => Number.isInteger(set.rir) && set.rir>=0 && set.rir<=4;
+export const hasReserve = set => Number.isInteger(set.rir) && set.rir>=0 && set.rir<=4;
 const nearLimit = sets => sets.some(set=>hasReserve(set)&&set.rir<2);
 const target = (set,withLoad) => withLoad?{kg:set.kg,reps:set.reps}:{reps:set.reps};
 const guidance = (title,reason,targets=[]) => ({title,reason,targets});
@@ -22,15 +22,29 @@ function repRange(state,code){
 
 export function exerciseRecommendation(state,item,{history,workout,day=workout?.day??dayKey(new Date())}={}) {
   const tracking=trackingMode(item), withLoad=TRACKING[tracking].load;
-  if(!TRACKING[tracking].reps)return null;
-  const planned=item.sets.filter(normal);
-  if(!planned.length)return null;
+  if(tracking==='load')return null;
   const {code}=item, mode=workout?item.loadMode||'standard':modeFor(state,item);
-  const preference=state.strengthTraining?.[code]||{}, goal=state.strengthGoals?.[code];
-  const [floor,ceiling]=repRange(state,code);
   const rows=history??exerciseHistory(state,code,mode,tracking);
   const last=workout?rows.find(row=>row.id===workout.id):rows.findLast(row=>row.day<=day);
   if(!last)return null;
+  if(tracking==='time'){
+    return last.sets.some(set=>normal(set)&&recordedSetSeconds(set)==null)
+      ?guidance('Registra el tiempo','Cronometra la próxima serie para tener una duración real que comparar.')
+      :null;
+  }
+  const planned=item.sets.filter(normal);
+  const bodyweight=mode==='assist'||mode==='added'||isBodyweightExercise(item);
+  const validLoad=set=>Number.isFinite(set.kg)&&(set.kg>0||bodyweight&&set.kg===0);
+  if(!planned.length){
+    const blocks=last.sets.filter(hasBlocks);
+    if(!item.sets.some(hasBlocks)||!blocks.length)return null;
+    if(withLoad&&blocks.some(set=>!validLoad(set))){
+      return guidance('Registra la carga','Anota el peso usado, incluida la barra si corresponde. Repite las mismas repeticiones y pausas para comparar.');
+    }
+    return guidance('Repite los bloques','Mantén las repeticiones y las pausas de cada bloque para comparar el esfuerzo.');
+  }
+  const preference=state.strengthTraining?.[code]||{}, goal=state.strengthGoals?.[code];
+  const [floor,ceiling]=repRange(state,code);
   const recent=last.sets.filter(normal);
   const plan=workout?.items??(state.active?.items?.includes(item)?state.active.items:state.routine?.items)??[item];
   if(!sameTrainingSetup(last.setup,trainingSetup(item,plan))){
@@ -39,9 +53,7 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
   if(recent.length!==planned.length){
     return guidance('Mantén tus series',`La última sesión tiene ${recent.length} series normales. Tu plan tiene ${planned.length}.`);
   }
-  const bodyweight=mode==='assist'||mode==='added'||/peso corporal/i.test(exerciseDef(item)?.gear||'');
-  const valid=set=>Number.isSafeInteger(set.reps)&&set.reps>0&&
-    (!withLoad||Number.isFinite(set.kg)&&(set.kg>0||bodyweight&&set.kg===0));
+  const valid=set=>Number.isSafeInteger(set.reps)&&set.reps>0&&(!withLoad||validLoad(set));
   if(!recent.every(valid)){
     return guidance('Completa el registro',withLoad?'Anota la carga y las repeticiones de cada serie normal.':'Anota las repeticiones de cada serie normal.');
   }
@@ -65,7 +77,12 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
     });
     return guidance('Deja 2 rep. en reserva','Alguna serie quedó cerca del límite. Termina cada serie cuando todavía puedas hacer unas 2 repeticiones con buena técnica.',easier);
   }
-  const repeat=reason=>guidance(withLoad?'Repite la carga':'Repite las series',reason,targets);
+  const repeat=reason=>guidance(withLoad&&kg!==0?'Repite la carga':'Repite las series',reason,targets);
+  const lastSet=recent.at(-1), firstReps=recent[0].reps;
+  const drop=firstReps-lastSet.reps;
+  if(!mixed&&drop>=Math.max(2,firstReps/4)&&!hasReserve(lastSet)){
+    return repeat(`Las repeticiones bajaron de ${firstReps} a ${lastSet.reps}. Deja tiempo para recuperarte ${item.group?'tras cada ronda':'entre series'} y anota la reserva al final.`);
+  }
   const earliest=dayNumber(last.day)-referenceDays;
   const previous=rows.findLast(row=>{
     if(row.day>=last.day||dayNumber(row.day)<earliest||!sameTrainingSetup(row.setup,last.setup))return false;
@@ -77,7 +94,6 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
     return repeat('Alguna serie bajó en repeticiones. Repite este nivel y anota cómo te sientes.');
   }
   if(mixed&&!before)return repeat('Repite esta distribución de cargas para tener una referencia comparable.');
-  const lastSet=recent.at(-1);
   const extra=recent.findLastIndex(set=>set.reps<ceiling&&hasReserve(set)&&set.rir>=3);
   if(extra>=0){
     targets[extra].reps++;
@@ -135,7 +151,9 @@ export function pendingFinalReserve(active){
 
 export function todayRecommendation(state,item,history){
   const tracking=TRACKING[trackingMode(item)];
-  if(!tracking.reps)return null;
+  if(!tracking.reps){
+    return tracking.time&&!item.sets.some(set=>set.done)?exerciseRecommendation(state,item,{history}):null;
+  }
   const last=latestWorkSet(item);
   if(!last)return exerciseRecommendation(state,item,{history});
   const work=item.sets.filter(normal), index=work.indexOf(last), next=work[index+1];

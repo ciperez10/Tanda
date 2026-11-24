@@ -1,7 +1,7 @@
 import {externalVolume,harder,loadModes,modeFor,sameLoad} from './loads.js';
 import {btn,esc,ic} from './ui.js';
 import {progressChart} from './progress-chart.js';
-import {addDays,dayKey,dayNumber,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode,exerciseDef,roundRest} from './model.js';
+import {addDays,dayKey,dayNumber,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode,exerciseDef,roundRest,recordedSetSeconds} from './model.js';
 import {markedDays} from './habits.js';
 import {hasBlocks,normalSeries} from './series-blocks.js';
 
@@ -246,8 +246,6 @@ const statTabs=[['summary','Estadísticas'],['history','Historial']];
 const maxOf=values=>values.length?Math.max(...values):null;
 const minOf=values=>values.length?Math.min(...values):null;
 const sumOf=values=>values.length?values.reduce((sum,value)=>sum+value,0):null;
-const setSeconds=set=>set.recordedSeconds>0?set.recordedSeconds:
-  Number.isFinite(set.began)&&Number.isFinite(set.finished)&&set.finished>set.began?(set.finished-set.began)/1000:null;
 
 function sessionStats(row,tracking,mode){
   const shape=TRACKING[tracking], checks=row.sets.filter(set=>(set.type||'normal')!=='warm');
@@ -259,7 +257,7 @@ function sessionStats(row,tracking,mode){
   const estimates=tracking==='load-reps'&&!['assist','added'].includes(mode)?normals
     .filter(set=>set.kg>0&&Number.isFinite(set.kg)&&Number.isSafeInteger(set.reps)&&set.reps>=1&&set.reps<=10)
     .map(set=>set.kg*(set.reps===1?1:1+set.reps/30)):[];
-  const seconds=shape.time?checks.map(setSeconds).filter(n=>Number.isFinite(n)&&n>0):[];
+  const seconds=shape.time?checks.map(recordedSetSeconds).filter(n=>n!=null):[];
   return {load:mode==='assist'?minOf(kg):maxOf(kg),reps:maxOf(reps),totalReps:sumOf(work.map(set=>set.reps)),
     volume:sumOf(volume),setVolume:maxOf(volume),oneRep:maxOf(estimates),time:maxOf(seconds),totalTime:sumOf(seconds)};
 }
@@ -356,9 +354,10 @@ export function exerciseProgress(state,code,view={}){
       <tbody>${row.sets.map((set,index)=>{
         const type=normalSeries(set)?'':hasBlocks(set)?' · Por bloques':' · '+(TYPES[set.type]?.name||'Especial');
         const rest=row.measuresRest?measuredRest(row.sets,set):null;
+        const seconds=shape.time?recordedSetSeconds(set):null;
         const extra=[rest!=null?'Descanso '+rest+' s':'',set.rir!=null?(set.rir===4?'4+':set.rir)+' en reserva':''].filter(Boolean).join(' · ');
         return `<tr><td>${index+1}${esc(type)}</td>${shape.load?`<td>${Number.isFinite(set.kg)?loadLabel(set.kg,unit):'—'}</td>`:''}
-          ${shape.reps?`<td>${num(set.reps,0)}</td>`:''}${shape.time?`<td>${setSeconds(set)!=null?clock(setSeconds(set)*1000):'—'}</td>`:''}</tr>
+          ${shape.reps?`<td>${num(set.reps,0)}</td>`:''}${shape.time?`<td>${seconds!=null?clock(seconds*1000):'—'}</td>`:''}</tr>
           ${extra?`<tr class="lift-set-extra"><td colspan="${shape.load&&shape.reps?3:2}">${extra}</td></tr>`:''}`;
       }).join('')}</tbody></table>${row.id?btn('record','Ver entrenamiento','','button small',`data-id="${esc(row.id)}"`):''}</details>`).join('');
     return `${header}${variant}<div class="lift-filter-row">${periodSelect}</div><section class="lift-card"><h3>Sesiones guardadas</h3>

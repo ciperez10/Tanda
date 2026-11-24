@@ -1,12 +1,12 @@
 import {referenceMet} from './lift-catalog.js';
 import {calendarState,weekCalendar} from './week-calendar.js';
-import {exerciseRecommendation,latestWorkSet,pendingFinalReserve,recommendationChanges,recommendationKey,todayRecommendation} from './progression.js';
+import {exerciseRecommendation,hasReserve,latestWorkSet,pendingFinalReserve,recommendationChanges,recommendationKey,todayRecommendation} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
 import {exerciseHistory,sessionGains} from './trends.js';
 import {historyPage} from './daily-history.js';
 import { cardioDetails } from './cardio.js';
 import { exerciseMedia } from './exercises.js';
-import { exerciseDef, exerciseEnergy, TYPES, TRACKING, clock, currentWeight, dayKey, duration, fromKg, fullDate, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
+import { exerciseDef, exerciseEnergy, TYPES, TRACKING, clock, currentWeight, dayKey, duration, fromKg, fullDate, isBodyweightExercise, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
 import { foodPage } from './food.js';
 import { habitsPage } from './habits.js';
 import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, touchToggle } from './ui.js';
@@ -92,7 +92,7 @@ function recommendationLoad(item,kg,mode){
   if(!Number.isFinite(kg))return mode==='assist'?'Asistencia pendiente':'Carga pendiente';
   const load=num(fromKg(kg,item.unit),2)+' '+item.unit;
   if(mode==='assist')return kg===0?'Sin asistencia':load+' de asistencia';
-  if(kg===0&&(mode==='added'||/peso corporal/i.test(exerciseDef(item)?.gear||'')))return 'Peso corporal';
+  if(kg===0&&(mode==='added'||isBodyweightExercise(item)))return 'Peso corporal';
   return load;
 }
 
@@ -295,7 +295,11 @@ function recordPage(s,w) {
       return `<button class="record-exercise" data-act="exercise-progress" data-code="${esc(x.code)}" data-tracking="${mode}" data-load-mode="${esc(x.loadMode||'standard')}" data-unit="${x.unit}">${exerciseMedia(x)}
         <div><strong>${esc(exerciseDef(x).name)}</strong><small>${mode==='load-reps'?loadModes[x.loadMode||'standard']:TRACKING[mode].label}</small>
         ${energy?.minutes>0?`<small>${num(energy.minutes,1)} min activos est.${energy.kcal==null?'':' · '+num(energy.kcal,1)+' kcal est.'}</small>`:''}
-        ${x.sets.map((t,i)=>`<small>${i+1}. ${hasBlocks(t)?'Por bloques':(TYPES[t.type]||TYPES.normal).name} · ${setResult(x,t)}</small>`).join('')}</div></button>`;
+        ${x.sets.map((set,index)=>{
+          const type=hasBlocks(set)?'Por bloques':(TYPES[set.type]||TYPES.normal).name;
+          const reserve=hasReserve(set)?` · ${set.rir===4?'4+':set.rir} en reserva`:'';
+          return `<small>${index+1}. ${type} · ${esc(setResult(x,set))}${reserve}</small>`;
+        }).join('')}</div></button>`;
     }).join('')}</div>`).join('');
   return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':w.timeEdit?'Calorías activas estimadas con la duración ajustada.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
     <div class="summary-energy-actions">${btn('record-edit','Editar entrenamiento','edit','button small',`data-id="${esc(w.id)}"`)}${btn('workout-energy',w.kcalSource==='manual'?'Editar calorías':'Anotar calorías activas','edit','button small',`data-id="${esc(w.id)}"`)}${viewFood}</div>
