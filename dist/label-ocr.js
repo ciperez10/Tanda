@@ -1,5 +1,7 @@
 import {esc,ic} from './ui.js';
-import {parseServing} from './food-units.js';
+import {parseServing,portionLabel,readBasis} from './food-units.js';
+import {contrastFoodPhoto,cropFoodPhoto,fullPhoto,prepareFoodPhoto} from './food-photo.js';
+import {labelCropControls,setupLabelCrop} from './label-crop.js';
 
 const labels = [
   ['trans', /^(?:grasas?\s+trans|trans\s+fat)/,'g'],
@@ -124,7 +126,29 @@ export function parseNutritionLabel(text) {
     found.delete('pack');
     offer('serving','1 envase completo','Valores por envase');
   }
-  return {fields:[...found.values()],ambiguousBasis};
+  return {fields:[...found.values()],ambiguousBasis,conflicts:[...ambiguous]};
+}
+
+const essentials=['kcal','protein','carbs','fat'];
+const basisOf=result=>labelBasis(result.fields.find(f=>f.name==='serving')?.value);
+const basisLabel=basis=>portionLabel({amount:basis.measureAmount,amountUnit:basis.measureUnit});
+const sameBasis=(a,b)=>!!a&&!!b&&a.measureUnit===b.measureUnit&&a.measureAmount===b.measureAmount;
+export function combineLabelReads(first,second){
+  if(first.ambiguousBasis)return first;
+  if(second.ambiguousBasis)return second;
+  const a=basisOf(first), b=basisOf(second);
+  const score=result=>result.fields.reduce((n,field)=>n+(essentials.includes(field.name)?4:1),0);
+  const preferred=score(second)>score(first)?second:first;
+  if(!a||!b)return a?first:b?second:preferred;
+  if(!sameBasis(a,b))return {...preferred,fields:[],ambiguousBasis:true};
+  const conflicts=new Set([...first.conflicts,...second.conflicts]);
+  const fields=new Map(preferred.fields.map(field=>[field.name,field]));
+  for(const field of (preferred===first?second:first).fields){
+    const existing=fields.get(field.name);
+    if(!existing)fields.set(field.name,field);
+    else if(field.name!=='serving'&&existing.value!==field.value)conflicts.add(field.name);
+  }
+  return {...preferred,fields:[...fields.values()].filter(field=>!conflicts.has(field.name)),conflicts:[...conflicts]};
 }
 
 const base=new URL('./assets/label-ocr/',import.meta.url);
@@ -139,97 +163,129 @@ async function engine() {
   });
   return loadingEngine;
 }
-export async function prepareFoodPhoto(file,longest=2000,maxScale=2) {
-  const url=URL.createObjectURL(file),img=new Image();
-  try{
-    img.src=url;await img.decode();
-    const largest=Math.max(img.naturalWidth,img.naturalHeight);
-    if(!largest)throw new Error('Imagen ilegible.');
-    const scale=Math.min(maxScale,longest/largest);
-    const canvas=document.createElement('canvas');
-    canvas.width=Math.max(1,Math.round(img.naturalWidth*scale));
-    canvas.height=Math.max(1,Math.round(img.naturalHeight*scale));
-    const ctx=canvas.getContext('2d');
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
-    ctx.drawImage(img,0,0,canvas.width,canvas.height);
-    return canvas;
-  }finally{URL.revokeObjectURL(url);}
-}
 export async function recognizeLabel(image,onProgress) {
   const t=await engine();
+  let pass=1;
   const worker=await t.createWorker(['eng','spa'],1,{
     workerPath:new URL('worker.min.js',base).href,workerBlobURL:false,
     corePath:new URL('tesseract-core-lstm.wasm.js',base).href,
     langPath:base.href.replace(/\/$/,''),gzip:false,cacheMethod:'none',
-    logger:msg=>{if(msg.status==='recognizing text')onProgress?.(Math.round(msg.progress*100));}
+    logger:msg=>{if(msg.status==='recognizing text')onProgress?.(Math.round(msg.progress*100),pass);}
   });
   try{
     await worker.setParameters({tessedit_pageseg_mode:'6',user_defined_dpi:'220'});
-    const read=async()=>{
-      const {data}=await worker.recognize(image);
+    const read=async picture=>{
+      const {data}=await worker.recognize(picture);
       return {text:data.text,...parseNutritionLabel(data.text)};
     };
-    const first=await read();
-    const essentials=['kcal','protein','carbs','fat','serving'];
-    const score=result=>result.fields.reduce((sum,f)=>sum+(essentials.includes(f.name)?3:1),0);
-    if(first.ambiguousBasis||essentials.every(name=>first.fields.some(field=>field.name===name)))return first;
-    await worker.setParameters({tessedit_pageseg_mode:'11'});
-    const second=await read();
-    return second.ambiguousBasis||score(second)>score(first)?second:first;
+    const first=await read(image);
+    if(first.ambiguousBasis||basisOf(first)&&essentials.every(name=>first.fields.some(field=>field.name===name)))return first;
+    pass=2;onProgress?.(0,pass);
+    try{
+      await worker.setParameters({tessedit_pageseg_mode:'11'});
+      return combineLabelReads(first,await read(contrastFoodPhoto(image)));
+    }catch{return first;}
   } finally {await worker.terminate();}
 }
 export function labelControls(){
   return `<div id="label-tools"><p class="form-help">Encuadra la tabla completa y el tamaño de la porción. Puedes leer etiquetas en español o inglés.</p>
   <div class="food-commands"><button type="button" class="button small" data-act="food-label" data-source="camera">${ic('camera',16)} Tomar foto</button><button type="button" class="button small" data-act="food-label" data-source="library">${ic('photo',16)} Elegir imagen</button></div>
-  <input data-ocr-file type="file" accept="image/*" aria-label="Imagen de la etiqueta nutricional" hidden><p data-ocr-status class="form-help" role="status"></p><div data-ocr-review></div></div>`;
+  <input data-ocr-file type="file" accept="image/*" aria-label="Imagen de la etiqueta nutricional" hidden>
+  ${labelCropControls()}<p data-ocr-status class="form-help" role="status"></p><div data-ocr-review></div></div>`;
 }
+
+function renderLabelReview(form,result,canvas,nutrientDefs){
+  const status=form.querySelector('[data-ocr-status]'), review=form.querySelector('[data-ocr-review]');
+  const titles=Object.fromEntries(nutrientDefs.map(([id,title,u])=>[id,title+' ('+u+')']));
+  Object.assign(titles,{basis:'Valores nutricionales por',pack:'Raciones por envase'});
+  const basis=result.ambiguousBasis?null:basisOf(result), orig=result.fields.find(f=>f.name==='serving');
+  const mass=result.fields.find(f=>f.name==='grams');
+  const current=()=>readBasis(new FormData(form));
+  const haveValues=()=>[...nutrientDefs.map(([name])=>name),'pack'].some(name=>form.elements.namedItem(name).value.trim());
+  const needsReference=basis&&!sameBasis(basis,current());
+  const candidates=result.fields.filter(f=>form.elements.namedItem(f.name));
+  if(basis)candidates.unshift({name:'basis',value:basisLabel(basis),line:orig.line});
+  const missing=essentials.filter(name=>!candidates.some(f=>f.name===name)&&(needsReference||!form.elements.namedItem(name).value.trim()));
+  const names=ids=>ids.map(id=>nutrientDefs.find(row=>row[0]===id)?.[1]).filter(Boolean).join(', ').toLowerCase();
+  status.textContent=result.ambiguousBasis?'Se detectaron porciones distintas. Recorta una sola columna e incluye su encabezado.':
+    candidates.length?'Revisa los valores que quieras copiar.':'Recorta la tabla e inténtalo otra vez, o escribe los datos de la etiqueta.';
+  if(candidates.length&&!basis)status.textContent+=' Confirma la porción en el formulario.';
+  if(candidates.length&&missing.length)status.textContent+=' Falta leer '+names(missing)+'.';
+  const conflictNames=names(result.conflicts);
+  if(conflictNames)status.textContent+=' Las lecturas discrepan en '+conflictNames+'.';
+  const image=cropFoodPhoto(canvas,fullPhoto,960,1).toDataURL('image/jpeg',.8);
+  review.innerHTML=`<details><summary>Ver foto y texto leído</summary><img alt="Área leída de la etiqueta" src="${image}"><p class="ocr-transcript form-help">${esc(result.text)}</p></details>
+    <div data-ocr-values>${candidates.map((f,i)=>{
+      const checked=f.name==='basis'?!needsReference||!haveValues():!form.elements.namedItem(f.name).value.trim();
+      return `<label class="group-option"><input type="checkbox" data-ocr-choice="${i}" ${checked?'checked':''}><span><b>${esc(titles[f.name])} · ${esc(f.value)}</b><small class="food-serving">${esc(f.line)}</small></span></label>`;
+    }).join('')}
+    ${basis?`<label class="group-option ocr-change-basis" data-ocr-replace-row ${needsReference&&haveValues()?'':'hidden'}><input type="checkbox" data-ocr-replace><span>Reemplazar los valores del formulario para usar ${esc(basisLabel(basis))} como porción.</span></label>`:''}
+    ${candidates.length?'<button type="button" class="button wide" data-ocr-apply>Usar valores seleccionados</button>':''}</div>`;
+  const apply=review.querySelector('[data-ocr-apply]');
+  if(!apply)return;
+  apply.onclick=()=>{
+    const selected=[...review.querySelectorAll('[data-ocr-choice]:checked')].map(mark=>candidates[Number(mark.dataset.ocrChoice)]);
+    if(!selected.length){status.textContent='Selecciona al menos un valor.';return;}
+    const changing=basis&&!sameBasis(basis,current()), useBasis=selected.some(f=>f.name==='basis');
+    if(changing&&!useBasis){status.textContent='Marca la porción de la etiqueta para usar esos valores.';return;}
+    if(changing&&haveValues()){
+      const replace=review.querySelector('[data-ocr-replace]');
+      if(!replace.checked){
+        review.querySelector('[data-ocr-replace-row]').hidden=false;
+        status.textContent='Confirma el reemplazo para cambiar la porción de referencia.';
+        replace.focus();return;
+      }
+      for(const name of [...nutrientDefs.map(([id])=>id),'pack'])form.elements.namedItem(name).value='';
+    }
+    if(useBasis){
+      form.elements.baseAmount.value=basis.measureAmount;
+      form.elements.baseUnit.value=basis.measureUnit;
+      if(changing)form.elements.equivalentGrams.value=basis.measureUnit!=='grams'&&mass?mass.value:'';
+      form.elements.baseUnit.dispatchEvent(new Event('change',{bubbles:true}));
+    }
+    for(const field of selected.filter(f=>f.name!=='basis')){
+      const target=form.elements.namedItem(field.name);
+      target.value=field.value;target.dispatchEvent(new Event('input',{bubbles:true}));
+    }
+    const left=essentials.filter(name=>!form.elements.namedItem(name).value.trim());
+    status.textContent=selected.length+' valores aplicados.'+(left.length?' Completa '+names(left)+'.':' Revisa los datos y guarda el alimento.');
+    const values=review.querySelector('[data-ocr-values]');
+    values.innerHTML=left.length?'<button type="button" class="button small" data-ocr-complete>Completar datos pendientes</button>':'';
+    if(left.length)values.querySelector('button').onclick=()=>form.elements.namedItem(left[0]).focus();
+  };
+}
+
 export function scanLabelIntoForm(button,nutrientDefs) {
   const form=button.closest('#food-editor'), input=form.querySelector('[data-ocr-file]');
-  const status=form.querySelector('[data-ocr-status]'), review=form.querySelector('[data-ocr-review]');
+  const status=form.querySelector('[data-ocr-status]'), review=form.querySelector('[data-ocr-review]'), adjust=form.querySelector('[data-ocr-adjust]');
+  const controls=[input,...form.querySelectorAll('[data-act="food-label"],[data-ocr-adjust] button,[data-ocr-adjust] select')];
+  const busy=value=>controls.forEach(control=>control.disabled=value);
+  const active=()=>form.isConnected&&form.closest('dialog')?.open!==false;
+  async function read(canvas){
+    const previous=review.querySelector('[data-ocr-apply]');
+    if(previous)previous.disabled=true;
+    busy(true);status.textContent='Preparando la lectura en este dispositivo…';
+    try{
+      const result=await recognizeLabel(canvas,(progress,pass)=>{
+        if(active())status.textContent=(pass===1?'Leyendo la etiqueta… ':'Probando con más contraste… ')+progress+' %';
+      });
+      if(active())renderLabelReview(form,result,canvas,nutrientDefs);
+    }catch{status.textContent='Puedes volver a leer esta foto o completar los valores a mano.';}
+    finally{busy(false);if(previous)previous.disabled=false;}
+  }
   if(button.dataset.source==='camera')input.setAttribute('capture','environment');else input.removeAttribute('capture');
   input.value='';
   input.onchange=async()=>{
     const file=input.files[0];if(!file)return;
-    const controls=[...form.querySelectorAll('[data-act="food-label"]')];
-    controls.forEach(b=>b.disabled=true);
-    review.replaceChildren();status.textContent='Preparando la lectura en este dispositivo…';
+    input.value='';busy(true);review.replaceChildren();
+    adjust.hidden=true;adjust.open=false;status.textContent='Abriendo la foto…';
     try{
-      const canvas=await prepareFoodPhoto(file);
-      const result=await recognizeLabel(canvas,p=>{if(status.isConnected)status.textContent='Leyendo la etiqueta… '+p+' %';});
-      if(!form.isConnected)return;
-      const titles=Object.fromEntries(nutrientDefs.map(([id,title,u])=>[id,title+' ('+u+')']));
-      Object.assign(titles,{basis:'Valores nutricionales por',pack:'Raciones por envase'});
-      status.textContent=result.ambiguousBasis?'Se detectaron varias bases de cálculo. Transcribe los nutrientes de una sola columna.':result.fields.length?'Compara las cantidades con la etiqueta y selecciona las que quieras usar.':'Sin cantidades inequívocas. Puedes probar una foto más nítida o completar los campos a mano.';
-      const candidates=result.fields.filter(f=>form.elements.namedItem(f.name));
-      const serving=result.fields.find(f=>f.name==='serving'), mass=result.fields.find(f=>f.name==='grams');
-      let basis=serving&&labelBasis(serving.value);
-      if(!basis && mass)basis={measureAmount:mass.value,measureUnit:'grams'};
-      if(basis&&form.elements.baseUnit){
-        const value=basis.measureUnit==='grams'?basis.measureAmount+' g':basis.measureUnit==='ml'?basis.measureAmount+' ml':serving.value;
-        candidates.unshift({name:'basis',value,line:serving?.line??mass.line,basis});
-      }
-      if(!basis && serving)status.textContent+=' Comprueba la cantidad de referencia que aparece en la etiqueta: '+serving.value+'.';
-      review.innerHTML=`<details><summary>Ver foto y texto leído</summary><img alt="Etiqueta para revisar" src="${canvas.toDataURL('image/jpeg',.78)}"><p class="form-help" style="white-space:pre-wrap">${esc(result.text)}</p></details>${candidates.map((f,i)=>`<label class="group-option"><input type="checkbox" data-ocr-choice="${i}" ${(f.basis?form.dataset.id:form.elements.namedItem(f.name).value)?'':'checked'}><span><b>${esc(titles[f.name])} · ${esc(f.value)}</b><small class="food-serving">${esc(f.line)}</small></span></label>`).join('')}${candidates.length?'<button type="button" class="button wide" data-ocr-apply>Usar valores seleccionados</button>':''}`;
-      const apply=review.querySelector('[data-ocr-apply]');
-      if(apply)apply.onclick=()=>{
-        const selected=[...review.querySelectorAll('[data-ocr-choice]:checked')];
-        if(!selected.length){status.textContent='Selecciona al menos un valor.';return;}
-        for(const mark of selected){
-          const f=candidates[Number(mark.dataset.ocrChoice)],target=form.elements.namedItem(f.name);
-          if(f.basis){
-            form.elements.baseAmount.value=f.basis.measureAmount;
-            form.elements.baseUnit.value=f.basis.measureUnit;
-            form.elements.equivalentGrams.value=f.basis.measureUnit!=='grams'&&mass?mass.value:'';
-            form.elements.baseUnit.dispatchEvent(new Event('change',{bubbles:true}));
-            continue;
-          }
-          target.value=f.value;target.dispatchEvent(new Event('input',{bubbles:true}));
-        }
-        status.textContent=selected.length+' valores trasladados al formulario. Revisa los campos y guarda el alimento.';
-        review.replaceChildren();
-      };
-    }catch{status.textContent='No se pudo leer la etiqueta. Prueba con otra foto o introduce los valores a mano.';}
-    finally{controls.forEach(b=>b.disabled=false);}
+      const canvas=await prepareFoodPhoto(file,2400);
+      if(!active())return;
+      setupLabelCrop(adjust,canvas,read);
+      await read(cropFoodPhoto(canvas,fullPhoto,2000,1));
+    }catch{status.textContent='Prueba otra imagen o introduce los valores a mano.';}
+    finally{busy(false);}
   };
   input.click();
 }

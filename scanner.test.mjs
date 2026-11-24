@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
-import {labelBasis,parseNutritionLabel} from './dist/label-ocr.js';
+import {combineLabelReads,labelBasis,parseNutritionLabel} from './dist/label-ocr.js';
 import {decodeBarcode,isGTIN,productCode,sameBarcode} from './dist/barcode.js';
 
 const require=createRequire(import.meta.url);
@@ -48,6 +48,8 @@ test('decodifica una imagen QR y reconoce identificadores y enlaces de productos
   const matrix=new z.QRCodeWriter().encode(link,z.BarcodeFormat.QR_CODE,width,height,new Map());
   const pixels=Uint8ClampedArray.from({length:width*height},(_,i)=>matrix.get(i%width,Math.floor(i/width))?0:255);
   assert.equal(decodeBarcode(z,pixels,width,height),link);
+  const inverted=pixels.map(shade=>255-shade);
+  assert.equal(decodeBarcode(z,inverted,width,height),link);
   assert.deepEqual(productCode(link),{barcode:'00710779770096'});
   assert.deepEqual(productCode('(01)00710779770096(10)ABC'),{barcode:'00710779770096'});
   assert.deepEqual(productCode('https://marca.example/producto'),{qr:'https://marca.example/producto'});
@@ -92,4 +94,21 @@ test('distingue cantidad del envase y columnas reales con bases diferentes',()=>
   const spanish=parseNutritionLabel('1 porción por envase\nTamaño de porción 1 botella (0,5 L)\nPor porción\nCalorías 270\nIncluye 0 g de azúcares añadidos\nPotasio 600mg');
   assert.deepEqual(labelBasis(spanish.fields.find(field=>field.name==='serving').value),{measureAmount:500,measureUnit:'ml'});
   assert.deepEqual(spanish.fields.map(({name,value})=>[name,value]),[['pack',1],['serving','1 botella (0,5 L)'],['kcal',270],['addedSugar',0],['potassium',600]]);
+});
+
+test('la segunda lectura recupera nutrientes de la misma porción y aparta valores contradictorios',()=>{
+  const first=parseNutritionLabel('Serving size 17 fl oz (500 mL)\nCalories 270\nProtein 40g\nSodium 360mg');
+  const second=parseNutritionLabel('Serving size 500 ml\nCalories 270\nTotal Fat 8g\nTotal Carbohydrate 9g\nSodium 390mg');
+  const merged=combineLabelReads(first,second);
+  assert.deepEqual(Object.fromEntries(merged.fields.map(({name,value})=>[name,value])),{serving:'500 ml',kcal:270,fat:8,carbs:9,protein:40});
+  assert.deepEqual(merged.conflicts,['sodium']);
+});
+
+test('las lecturas por distinta cantidad se revisan antes de copiar al formulario',()=>{
+  const withServing=parseNutritionLabel('Serving size 500 mL\nCalories 270\nProtein 40g');
+  const byWeight=parseNutritionLabel('Por 100 g\nCalorías 120\nProteína 8g');
+  assert.equal(combineLabelReads(withServing,byWeight).ambiguousBasis,true);
+  assert.deepEqual(combineLabelReads(withServing,byWeight).fields,[]);
+  const withoutServing=parseNutritionLabel('Calories 100\nProtein 15g\nTotal Fat 4g\nTotal Carbohydrate 2g');
+  assert.deepEqual(combineLabelReads(withServing,withoutServing),withServing);
 });

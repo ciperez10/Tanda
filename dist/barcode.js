@@ -1,3 +1,5 @@
+import {grayPixels,prepareFoodPhoto} from './food-photo.js';
+
 export const maxQRLength=2048;
 
 export function isGTIN(value){
@@ -44,13 +46,30 @@ export async function lookupProductName(code){
   }finally{clearTimeout(deadline);}
 }
 
-export function decodeBarcode(z,pixels,width,height){
+let decoderLoading;
+export function barcodeReader(){
+  if(window.ZXing)return Promise.resolve(window.ZXing);
+  if(!decoderLoading)decoderLoading=new Promise((resolve,reject)=>{
+    const script=document.createElement('script');script.src=new URL('./assets/scanner/zxing.min.js',import.meta.url).href;
+    const failed=()=>{decoderLoading=null;reject(new Error('No se pudo abrir el lector.'));};
+    script.onload=()=>window.ZXing?resolve(window.ZXing):failed();script.onerror=failed;document.head.append(script);
+  });
+  return decoderLoading;
+}
+
+export async function scanCodePhoto(file){
+  const z=await barcodeReader(), canvas=await prepareFoodPhoto(file,2400,1), {width,height}=canvas;
+  const data=canvas.getContext('2d').getImageData(0,0,width,height).data;
+  return decodeBarcode(z,grayPixels(data),width,height);
+}
+
+export function decodeBarcode(z,pixels,width,height,retry=true){
   const formats=['EAN_13','EAN_8','UPC_A','UPC_E','CODE_128','ITF','QR_CODE','DATA_MATRIX'].map(key=>z.BarcodeFormat[key]);
   const hints=new Map([[z.DecodeHintType.POSSIBLE_FORMATS,formats],[z.DecodeHintType.TRY_HARDER,true]]);
   const reader=new z.MultiFormatReader();
-  function read(data,w,h){
+  function read(data,w,h,inverted=false){
     const source=new z.RGBLuminanceSource(data,w,h);
-    const bitmap=new z.BinaryBitmap(new z.HybridBinarizer(source));
+    const bitmap=new z.BinaryBitmap(new z.HybridBinarizer(inverted?source.invert():source));
     const decoded=reader.decode(bitmap,hints), value=decoded.getText(), format=decoded.getBarcodeFormat();
     if(format===z.BarcodeFormat.QR_CODE||format===z.BarcodeFormat.DATA_MATRIX){
       if(!productCode(value,true))throw new Error('Código QR vacío o ilegible');
@@ -58,9 +77,14 @@ export function decodeBarcode(z,pixels,width,height){
     return value;
   }
   try{return read(pixels,width,height);}
-  catch{
+  catch(error){
+    if(!retry)throw error;
     const rotated=new Uint8ClampedArray(pixels.length);
     for(let y=0;y<height;y++)for(let x=0;x<width;x++)rotated[x*height+height-1-y]=pixels[y*width+x];
-    return read(rotated,height,width);
+    try{return read(rotated,height,width);}
+    catch{
+      try{return read(pixels,width,height,true);}
+      catch{return read(rotated,height,width,true);}
+    }
   }
 }

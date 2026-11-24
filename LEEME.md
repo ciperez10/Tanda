@@ -38,7 +38,11 @@ En **Agua**, toca **+250 ml** o **+500 ml** para sumar un vaso o una botella. **
 
 En **Escanear → Tabla nutricional**, toma una foto o elige una de tu galería. Revisa las cantidades y la medida de la porción antes de usar los valores seleccionados. El lector de español e inglés está incluido en la descarga sin conexión. Si el código es nuevo, puedes guardarlo junto con los valores de la foto. Cuando el envase tiene un código de producto válido, **Buscar nombre en Open Food Facts** consulta el nombre con conexión. [Open Food Facts](https://world.openfoodfacts.org/)
 
+Si la tabla está de lado o comparte la foto con otros textos, usa **Recortar o girar foto** y toca **Volver a leer**. Tanda hace una segunda lectura con más contraste si faltan datos; puedes copiar lo que encontró y completar los campos pendientes. Al cambiar la porción de un alimento guardado, revisa sus valores para que todos correspondan a la medida nueva.
+
 Puedes vincular a un alimento los QR con enlaces de la marca. Si el QR incluye un GTIN, Tanda lo usa para buscar el producto en tu biblioteca, igual que con el código de barras.
+
+En **Código de barras o QR**, **Escanear en vivo** usa la cámara trasera cuando está disponible. Encuadra el código completo y, cuando aparezca el resultado, toca **Buscar producto**. También puedes usar una foto o escribir el código del envase.
 
 Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre el día. La media de consumo usa los días confirmados con calorías conocidas.
 

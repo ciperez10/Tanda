@@ -195,6 +195,18 @@
 .food-scan-card .progress-photo { min-height: 44px; margin: 0; }
 .food-scan-card .progress-photo span { gap: 6px; padding: 7px; font-size: .875rem; line-height: 1.2; }
 .food-scan-card .field-label { margin-top: 9px; }
+.code-camera-start { margin-top: 8px; }
+.code-camera-frame { position: relative; overflow: hidden; margin: 8px 0; border-radius: var(--card-radius); background: #111214; }
+.code-camera-frame video { display: block; width: 100%; max-height: 35vh; min-height: 120px; object-fit: contain; }
+.code-camera-frame::after { content: ''; position: absolute; inset: 21% 15%; border: 2px solid var(--accent); border-radius: 10px; pointer-events: none; }
+.ocr-picture { display: inline-block; position: relative; vertical-align: top; touch-action: none; max-width: 100%; overflow: hidden; border-radius: 8px; cursor: crosshair; }
+.ocr-picture img, [data-ocr-review] img { display: block; width: auto; height: auto; max-height: 43vh; max-width: 100%; object-fit: contain; }
+.ocr-picture img { pointer-events: none; user-select: none; }
+.ocr-picture [data-ocr-area] { position: absolute; pointer-events: none; border: 2px solid var(--accent); box-shadow: 0 0 0 100vmax #0009; }
+.ocr-picture-actions { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 8px; margin-top: 8px; }
+.ocr-transcript { white-space: pre-wrap; overflow-wrap: anywhere; }
+.ocr-change-basis { border: 1px solid #52413f; border-radius: 10px; margin-top: 8px; padding: 8px; }
+[data-ocr-values] [data-ocr-complete] { margin-top: 8px; }
 .food-facts { margin: 12px 0; }
 .food-facts div { border-bottom: 1px solid var(--line); padding: 6px 0; }
 .food-facts dt { font-size: .875rem; color: var(--muted); }

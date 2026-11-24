@@ -1,11 +1,12 @@
 import {calendarState,weekCalendar} from './week-calendar.js';
-import {decodeBarcode,isGTIN,lookupProductName,maxQRLength,productCode,sameBarcode} from './barcode.js';
+import {isGTIN,lookupProductName,maxQRLength,productCode,sameBarcode,scanCodePhoto} from './barcode.js';
+import {codeCameraControls,setupCodeCamera} from './barcode-live.js';
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic, pageHeading, touchToggle} from './ui.js';
 import {nutritionDay} from './profile.js';
 import {dayBalanceReading,energyDifference,estimatedExpenditure} from './day-energy.js';
-import {labelControls,prepareFoodPhoto,scanLabelIntoForm} from './label-ocr.js';
+import {labelControls,scanLabelIntoForm} from './label-ocr.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
 export {gramsPerServing};
 
@@ -376,21 +377,6 @@ async function updateWater(api,key,mode,ml,id) {
   });
   return madeChange;
 }
-let decoderLoading;
-async function scanImage(file){
-  if(!window.ZXing){
-    if(!decoderLoading)decoderLoading=new Promise((resolve,reject)=>{
-      const script=document.createElement('script');script.src='./assets/scanner/zxing.min.js';
-      script.onload=resolve;script.onerror=()=>{decoderLoading=null;reject(new Error('No se pudo abrir el lector.'));};document.head.append(script);
-    });
-    await decoderLoading;
-  }
-  const canvas=await prepareFoodPhoto(file,2400,1), {width,height}=canvas;
-  const rgba=canvas.getContext('2d').getImageData(0,0,width,height).data;
-  const gray=new Uint8ClampedArray(width*height);
-  for(let i=0;i<gray.length;i++)gray[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])/4;
-  return decodeBarcode(window.ZXing,gray,width,height);
-}
 function openScanner(api){
   api.open('Escanear alimento',`<div class="food-scan-options">
     <section class="food-scan-card"><h3>${ic('list',18)} Tabla nutricional</h3>
@@ -399,6 +385,7 @@ function openScanner(api){
       ${btn('food-scan-label','Elegir imagen','photo','button small','data-source="library"')}</div></section>
     <section class="food-scan-card"><h3>${ic('grid',18)} Código de barras o QR</h3>
       <p class="form-help">Encuadra el código completo para buscar un alimento en tu biblioteca.</p>
+      ${codeCameraControls()}
       <div class="food-commands"><label class="progress-photo"><span>${ic('camera',18)} Foto del código</span><input id="food-scan-file" type="file" accept="image/*" capture="environment"></label>
       <label class="progress-photo"><span>${ic('photo',18)} Imagen del código</span><input id="food-scan-gallery" type="file" accept="image/*"></label></div>
       <p id="food-scan-result" role="status" class="form-help"></p>
@@ -406,20 +393,27 @@ function openScanner(api){
       ${submit('lookup','Buscar producto')}</form></section></div>`);
   const camera=document.getElementById('food-scan-file'), gallery=document.getElementById('food-scan-gallery');
   const status=document.getElementById('food-scan-result'), code=document.querySelector('#food-code [name="code"]');
-  const search=code.form.querySelector('[type="submit"]');
+  const search=code.form.querySelector('[type="submit"]'), root=status.closest('.food-scan-card');
+  function fillCode(value){
+    const id=productCode(value,true);
+    if(!id)throw new Error('Código ilegible');
+    code.value=code.dataset.scanned=id.barcode||id.qr;
+    status.textContent=id.barcode?'Código de producto leído. Toca Buscar producto.':'QR leído. Puedes vincularlo al alimento para encontrarlo en el próximo escaneo.';
+  }
+  const stop=setupCodeCamera(root,status,value=>{fillCode(value);search.focus({preventScroll:true});});
+  for(const picker of [camera,gallery])picker.addEventListener('click',stop);
+  const start=root.querySelector('[data-code-start]');
   camera.onchange=gallery.onchange=async event=>{
     const picker=event.currentTarget, file=picker.files[0];
     if(!file)return;
+    stop();
     code.value='';delete code.dataset.scanned;
-    camera.disabled=gallery.disabled=search.disabled=true;status.textContent='Leyendo código…';
+    camera.disabled=gallery.disabled=search.disabled=start.disabled=true;status.textContent='Leyendo código…';
     try{
-      const id=productCode(await scanImage(file),true);
-      if(!id)throw new Error('Código ilegible');
-      if(!status.isConnected)return;
-      code.value=code.dataset.scanned=id.barcode||id.qr;
-      status.textContent=id.barcode?'Código de producto leído. Toca Buscar producto.':'QR leído. Puedes vincularlo al alimento para encontrarlo en el próximo escaneo.';
+      const decoded=await scanCodePhoto(file);
+      if(root.isConnected&&root.closest('dialog')?.open!==false)fillCode(decoded);
     }catch{status.textContent='No se pudo leer. Prueba otra imagen o escribe el número del envase.';}
-    finally{picker.value='';camera.disabled=gallery.disabled=search.disabled=false;}
+    finally{picker.value='';camera.disabled=gallery.disabled=search.disabled=start.disabled=false;}
   };
 }
 function lookup(field,api,key){
