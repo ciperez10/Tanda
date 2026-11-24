@@ -138,9 +138,12 @@ async function attachPhotos() {
   }
 }
 function render() {
+  const openRecap=app.querySelector('.session-last[open]')?.dataset.recapId;
   syncExerciseCatalog(state);
   const [route,arg]=path();
   app.innerHTML=page(state,route,arg,ui);
+  const recap=app.querySelector('.session-last');
+  if(openRecap&&recap?.dataset.recapId===openRecap)recap.open=true;
   respectHaptics(app);
   tick(); attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
@@ -151,11 +154,15 @@ function repaintSheet() {
     modal.kind==='weight-comparison'?customHeader('Comparar fotos')+weightComparison(state,modal):
     modal.kind==='custom'?customHeader(modal.title)+modal.html:sheetContent(state,modal,ui);
   if (!content) { closeSheet(); return; }
-  sheet.className=modal.kind==='habit-detail'?'detail-sheet':'';
+  sheet.className=modal.kind==='habit-detail'?'detail-sheet':
+    ['preview','record-exercise'].includes(modal.kind)?'exercise-plan-sheet':'';
   if (modal.kind==='habit-detail') sheet.style.setProperty('--detail-hc',colors[state.habits.find(h=>h.id===modal.id).color]);
   sheet.innerHTML=content;
   const routine=sheet.querySelector('.routine-exercise-editor');
-  if(routine)updateRoutineFields(routine);
+  if(routine){
+    updateRoutineFields(routine);
+    if(modal.optionsOpen)routine.querySelector('.plan-options').open=true;
+  }
   const blockForm=sheet.querySelector('#block-editor');
   if(blockForm)updateBlockEditor(blockForm);
   const recordForm=sheet.querySelector('#record-editor');
@@ -193,6 +200,10 @@ function dismissSheet(){
   else closeSheet();
 }
 sheet.addEventListener('cancel',e=>{e.preventDefault();dismissSheet();});
+sheet.addEventListener('invalid',e=>{
+  const options=e.target.closest('.plan-options');
+  if(options)options.open=true;
+},true);
 sheet.addEventListener('click',e=>{
   if(e.target!==sheet) return;
   const b=sheet.getBoundingClientRect();
@@ -292,6 +303,10 @@ function openRoutineEditor(id) {
   const item = state.routine.items.find(x => x.id === id);
   if (!item) return;
   openSheet({kind:'preview', context:'routine', id, code:item.code, unit:item.unit, snapshot:routineSnapshot(item)});
+}
+function routineReturnTo(form) {
+  if(modal?.kind!=='preview'||form?.id!=='routine-editor')return;
+  return {...modal,draft:readRoutineEditor(form)??modal.draft,optionsOpen:form.querySelector('.plan-options').open};
 }
 async function saveRoutineEditor(form) {
   const d = modal, submit = form.querySelector('button[type="submit"]');
@@ -476,7 +491,8 @@ async function handle(button) {
       const {code,tracking,loadMode,unit}=button.dataset;
       if(!code)return;
       const returnTo=modal?.kind==='custom'&&modal.title==='Mis ejercicios'?{...modal,
-        catalogFilters:Object.fromEntries(['catalog-search','catalog-muscle','catalog-gear'].map(id=>[id,sheet.querySelector('#'+id)?.value||'']))}:undefined;
+        catalogFilters:Object.fromEntries(['catalog-search','catalog-muscle','catalog-gear'].map(id=>[id,sheet.querySelector('#'+id)?.value||'']))}:
+        routineReturnTo(button.form);
       openSheet({kind:'exercise-stats',code,tab:'summary',period:'month',today:dayKey(new Date()),tracking,loadMode,unit,returnTo});
       return;
     }
@@ -498,7 +514,7 @@ async function handle(button) {
       return;
     case 'exercise-preferences': {
       const {code,unit}=button.dataset;
-      if(code)openSheet({kind:'exercise-preferences',code,unit,returnTo:modal});
+      if(code)openSheet({kind:'exercise-preferences',code,unit,returnTo:routineReturnTo(button.form)??modal});
       return;
     }
     case 'strength-save': {
@@ -532,8 +548,12 @@ async function handle(button) {
       render();toast(count===1?'1 serie pendiente actualizada.':count?count+' series pendientes actualizadas.':'No hay una sugerencia aplicable.');return;
     }
     case 'apply-recommendation': {
+      const editor=modal, form=button.form;
+      if(editor?.kind!=='preview'||editor.id!==id||form?.dataset.tracking!=='load-reps')return;
+      const rest=form.elements.rest?.value, optionsOpen=form.querySelector('.plan-options').open;
       let applied=false;
       await editPlan('routine',id,(plan,x,s)=>{
+        if(routineSnapshot(x)!==editor.snapshot)return;
         const advice=exerciseRecommendation(s,x);
         if(!advice.applicable||advice.kg==null)return;
         const work=x.sets.filter(normalSeries);
@@ -551,8 +571,20 @@ async function handle(button) {
         applied=true;
       });
       const updated = state.routine.items.find(x=>x.id===id);
-      if (applied && updated && modal?.kind === 'preview') modal.snapshot = routineSnapshot(updated);
-      render();repaintSheet();toast(applied?'Sugerencia aplicada a tu rutina.':'La sugerencia cambió. Revisa los registros.');return;
+      render();
+      if(modal!==editor)return;
+      if(applied&&updated){
+        editor.snapshot=routineSnapshot(updated);
+        editor.draft=undefined;
+        editor.optionsOpen=optionsOpen;
+        const scroll=sheet.scrollTop;
+        repaintSheet();
+        const restInput=sheet.querySelector('[name="rest"]'), recap=sheet.querySelector('.session-last');
+        if(restInput&&rest!=null)restInput.value=rest;
+        if(recap){recap.open=true;recap.querySelector('summary').focus({preventScroll:true});}
+        sheet.scrollTop=scroll;
+      }
+      toast(applied?'Sugerencia aplicada a tu rutina.':'La sugerencia cambió. Revisa los registros.');return;
     }
     case 'save-template': {
       const plan=state.active||state.routine;
@@ -738,7 +770,7 @@ async function handle(button) {
       if(ctx==='routine'&&modal?.kind==='preview'&&button.form){
         if(!button.form.reportValidity())return;
         const draft=readRoutineEditor(button.form);
-        if(draft&&TRACKING[draft.tracking].reps)openSheet({kind:'series-blocks',context:ctx,id,returnTo:{...modal,draft}});
+        if(draft&&TRACKING[draft.tracking].reps)openSheet({kind:'series-blocks',context:ctx,id,returnTo:{...modal,draft,optionsOpen:true}});
       }else if(TRACKING[trackingMode(item)].reps)openSheet({kind:'series-blocks',context:ctx,id,sessionId:state.active?.id,pending:pendingBlocks(item)});
       return;
     }

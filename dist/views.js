@@ -104,7 +104,6 @@ export function sessionGuidance(state,item,context='active') {
   const last=history.at(-1);
   if(!last)return '';
   const routine=context==='routine', pending=routine?0:pendingWork(item).length;
-  const titleId=routine?'routine-last-title':'session-last-title';
   const rec=routine?exerciseRecommendation(state,item,history):pending?todayRecommendation(state,item,history):null;
   const seriesCount=routine?rec?.sets:pending;
   const recommendation=rec?.applicable?`<div class="session-last-target"><div>
@@ -113,12 +112,11 @@ export function sessionGuidance(state,item,context='active') {
       <small>${seriesCount} ${routine?plural(seriesCount,'serie normal','series normales'):plural(seriesCount,'serie pendiente','series pendientes')}</small>
     </div>${btn(routine?'apply-recommendation':'use-for-today',routine?'Aplicar a mi rutina':'Usar para hoy','check','button primary small',`data-id="${esc(item.id)}"`)}
     ${routine?`<details class="session-last-reason"><summary>Ver motivo</summary><p>${esc(rec.reason)}</p></details>`:''}</div>`:'';
-  return `<section class="panel session-last" aria-labelledby="${titleId}">
-    <header><div class="session-last-heading"><span class="session-last-icon">${ic('history',18)}</span>
-      <div><h3 id="${titleId}">Última sesión</h3><time datetime="${esc(last.day)}">${shortDate(parseDay(last.day))}</time></div></div>
-      ${routine?'':ib('exercise-progress','chart','Ver estadísticas del ejercicio',`data-code="${esc(item.code)}" data-tracking="${tracking}" data-load-mode="${esc(mode)}" data-unit="${esc(item.unit)}"`)}</header>
-    <dl class="session-last-values"><div><dt>Series</dt><dd>${last.sets.length}</dd></div><div><dt>Última serie</dt><dd>${esc(recapResult(item,last.sets.at(-1),mode))}</dd></div></dl>
-    ${recommendation}</section>`;
+  return `<details class="panel exercise-disclosure session-last" data-recap-id="${esc(item.id)}">
+    <summary class="exercise-disclosure-label">${ic('history',18)}<strong>Última sesión</strong>
+      <time datetime="${esc(last.day)}">${shortDate(parseDay(last.day))}</time>${ic('down',16)}</summary>
+    <div class="session-last-content"><dl class="session-last-values"><div><dt>Series</dt><dd>${last.sets.length}</dd></div><div><dt>Última serie</dt><dd>${esc(recapResult(item,last.sets.at(-1),mode))}</dd></div></dl>
+    ${recommendation}</div></details>`;
 }
 function setsPanel(state,item,running,next,group,flash) {
   const attrs=`data-id="${esc(item.id)}"`, tracking=TRACKING[trackingMode(item)];

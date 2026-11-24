@@ -170,7 +170,10 @@ test('una superserie antigua toma el descanso del último ejercicio y lo conserv
   const view=page(state,'entrenar',null,ui);
   assert.match(view,/01:45 entre rondas/);
   assert.doesNotMatch(view,/00:45 de descanso|01:45 de descanso/);
+  one.notes='Nota de una rutina antigua';
   const editor=sheetContent(state,{kind:'preview',id:one.id},ui);
+  assert.match(editor,/<details class="panel exercise-disclosure plan-options">/);
+  assert.doesNotMatch(editor,/name="notes"|Nota de una rutina antigua/);
   assert.match(editor,/data-act="exercise-move"/);
   assert.doesNotMatch(editor,/name="rest"/);
   assert.equal(setGroup(state.routine,two.id,[one.id,two.id],60),true);

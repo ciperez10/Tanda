@@ -17,7 +17,8 @@ const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc
 const option = (act, title, sub, icon, attrs='') => `<button type="button" class="option" data-act="${act}" ${attrs}><span class="option-icon">${ic(icon)}</span><span><strong>${esc(title)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</span>${ic('right',16)}</button>`;
 function exerciseOptions(item,attrs){
   const code=`data-code="${esc(item.code)}" data-unit="${esc(item.unit)}"`;
-  return option('exercise-progress','Estadísticas','','chart',`${code} data-tracking="${trackingMode(item)}"`)+
+  const mode=item.loadMode?` data-load-mode="${esc(item.loadMode)}"`:'';
+  return option('exercise-progress','Estadísticas','','chart',`${code} data-tracking="${trackingMode(item)}"${mode}`)+
     option('exercise-preferences','Preferencias de entrenamiento','','gear',code)+
     option('ex-edit','Editar ficha del ejercicio','','edit',code)+option('replace','Reemplazar ejercicio','','replace',attrs);
 }
@@ -34,7 +35,6 @@ function activeExerciseSettings(plan,item,attrs){
   return sheetHeader('Ajustes del ejercicio')+`<p class="sheet-help">${esc(def.name)}</p>
     <div class="options">${rest}${TRACKING[trackingMode(item)].reps?option('series-blocks','Series por bloques','','layers',attrs):''}${reserve}
     ${exerciseOptions(item,attrs)}</div>
-    ${item.notes?`<details class="credits session-notes"><summary>Mis notas</summary><p>${esc(item.notes)}</p></details>`:''}
     ${btn('remove-exercise','Quitar de la sesión','trash','text-danger wide',attrs)}`;
 }
 function exerciseStats(s,d){
@@ -77,17 +77,19 @@ export function sheetContent(s,d,ui) {
     }
     case 'record-exercise': {
       const exercise=d.exercise;
-      return sheetHeader(exerciseDef(exercise).name)+routineEditor(exercise,true);
+      return sheetHeader(exerciseDef(exercise).name)+routineEditor(exercise,{recorded:true});
     }
     case 'preview': {
       if(!item) return '';
       const def=exerciseDef(item);
-      return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div>
-      ${ib('exercise-progress','chart','Estadísticas del ejercicio',`data-code="${esc(item.code)}" data-tracking="${trackingMode(item)}"`)}</div>
-      ${exerciseOrder(plan.items,item)}
-      ${routineEditor({...item,...d.draft})}
-      <div class="exercise-actions plan-exercise-actions">${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>
-      ${sessionGuidance(s,item,'routine')}`;
+      const meta=[def.gear,def.muscle].filter(Boolean).join(' · ');
+      const grouped=item.group&&plan.items.some(row=>row!==item&&row.group===item.group);
+      const optionsHTML=exerciseOrder(plan.items,item)+`<div class="options">${exerciseOptions(item,attrs)}</div>`+
+        btn('remove-exercise','Quitar de la rutina','trash','text-danger wide',attrs);
+      return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3>
+      ${meta?`<p class="plan-exercise-meta">${esc(meta)}</p>`:''}
+      ${grouped?`<small class="session-superset">${ic('link',14)} Superserie</small>`:''}</div></div>
+      ${routineEditor({...item,...d.draft},{guidance:sessionGuidance(s,item,'routine'),optionsHTML})}`;
     }
     case 'series-blocks': {
       if(!item)return '';
@@ -95,8 +97,7 @@ export function sheetContent(s,d,ui) {
       return TRACKING[trackingMode(exercise)].reps?sheetHeader('Series por bloques')+blockEditor(exercise,d.context):'';
     }
     case 'more':
-      if(item&&d.context==='active')return plan.ended==null?activeExerciseSettings(plan,item,attrs):'';
-      return item?sheetHeader(exerciseDef(item).name)+`<div class="options">${exerciseOptions(item,attrs)}</div>`:'';
+      return item&&d.context==='active'&&plan.ended==null?activeExerciseSettings(plan,item,attrs):'';
     case 'routine-order':
       return plan?sheetHeader('Orden y superseries')+routineOrder(plan):'';
     case 'group':

@@ -51,6 +51,7 @@ test('la última sesión resume la última serie y muestra solo sugerencias apli
   const {sessionGuidance}=await import('./dist/views.js');
   const active={...item,unit:'kg',sets:item.sets.map(set=>({...set,done:false}))};
   const html=sessionGuidance(state(three(20),[set(10,6,'warm'),...three(20)]),active);
+  assert.match(html,/<details class="panel exercise-disclosure session-last" data-recap-id="[^"]*">/);
   assert.match(html,/Última sesión/);
   assert.match(html,/<dt>Series<\/dt><dd>4<\/dd>/);
   assert.match(html,/<dt>Última serie<\/dt><dd>20 kg × 12 rep\.<\/dd>/);
