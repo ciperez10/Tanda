@@ -20,13 +20,16 @@
   <link rel="stylesheet" href="./history.css">
   <link rel="stylesheet" href="./exercises.css">
   <link rel="stylesheet" href="./training.css">
+  <link rel="stylesheet" href="./phone.css">
   <title>Tanda · Diario de entrenamiento</title>
 </head>
 <body>
-  <div class="app-opening" aria-hidden="true"><div><img src="./assets/tanda-logo-192.png" alt=""><span>Tanda</span></div></div>
-  <div id="app"><main class="loading">Abriendo Tanda…</main></div>
-  <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
-  <div id="toast" role="status" aria-live="polite"></div>
+  <div class="phone-shell">
+    <div class="app-opening" aria-hidden="true"><div><img src="./assets/tanda-logo-192.png" alt=""><span>Tanda</span></div></div>
+    <div id="app"><main class="loading">Abriendo Tanda…</main></div>
+    <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </div>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

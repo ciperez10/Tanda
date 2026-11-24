@@ -5,19 +5,6 @@
   min-width: 0;
 }
 
-@media (min-width: 940px) {
-  .training-layout {
-    grid-template-columns: minmax(0, 1.24fr) minmax(0, .76fr);
-    grid-template-areas: "routine shortcuts" "routine dates" "exercises dates";
-    gap: 16px 20px;
-    align-items: start;
-  }
-  .training-layout .routine-hero { grid-area: routine; align-self: stretch; }
-  .training-layout .training-quick { grid-area: shortcuts; }
-  .training-layout .routine-list { grid-area: exercises; }
-  .training-layout .training-history { grid-area: dates; }
-}
-
 .training-layout .routine-hero::before {
   background: linear-gradient(90deg, #0c0d12ea, #0c0d1255 94%),
     linear-gradient(0deg, #0c0d12ea, transparent 78%);
@@ -45,28 +32,6 @@
 
 .training-quick .ico {
   color: var(--accent);
-}
-
-@media (min-width: 940px) {
-  .training-quick {
-    grid-template-columns: 1fr;
-    gap: 0;
-    padding: 5px 13px;
-    border: 1px solid var(--line);
-    border-radius: var(--card-radius);
-    background: var(--panel);
-  }
-  .training-quick .button {
-    justify-content: flex-start;
-    min-height: 50px;
-    padding: 9px 6px;
-    border-color: transparent;
-    border-radius: 0;
-    text-align: start;
-  }
-  .training-quick .button + .button {
-    border-top-color: var(--line);
-  }
 }
 
 .training-history {
@@ -935,7 +900,7 @@
 
 .activity-metrics dd {
   margin: 6px 0 0;
-  font: 700 clamp(1.65rem, 4vw, 2.2rem)/1.1 var(--display);
+  font: 700 clamp(1.65rem, calc(var(--app-width) * 0.04), 2.2rem)/1.1 var(--display);
   overflow-wrap: anywhere;
 }
 
@@ -971,40 +936,37 @@
   background: var(--raised);
 }
 
-@media (max-width: 700px) {
-  .training-quick .button {
-    flex-direction: column;
-    gap: 4px;
-    padding: 7px 3px;
-    font-size: .875rem;
-  }
-
-  .training-layout .hero-cta {
-    width: 100%;
-    min-height: 49px;
-  }
-
-  .training-layout .hero-change {
-    min-height: 44px;
-  }
-
-  .activity-groups {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .activity-metrics {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .activity-heading .segmented {
-    width: 100%;
-  }
-
-  .activity-heading .segmented button {
-    flex: 1;
-  }
+.training-quick .button {
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 3px;
+  font-size: .875rem;
 }
 
+.training-layout .hero-cta {
+  width: 100%;
+  min-height: 49px;
+}
+
+.training-layout .hero-change {
+  min-height: 44px;
+}
+
+.activity-groups {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.activity-metrics {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.activity-heading .segmented {
+  width: 100%;
+}
+
+.activity-heading .segmented button {
+  flex: 1;
+}
 @media (max-width: 360px) {
   .plan-set {
     gap: 4px;

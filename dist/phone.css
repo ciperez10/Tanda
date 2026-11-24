@@ -1,0 +1,93 @@
+@media screen and (min-width: 480px) and (min-height: 440px),
+       screen and (min-width: 480px) and (hover: hover) {
+  :root, #sheet::backdrop {
+    --window-height: 100vh;
+    --app-width: 402px;
+    --frame-bezel: 8px;
+    --frame-gutter: clamp(8px, calc(var(--window-height) * .022), 24px);
+    --app-height: min(874px, calc(var(--window-height) - 2 * (var(--frame-gutter) + var(--frame-bezel))));
+    --screen-offset: calc((var(--window-height) - var(--app-height)) / 2);
+    --screen-radius: 39px;
+    --screen-top: 42px;
+    --app-inset-top: 0px;
+    --app-inset-bottom: 22px;
+  }
+
+  @supports (height: 100dvh) {
+    :root, #sheet::backdrop { --window-height: 100dvh; }
+  }
+
+  body {
+    display: grid;
+    place-items: center;
+    height: var(--window-height);
+    min-height: 0;
+    overflow: hidden;
+    background: radial-gradient(ellipse at 50% 25%, #292422 0%, #191a20 54%, var(--bg) 92%);
+  }
+
+  .phone-shell {
+    position: relative;
+    contain: layout paint;
+    overflow: hidden;
+    width: calc(var(--app-width) + 2 * var(--frame-bezel));
+    height: calc(var(--app-height) + 2 * var(--frame-bezel));
+    border: var(--frame-bezel) solid #25272d;
+    border-radius: calc(var(--screen-radius) + var(--frame-bezel));
+    background: var(--bg);
+    box-shadow: 0 0 0 1px #645751, 0 15px 38px #0008, 0 28px 90px #0009;
+  }
+
+  .phone-shell::before, .phone-shell::after {
+    content: "";
+    position: absolute;
+    z-index: 21;
+    inset-inline: 0;
+    margin-inline: auto;
+    border-radius: 99px;
+    pointer-events: none;
+  }
+
+  .phone-shell::before {
+    top: 9px;
+    width: 114px;
+    height: 25px;
+    background: #050507;
+    box-shadow: inset 0 0 0 1px #ffffff0c;
+  }
+
+  .phone-shell::after {
+    bottom: 7px;
+    width: 132px;
+    height: 4px;
+    background: #dedee6b5;
+  }
+
+  #app {
+    height: calc(100% - var(--screen-top));
+    margin-top: var(--screen-top);
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: none;
+    scroll-padding-bottom: calc(var(--nav-space) + 12px);
+  }
+
+  #app::-webkit-scrollbar { display: none; }
+  .dialog-open #app { overflow: hidden; }
+
+  #sheet {
+    position: fixed;
+    inset: auto 0 var(--screen-offset);
+    margin: 0 auto;
+    width: var(--app-width);
+    max-height: min(calc(var(--app-height) * .91), calc(var(--app-height) - var(--screen-top) - 6px));
+    border-radius: 23px 23px var(--screen-radius) var(--screen-radius);
+  }
+
+  #sheet::backdrop {
+    inset: var(--screen-offset) 0;
+    width: var(--app-width);
+    margin-inline: auto;
+    border-radius: var(--screen-radius);
+  }
+}

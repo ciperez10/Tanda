@@ -80,10 +80,14 @@ function path() {
   if (!['entrenar','sesion','resumen','habitos','historial','registro','comida'].includes(route)) route='entrenar';
   return [route,arg];
 }
+function scrollToTop() {
+  app.scrollTop=0;
+  window.scrollTo(0,0);
+}
 function moveTo(route, replace = false) {
   closeSheet(false);
   if (location.hash !== '#'+route) history[replace?'replaceState':'pushState'](null,'','#'+route);
-  render(); window.scrollTo(0,0);
+  render(); scrollToTop();
   app.querySelector('h1[tabindex="-1"]')?.focus({preventScroll:true});
 }
 function focusSessionControl() {
@@ -392,7 +396,7 @@ async function handle(button) {
     if(calendar==='historial')ui.historyWeightLimit=8;
     const focused=document.activeElement===button;
     render();
-    if(act==='history-day')window.scrollTo(0,0);
+    if(act==='history-day')scrollToTop();
     if(focused){
       const control=button.classList.contains('fd-date')?app.querySelector('[data-calendar-view="'+calendar+'"] .fd-date.selected'):
         app.querySelector('[data-calendar-tools="'+calendar+'"] [data-act="'+act+'"]');
@@ -716,7 +720,7 @@ async function handle(button) {
       await editPlan('active',id,p=>{if(!picker||p.id===picker.sessionId)p.selected=id;});
       if(act==='jump-exercise')moveTo('sesion');
       else if(picker&&modal===picker){
-        closeSheet(false);render();window.scrollTo(0,0);
+        closeSheet(false);render();scrollToTop();
         app.querySelector('#session-exercise')?.focus({preventScroll:true});
       }
       else {render();if(button.closest('#session-dock'))focusSessionControl();}return;
@@ -991,7 +995,7 @@ document.addEventListener('change',e=>{
     if(selectCalendarDay(ui,view,n.value)){
       if(view==='historial'){ui.historyPeriod='day';ui.historyWeightLimit=8;}
       render();
-      if(view==='historial')window.scrollTo(0,0);
+      if(view==='historial')scrollToTop();
       app.querySelector('[data-calendar-view="'+view+'"] .fd-date.selected')?.focus({preventScroll:true});
     }
     return;
@@ -1090,7 +1094,7 @@ async function refresh() {
 channel?.addEventListener('message',()=>{refresh().catch(saveError);backups.schedule();});
 window.addEventListener('online',()=>backups.schedule(0));
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh().catch(saveError);backups.schedule(0);}});
-window.addEventListener('hashchange',()=>{if(state){closeSheet(false);render();window.scrollTo(0,0);}});
+window.addEventListener('hashchange',()=>{if(state){closeSheet(false);render();scrollToTop();}});
 function setOffline(status) {
   ui.offline=status;
   const el=app.querySelector('[data-offline]');

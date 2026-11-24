@@ -1,13 +1,17 @@
 .fd-week, .week-calendar {
   min-width: 0;
+  margin-inline: calc(-1 * max(var(--page-inset,16px),env(safe-area-inset-left))) calc(-1 * max(var(--page-inset,16px),env(safe-area-inset-right)));
   border: 1px solid var(--line);
+  border-inline: 0;
   background: var(--panel);
 }
 .week-calendar {
-  margin: 0 0 16px;
-  padding: 1px 12px 7px;
-  border-top: 0;
-  border-radius: 0 0 var(--card-radius) var(--card-radius);
+  position: sticky;
+  top: var(--app-inset-top);
+  z-index: 3;
+  margin-bottom: 13px;
+  padding: 2px 0 4px;
+  box-shadow: 0 5px 12px #07080b33;
 }
 .fd-week, .calendar-controls {
   display: flex;
@@ -16,9 +20,9 @@
 .fd-week {
   justify-content: space-between;
   gap: 6px;
-  padding: 2px 12px 0;
+  padding-block: 2px 0;
+  padding-inline: max(var(--page-inset,16px),env(safe-area-inset-left)) max(var(--page-inset,16px),env(safe-area-inset-right));
   border-bottom: 0;
-  border-radius: var(--card-radius) var(--card-radius) 0 0;
 }
 .calendar-controls { flex: none; gap: 2px; }
 .calendar-controls button {
@@ -69,7 +73,7 @@
 .fd-dates {
   display: grid;
   grid-template-columns: repeat(7,minmax(0,1fr));
-  gap: 4px;
+  padding-inline: max(5px,env(safe-area-inset-left)) max(5px,env(safe-area-inset-right));
 }
 .fd-date {
   display: grid;
@@ -113,25 +117,3 @@
 .calendar-dot-partial { background: #9cbbf7; }
 .calendar-dot-unknown { background: var(--muted); }
 .calendar-dot-empty { background: transparent; }
-
-@media (max-width: 700px) {
-  .fd-week, .week-calendar {
-    margin-inline: calc(-1 * max(var(--page-inset,16px),env(safe-area-inset-left))) calc(-1 * max(var(--page-inset,16px),env(safe-area-inset-right)));
-    border-inline: 0;
-    border-radius: 0;
-  }
-  .week-calendar {
-    position: sticky;
-    top: env(safe-area-inset-top,0px);
-    z-index: 3;
-    margin-bottom: 13px;
-    padding: 2px 0 4px;
-    border-top: 1px solid var(--line);
-    box-shadow: 0 5px 12px #07080b33;
-  }
-  .fd-week { padding-inline: max(var(--page-inset,16px),env(safe-area-inset-left)) max(var(--page-inset,16px),env(safe-area-inset-right)); }
-  .fd-dates {
-    gap: 0;
-    padding-inline: max(5px,env(safe-area-inset-left)) max(5px,env(safe-area-inset-right));
-  }
-}

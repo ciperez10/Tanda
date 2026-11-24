@@ -1,4 +1,4 @@
-.plan-flow h3{font:700 clamp(1.65rem,5.8vw,2.25rem)/1.1 var(--body);letter-spacing:-.04em;margin:18px 0}
+.plan-flow h3{font:700 clamp(1.65rem,calc(var(--app-width) * .058),2.25rem)/1.1 var(--body);letter-spacing:-.04em;margin:18px 0}
 
 .plan-flow input[type=range]{width:100%;accent-color:var(--accent);min-height:44px;margin:10px 0;padding:0}
 .plan-flow input:focus-visible,.plan-flow button:focus-visible{outline-color:var(--blue)}
@@ -83,7 +83,7 @@
 .weight-head { flex-wrap: wrap; }
 .weight-at-a-glance { margin-top: 7px; }
 .weight-reading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; color: var(--text); font-weight: 700; }
-.weight-reading strong { color: var(--accent); font: 700 clamp(2.75rem,11vw,4rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.weight-reading strong { color: var(--accent); font: 700 clamp(2.75rem,calc(var(--app-width) * 0.11),4rem)/1 var(--display); font-variant-numeric: tabular-nums; }
 .weight-at-a-glance time, .weight-empty { color: var(--muted); font-size: .875rem; }
 .weight-empty { margin-top: 9px; }
 .weight-change { display: flex; align-items: center; gap: 6px; padding: 6px 9px; margin-top: 8px; border-radius: var(--control-radius); background: var(--accent-surface); color: var(--accent); font-size: .9375rem; }
@@ -92,7 +92,7 @@
 .weight-curve { margin: 12px 0 0; padding-top: 8px; border-top: 1px solid var(--line); }
 .weight-photo-strip { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; margin-top: 9px; }
 .weight-photo-strip .gallery-photo { display: block; width: 100%; border-radius: var(--control-radius); overflow: hidden; }
-.weight-photo-strip .gallery-photo img { width: 100%; height: clamp(90px,28vw,170px); object-fit: cover; }
+.weight-photo-strip .gallery-photo img { width: 100%; height: clamp(90px,calc(var(--app-width) * 0.28),170px); object-fit: cover; }
 .weight-photo-strip p { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 1px 6px; padding-top: 4px; }
 .weight-photo-strip time { color: var(--muted); font-size: .875rem; }
 .weight-log .panel-title span { color: var(--muted); font-size: .875rem; }
@@ -106,7 +106,7 @@
 .weight-comparison-change {
   margin: 2px 0 12px;
   color: var(--accent);
-  font: 700 clamp(1.65rem,7vw,2.35rem)/1.05 var(--display);
+  font: 700 clamp(1.65rem,calc(var(--app-width) * 0.07),2.35rem)/1.05 var(--display);
 }
 .weight-comparison-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .weight-comparison-card { margin: 0; min-width: 0; }

@@ -23,7 +23,7 @@
   font-weight: 650;
 }
 .history-balance-reading strong {
-  font: 700 clamp(2.5rem,8vw,3.65rem)/.98 var(--display);
+  font: 700 clamp(2.5rem,calc(var(--app-width) * 0.08),3.65rem)/.98 var(--display);
   color: var(--accent);
   font-variant-numeric: tabular-nums;
 }
@@ -34,7 +34,7 @@
 .history-energy dd { margin: 2px 0 0; font-weight: 700; overflow-wrap: anywhere; }
 .history-cards { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 13px 9px; margin-top: 9px; padding: 13px; }
 .history-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; overflow-wrap: anywhere; }
-.history-card > strong { font: 700 clamp(1.35rem,5.3vw,2rem)/1.12 var(--display); font-variant-numeric: tabular-nums; }
+.history-card > strong { font: 700 clamp(1.35rem,calc(var(--app-width) * 0.053),2rem)/1.12 var(--display); font-variant-numeric: tabular-nums; }
 .history-card p { color: var(--muted); font-size: .875rem; }
 .history-improvements, .history-week-detail { margin-top: 11px; padding: 14px; }
 .history-improvements > p { color: var(--muted); font-size: .875rem; margin-top: 4px; }
@@ -64,7 +64,7 @@
 .journal-energy h3 { display: flex; gap: 7px; align-items: center; }
 .journal-energy h3 .ico { color: var(--accent); }
 .journal-energy-reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; margin: 5px 0 9px; }
-.journal-energy-reading strong { color: var(--accent); font: 700 clamp(2.3rem,8vw,3.5rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.journal-energy-reading strong { color: var(--accent); font: 700 clamp(2.3rem,calc(var(--app-width) * 0.08),3.5rem)/1 var(--display); font-variant-numeric: tabular-nums; }
 .journal-energy.pending .journal-energy-reading strong { color: var(--muted); font-size: 1.85rem; }
 .journal-energy-reading small, .journal-energy-parts small { color: var(--muted); font-size: .875rem; }
 .journal-energy-parts { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: stretch; gap: 5px; }
@@ -97,7 +97,3 @@
 .journal-training-time { color: var(--muted); font-size: .875rem; margin-block: 3px; }
 .journal-gain { display: flex; align-items: start; gap: 6px; color: var(--green); font-size: .875rem; padding: 0 0 6px 4px; }
 .history-week-detail > summary { padding-block: 8px; font-weight: 650; }
-
-@media (min-width: 760px) {
-  .history-cards { grid-template-columns: repeat(4,minmax(0,1fr)); }
-}

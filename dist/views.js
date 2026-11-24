@@ -17,8 +17,8 @@ import {openOrderButton,orderGroups,roundRestControl} from './routine-order.js';
 export function offlineText(status) {
   return {ready:'Lista sin conexión', pending:'Preparando modo sin conexión', error:'Modo sin conexión pendiente'}[status];
 }
-function nav(active, mobile) {
-  return `<nav class="${mobile?'bottom-nav':'top-nav'}" aria-label="Secciones de Tanda">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['historial','history','Historial']].map(([id,icon,label])=>`<button type="button" data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
+function nav(active) {
+  return `<nav class="bottom-nav" aria-label="Secciones de Tanda">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['historial','history','Historial']].map(([id,icon,label])=>`<button type="button" data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
 }
 const counts = items => ({count:items.length, sets:items.reduce((n,x)=>n+x.sets.length,0)});
 function planSummary(item, active, grouped) {
@@ -255,7 +255,7 @@ function recordPage(s,w) {
 export function page(s,route,arg,ui) {
   const active=route==='comida'?'comida':route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';
   const main=route==='comida'?foodPage(s,ui):route==='habitos'?habitsPage(s,ui):route==='historial'?historyPage(s,ui):route==='registro'?recordPage(s,s.history.find(w=>w.id===arg)):route==='resumen'?summary(s):route==='sesion'?session(s,ui.flash):home(s,ui);
-  return `<header class="app-header"><div class="header-inner"><button class="brand" data-act="home" aria-label="Tanda, inicio">${brandMark}<span>Tanda</span></button>${nav(active,false)}
+  return `<header class="app-header"><div class="header-inner"><button class="brand" data-act="home" aria-label="Tanda, inicio">${brandMark}<span>Tanda</span></button>
    <div class="header-tools"><button type="button" class="offline-label" data-act="settings" data-state="${ui.offline}" aria-label="${offlineText(ui.offline)}">${ic('offline',16)}<span data-offline>${offlineText(ui.offline)}</span></button>${ib('settings','gear','Ajustes')}</div></div></header>
-   <main id="main" class="content ${route==='sesion'?'session-page':route+'-page'}">${main}</main>${nav(active,true)}`;
+   <main id="main" class="content ${route==='sesion'?'session-page':route+'-page'}">${main}</main>${nav(active)}`;
 }
