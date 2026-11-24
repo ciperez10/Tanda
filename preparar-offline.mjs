@@ -98,6 +98,7 @@ const worker = [
   '  const url = new URL(req.url);',
   '  if (url.origin !== self.location.origin) return;',
   '  const root = new URL("./", self.registration.scope).pathname;',
+  '  if (url.pathname === root + "version.json" && req.cache === "no-store") return;',
   '  const isHome = req.mode === "navigate" && [root,root+"index.html"].includes(url.pathname);',
   '  url.search = ""; url.hash = "";',
   '  if (url.pathname.startsWith(photoDirectory) && url.pathname.endsWith(".webp")) {',

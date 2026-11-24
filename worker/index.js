@@ -64,7 +64,7 @@ async function requireChunks(bucket,prefix,chunkSizes) {
   } while(cursor&&chunkSizes.size);
   if(chunkSizes.size)throw new BackupError(422,'missing_files');
 }
-async function putVersion(request,bucket,prefix,account,ctx) {
+async function putVersion(request,bucket,prefix,account,ctx,checkpoint=false) {
   if(!request.headers.get('Content-Type')?.startsWith('application/json'))throw new BackupError(415,'expected_json');
   let body;
   try {body=JSON.parse(decoder.decode(await limitedBody(request,journalBytes+1024)));}
@@ -77,12 +77,14 @@ async function putVersion(request,bucket,prefix,account,ctx) {
   if(new TextEncoder().encode(serialized).length>journalBytes)throw new BackupError(413,'too_large');
   const current=await head(bucket,prefix),latest=current.versions[0];
   const digest=await sha256(serialized);
-  if(latest?.digest===digest)return json({account,versions:current.versions});
+  if(!checkpoint&&latest?.digest===digest)return json({account,versions:current.versions});
   if((latest?.id??null)!==base)throw new BackupError(409,'conflict');
+  if(checkpoint&&current.versions.some(version=>version.digest===digest))return json({account,versions:current.versions});
   await requireChunks(bucket,prefix,required);
 
   const version={id:crypto.randomUUID(),at:new Date().toISOString(),digest,...counts(snapshot.journal,snapshot.files)};
-  const versions=retainedVersions(version,current.versions);
+  if(checkpoint&&latest)version.checkpoint=true;
+  const versions=version.checkpoint?retainedVersions(latest,[version,...current.versions.slice(1)]):retainedVersions(version,current.versions);
   const path=prefix+'versions/'+version.id;
   await bucket.put(path,serialized);
   // A new snapshot is visible only after all its files and its manifest are stored.
@@ -128,6 +130,7 @@ async function backupApi(request,env,ctx,url) {
     if(request.method==='PUT')return putVersion(request,bucket,prefix,account,ctx);
     return json({error:'method'},405);
   }
+  if(path==='/checkpoints'&&request.method==='PUT')return putVersion(request,bucket,prefix,account,ctx,true);
   const chunk=/^\/chunks\/([a-f0-9]{64})$/.exec(path);
   if(chunk&&hashPattern.test(chunk[1]))return serveChunk(request,bucket,prefix,chunk[1]);
   const copy=/^\/versions\/([a-zA-Z0-9_-]{1,128})$/.exec(path);

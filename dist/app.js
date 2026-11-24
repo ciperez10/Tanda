@@ -2,7 +2,7 @@ import { syncExerciseCatalog, CATALOG, ROUTINES, TRACKING, TYPES, addDays, begin
 import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } from './db.js';
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
-import { offlineText, page } from './views.js';
+import { page } from './views.js';
 import { readRoutineEditor, routineSnapshot, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
 
 import {workoutPersonalRecords} from './trends.js';
@@ -15,7 +15,7 @@ import { profileAction } from './profile.js';
 import { stepsAction } from './steps.js';
 import { btn, esc, ib } from './ui.js';
 import { release } from './version.js';
-import { backupPanel, backupStatusText, createBackups } from './backups.js';
+import { backupBadge, backupPanel, backupStatusText, createBackups } from './backups.js';
 import { navigateCalendar, selectCalendarDay } from './week-calendar.js';
 import { validHistoryPeriod, validHistoryView } from './daily-history.js';
 import { progressPhotos, weightComparison } from './weight.js';
@@ -35,6 +35,12 @@ const backups = createBackups({
   canRestore: () => modal?.kind==='backups' || !sheet.open && !document.activeElement?.matches('input,select,textarea'),
   onStatus: info => {
     ui.backup = info;
+    const badge=app.querySelector('[data-sync-status]');
+    if(badge){
+      badge.textContent=backupBadge(info);
+      badge.parentElement.dataset.phase=info.phase;
+      badge.parentElement.setAttribute('aria-label','Sincronización · '+badge.textContent);
+    }
     const summary=document.getElementById('backup-summary');
     if(summary) summary.textContent=backupStatusText(info);
     const panel=document.getElementById('backup-panel');
@@ -141,7 +147,7 @@ function render() {
 function repaintSheet() {
   if (!modal) return;
   const customHeader=title=>'<div class="sheet-head"><h2 id="sheet-title">'+esc(title)+'</h2>'+ib('close','close','Cerrar')+'</div>';
-  const content=modal.kind==='backups'?customHeader('Copias de seguridad')+backupPanel(ui.backup,ui.backupDownload):
+  const content=modal.kind==='backups'?customHeader('Sincronización y copias')+backupPanel(ui.backup,ui.backupDownload):
     modal.kind==='weight-comparison'?customHeader('Comparar fotos')+weightComparison(state,modal):
     modal.kind==='custom'?customHeader(modal.title)+modal.html:sheetContent(state,modal,ui);
   if (!content) { closeSheet(); return; }
@@ -180,6 +186,7 @@ function closeSheet(restore=true) {
   document.body.classList.remove('dialog-open');
   if(restore && trigger?.isConnected) trigger.focus({preventScroll:true});
   trigger=null;
+  if(ui.backup?.phase==='wait')backups.schedule(0);
 }
 function dismissSheet(){
   if(modal?.returnTo)openSheet(modal.returnTo);
@@ -455,9 +462,9 @@ async function handle(button) {
       } finally {button.disabled=false;}
       return;
     }
-    case 'backup-keep-local':
-      confirm('¿Usar el diario de este dispositivo?','Este diario será la copia más reciente. Podrás recuperar la copia anterior desde la lista.','Guardar este diario',async()=>{
-        openSheet({kind:'backups'});await backups.keepLocal();
+    case 'backup-resolve':
+      confirm('¿Combinar los diarios?','En los datos que se modificaron en ambos equipos, se dará prioridad '+(value==='device'?'a este equipo':'a los cambios de la cuenta')+'. Las dos copias quedarán disponibles para recuperar.','Combinar',async()=>{
+        openSheet({kind:'backups'});await backups.resolve(value);
       });return;
     case 'backup-restore':
       confirm('¿Recuperar esta copia?','Tanda guardará tu diario actual antes de reemplazarlo con los registros y archivos de la copia elegida.','Recuperar copia',async()=>{
@@ -904,7 +911,7 @@ async function handle(button) {
       if(!record)return;
       const blob=await readPhoto(id);
       if(!button.isConnected)return;
-      if(!blob){toast('No se encontró la foto de progreso.');return;}
+      if(!blob){toast('La foto aún no está disponible. Vuelve a abrirla con conexión.');return;}
       const photoUrl=URL.createObjectURL(blob);
       const title=parseDay(record.day).toLocaleDateString('es-DO',{dateStyle:'long'});
       openSheet({kind:'custom',title,photoUrl,html:`<figure class="history-photo-view"><img src="${esc(photoUrl)}" alt="Foto de progreso de ${esc(record.name)}"><figcaption>${esc(record.name)}</figcaption></figure>`});return;
@@ -1093,12 +1100,12 @@ async function refresh() {
 }
 channel?.addEventListener('message',()=>{refresh().catch(saveError);backups.schedule();});
 window.addEventListener('online',()=>backups.schedule(0));
+window.addEventListener('offline',()=>backups.schedule(0));
+window.addEventListener('pageshow',event=>{if(event.persisted)backups.schedule(0);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh().catch(saveError);backups.schedule(0);}});
 window.addEventListener('hashchange',()=>{if(state){closeSheet(false);render();scrollToTop();}});
 function setOffline(status) {
   ui.offline=status;
-  const el=app.querySelector('[data-offline]');
-  if(el){el.textContent=offlineText(status);el.parentElement.dataset.state=status;el.parentElement.setAttribute('aria-label',offlineText(status));}
   if(modal?.kind==='settings' && !sheet.querySelector('input:focus,select:focus'))repaintSheet();
 }
 async function checkVersion() {
@@ -1148,6 +1155,7 @@ async function prepareOffline() {
 try {
   state=await readState()||await changeState(()=>{});
   render();setInterval(tick,500);prepareOffline();backups.schedule(0);
+  setInterval(()=>{if(!document.hidden&&navigator.onLine!==false)backups.sync();},20000);
 } catch(err) {
   app.innerHTML='<main class="empty"><h1>No se pudo abrir el diario</h1><p>Comprueba que Safari dispone de espacio para guardar datos y vuelve a abrir Tanda.</p></main>';
 }

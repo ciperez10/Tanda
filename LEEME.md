@@ -1,12 +1,12 @@
 # Tanda
 
-Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda al introducir pesos y repeticiones. Tanda usa IndexedDB para guardar los cambios sin conexión y mantiene una copia privada en tu cuenta de ChatGPT cuando hay conexión.
+Diario de entrenamiento y hábitos para el iPhone y la PC. La sesión en curso se guarda al introducir pesos y repeticiones. Tanda guarda los cambios sin conexión en el dispositivo y los sincroniza con tu cuenta de ChatGPT al conectarte.
 
 ## Instalar en el iPhone
 
 1. Abre el enlace de Tanda en Safari con conexión. Accede con tu cuenta si el enlace privado te lo pide.
 2. En el menú **Compartir**, elige **Agregar a inicio**. Si aparece **Abrir como app web**, actívalo y toca **Agregar**.
-3. Abre Tanda desde el nuevo icono y espera a ver **Lista sin conexión** en la cabecera. En modo avión puedes consultar el catálogo y usar las fotos que ya descargaste.
+3. Abre Tanda desde el nuevo icono. En **Ajustes** puedes comprobar si está **Lista sin conexión**. En modo avión puedes consultar el catálogo y usar las fotos que ya descargaste.
 
 ## Registrar una sesión
 
@@ -64,13 +64,15 @@ El gimnasio cuenta una vez por fecha. Su meta inicial es de tres días por seman
 
 El logo se anima al abrir Tanda desde cero. La apertura y las confirmaciones visuales respetan el ajuste de movimiento reducido. En iPhone con iOS 18 o posterior, los controles de marcado de hábitos y series emplean el interruptor háptico de Safari. Puedes ajustar la vibración en **Ajustes**. [WebKit](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/#switch)
 
-## Copias de seguridad
+## Sincronización y copias
 
-Abre Tanda con conexión desde el dispositivo que tiene tus registros. En **Ajustes → Gestionar copias** puedes comprobar la fecha de la última copia o tocar **Guardar copia ahora**. Se copian los entrenamientos, las rutinas, los hábitos, las comidas, el agua, el perfil, los pesajes y sus fotos. Los cambios hechos sin conexión quedan pendientes hasta que Tanda pueda conectarse.
+Abre el mismo enlace con la misma cuenta de ChatGPT en el iPhone y la PC. Si tus registros están en el iPhone, abre primero Tanda desde su icono con conexión y espera a ver **Sincronizada**. Toca el icono de nube para comprobar el estado o pulsar **Sincronizar ahora**.
 
-Si en otro navegador o dispositivo abres un diario vacío con la misma cuenta de ChatGPT, Tanda baja la última copia. Cuando hay cambios distintos en dos dispositivos, puedes elegir qué diario usar. Las copias guardadas aparecen por fecha en **Gestionar copias**.
+Tanda sincroniza el diario automáticamente mientras está abierto y al recuperar la conexión. Las comidas, el agua, los entrenamientos, las rutinas, los hábitos y los pesajes aparecen primero. Las fotos y los vídeos se descargan al consultarlos y quedan disponibles en ese equipo.
 
-**Preparar archivo → Guardar archivo** guarda una copia `.tanda` en Archivos. Para abrirla, toca **Recuperar desde un archivo**. Cuando hay un diario en el dispositivo, Tanda requiere una copia en la cuenta antes de reemplazarlo.
+Las entradas distintas se combinan automáticamente. Si se modificó el mismo dato en los dos equipos, puedes elegir cuál tiene prioridad. Las copias anteriores se pueden consultar en **Sincronización y copias**.
+
+**Preparar archivo de copia → Guardar archivo** guarda una copia `.tanda` en Archivos. Si quedan fotos pendientes, mantén la conexión durante la descarga. Para abrir la copia, toca **Recuperar desde un archivo**. Cuando hay un diario en el dispositivo, Tanda guarda una copia en la cuenta antes de reemplazarlo.
 
 ## Ejecutar esta copia
 

@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "272aa33d5207ec";
+const CACHE = PREFIX + "ed5ceb18abcbbb";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;
@@ -125,6 +125,8 @@ const FILES = [
   "./assets/tanda-logo-512.png",
   "./backup-files.js",
   "./backup-format.js",
+  "./backup-merge.js",
+  "./backup-network.js",
   "./backups.js",
   "./barcode-live.js",
   "./barcode.js",
@@ -229,6 +231,7 @@ self.addEventListener("fetch", event => {
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
   const root = new URL("./", self.registration.scope).pathname;
+  if (url.pathname === root + "version.json" && req.cache === "no-store") return;
   const isHome = req.mode === "navigate" && [root,root+"index.html"].includes(url.pathname);
   url.search = ""; url.hash = "";
   if (url.pathname.startsWith(photoDirectory) && url.pathname.endsWith(".webp")) {

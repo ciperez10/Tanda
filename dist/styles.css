@@ -46,9 +46,9 @@ img{display:block;max-width:100%}
 .nav-item:hover{background:var(--raised);color:var(--text)}
 .nav-item.active{background:var(--accent-surface);color:var(--accent)}
 .header-tools{display:flex;align-items:center;gap:8px;min-width:0}
-.offline-label{display:flex;align-items:center;gap:6px;min-height:44px;color:var(--muted);font-size:.75rem;line-height:1.2;padding:5px 0;text-align:start}
-.offline-label[data-state=ready] .ico{color:var(--green)}
-.offline-label[data-state=error] .ico{color:var(--accent)}
+.sync-label{display:flex;align-items:center;gap:6px;min-height:44px;color:var(--muted);font-size:.8125rem;line-height:1.2;padding:5px 0;text-align:start}
+.sync-label[data-phase=ready] .ico,.sync-label[data-phase=empty] .ico{color:var(--green)}
+.sync-label:is([data-phase=conflict],[data-phase=error],[data-phase=sign_in],[data-phase=account_changed]) .ico{color:var(--accent)}
 .icon-btn,.square-icon{height:44px;width:44px;border:1px solid var(--line);border-radius:var(--control-radius);display:inline-flex;justify-content:center;align-items:center;background:var(--raised);flex:none}
 .icon-btn:hover,.button:hover,.option:hover,.catalog-row:hover,.exercise-row:hover{filter:brightness(1.13)}
 .icon-btn:active,.button:active,.hero-change:active{transform:scale(.98)}
@@ -376,7 +376,7 @@ dialog .movement-photo img{height:200px}
 .quick-check{width:44px;height:44px}
 .page-actions .button{min-height:44px;padding:7px 10px;font-size:.875rem}.page-actions .button .ico{width:17px}
 .gallery-photo span{font-size:.875rem}.metrics{gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:360px){.offline-label span{display:none}.header-inner,.content{--page-inset:12px}.page-head h1{font-size:2.35rem}.session-head h1{font-size:1.9rem}.habit-open{gap:6px}}
+@media(max-width:360px){.header-inner,.content{--page-inset:12px}.page-head h1{font-size:2.35rem}.session-head h1{font-size:1.9rem}.habit-open{gap:6px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 .history-photo-view{margin:0;text-align:center}
 .history-photo-view img{display:block;max-width:100%;max-height:calc(var(--app-height) * 0.68);width:auto;height:auto;object-fit:contain;margin:auto;border-radius:12px}

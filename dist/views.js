@@ -13,6 +13,7 @@ import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, touchToggle } fro
 import {muscleGroups,setResult} from './training.js';
 import {hasBlocks} from './series-blocks.js';
 import {openOrderButton,orderGroups,roundRestControl} from './routine-order.js';
+import {backupBadge} from './backups.js';
 
 export function offlineText(status) {
   return {ready:'Lista sin conexión', pending:'Preparando modo sin conexión', error:'Modo sin conexión pendiente'}[status];
@@ -256,6 +257,6 @@ export function page(s,route,arg,ui) {
   const active=route==='comida'?'comida':route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';
   const main=route==='comida'?foodPage(s,ui):route==='habitos'?habitsPage(s,ui):route==='historial'?historyPage(s,ui):route==='registro'?recordPage(s,s.history.find(w=>w.id===arg)):route==='resumen'?summary(s):route==='sesion'?session(s,ui.flash):home(s,ui);
   return `<header class="app-header"><div class="header-inner"><button class="brand" data-act="home" aria-label="Tanda, inicio">${brandMark}<span>Tanda</span></button>
-   <div class="header-tools"><button type="button" class="offline-label" data-act="settings" data-state="${ui.offline}" aria-label="${offlineText(ui.offline)}">${ic('offline',16)}<span data-offline>${offlineText(ui.offline)}</span></button>${ib('settings','gear','Ajustes')}</div></div></header>
+   <div class="header-tools"><button type="button" class="sync-label" data-act="backup-manage" data-phase="${ui.backup?.phase??'pending'}" aria-label="Sincronización · ${backupBadge(ui.backup)}">${ic('cloud',16)}<span data-sync-status>${backupBadge(ui.backup)}</span></button>${ib('settings','gear','Ajustes')}</div></div></header>
    <main id="main" class="content ${route==='sesion'?'session-page':route+'-page'}">${main}</main>${nav(active)}`;
 }

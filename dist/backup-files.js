@@ -5,8 +5,19 @@ const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8',{fatal:true
 
 export async function captureBackup(local) {
   const snapshot={format:backupFormat,journal:local.journal,files:[]};
-  const chunks=new Map();
+  const chunks=new Map(), cloudChunks=new Map();
   for(const [id,value] of local.files){
+    if(value?.cloudFile){
+      const {account,file}=value.cloudFile;
+      if(file.id!==id)throw new Error('invalid_file');
+      snapshot.files.push(file);
+      file.chunks.forEach((hash,i)=>{
+        const start=i*chunkBytes;
+        if(value.bytes)chunks.set(hash,new Uint8Array(value.bytes,start,Math.min(chunkBytes,file.size-start)));
+        else cloudChunks.set(hash,account);
+      });
+      continue;
+    }
     const kind=value instanceof ArrayBuffer||value instanceof Blob?'photo':'exercise';
     const mime=kind==='photo'?'image/jpeg':value?.mime;
     const buffer=value instanceof Blob?await value.arrayBuffer():kind==='photo'?value:value?.bytes;
@@ -21,8 +32,8 @@ export async function captureBackup(local) {
     }
     snapshot.files.push(file);
   }
-  backupChunks(snapshot);
-  return {snapshot,chunks};
+  try{backupChunks(snapshot);}catch{throw new Error('invalid_backup');}
+  return {snapshot,chunks,cloudChunks};
 }
 
 export function exportBackup({snapshot,chunks}) {
@@ -32,25 +43,31 @@ export function exportBackup({snapshot,chunks}) {
   header.set(encoder.encode(magic));
   new DataView(header.buffer).setUint32(8,metadata.length);
   const parts=[header,metadata];
-  for(const file of snapshot.files)for(const hash of file.chunks)parts.push(chunks.get(hash));
+  for(const file of snapshot.files)for(const hash of file.chunks){
+    const part=chunks.get(hash);
+    if(!part)throw new Error('invalid_file');
+    parts.push(part);
+  }
   return new Blob(parts,{type:'application/octet-stream'});
+}
+
+export async function materializeFile(file,readChunk) {
+  const bytes=new Uint8Array(file.size);
+  let offset=0;
+  for(const hash of file.chunks){
+    const length=Math.min(chunkBytes,file.size-offset);
+    const part=await readChunk(hash,length);
+    if(part.byteLength!==length||await sha256(part)!==hash)throw new Error('invalid_file');
+    bytes.set(new Uint8Array(part),offset);
+    offset+=length;
+  }
+  return {...file,bytes:bytes.buffer};
 }
 
 export async function materializeBackup(snapshot,readChunk) {
   backupChunks(snapshot);
   const files=[];
-  for(const file of snapshot.files){
-    const bytes=new Uint8Array(file.size);
-    let offset=0;
-    for(const hash of file.chunks){
-      const length=Math.min(chunkBytes,file.size-offset);
-      const part=await readChunk(hash,length);
-      if(part.byteLength!==length||await sha256(part)!==hash)throw new Error('invalid_file');
-      bytes.set(new Uint8Array(part),offset);
-      offset+=length;
-    }
-    files.push({id:file.id,kind:file.kind,mime:file.mime,bytes:bytes.buffer});
-  }
+  for(const file of snapshot.files)files.push(await materializeFile(file,readChunk));
   return {journal:snapshot.journal,files};
 }
 

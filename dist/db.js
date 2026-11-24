@@ -1,4 +1,6 @@
 import { initialState, uid } from './model.js';
+import {materializeFile} from './backup-files.js';
+import {downloadChunk} from './backup-network.js';
 
 let opened;
 const connectionErrors = new Set(['AbortError', 'InvalidStateError', 'TransactionInactiveError', 'UnknownError']);
@@ -98,9 +100,17 @@ export function readBackupLocal(includeFiles = false) {
   }));
 }
 
+export function readBackupBase(id) {
+  return withDatabase(db => new Promise((resolve,reject) => {
+    const read=db.transaction('journal').objectStore('journal').get('backup-base');
+    read.onsuccess=()=>resolve(read.result?.id===id?read.result.snapshot:null);
+    read.onerror=()=>reject(read.error);
+  }));
+}
+
 // The Cloud receipt is independent of the diary. A restore additionally swaps all of
 // the local journal and attachments in one transaction after checking the local edit.
-export function commitBackup(expected, receipt, replacement = null) {
+export function commitBackup(expected, receipt, replacement = null, base = null) {
   return withDatabase((db, beginEdit) => new Promise((resolve,reject) => {
     const tx = db.transaction(['journal','photos'],'readwrite');
     const journal = tx.objectStore('journal'), photos = tx.objectStore('photos');
@@ -108,7 +118,8 @@ export function commitBackup(expected, receipt, replacement = null) {
     const before = journal.get('backup-receipt');
     const data = replacement && journal.get('data');
     const revision = replacement && journal.get('backup-edit');
-    (revision || before).onsuccess = () => {
+    const photoKeys = replacement?.keep?.size ? photos.getAllKeys() : null;
+    (photoKeys || revision || before).onsuccess = () => {
       try {
         if (JSON.stringify(before.result??null)!==JSON.stringify(expected.receipt)) return;
         if (replacement && ((revision.result??null)!==expected.revision ||
@@ -116,14 +127,21 @@ export function commitBackup(expected, receipt, replacement = null) {
         beginEdit();
         if (replacement) {
           const token = uid();
-          photos.clear();
-          for (const file of replacement.files) photos.put(file.kind==='photo'?file.bytes:{bytes:file.bytes,mime:file.mime},file.id);
+          if(photoKeys){
+            for(const id of photoKeys.result)if(!replacement.keep.has(id))photos.delete(id);
+          }else photos.clear();
+          for(const file of replacement.files){
+            const value=file.cloudFile?{cloudFile:file.cloudFile}:file.kind==='photo'?file.bytes:{bytes:file.bytes,mime:file.mime};
+            photos.put(value,file.id);
+          }
           journal.put(replacement.journal,'data');
           journal.put(token,'backup-edit');
           receipt=receipt&&{...receipt,localRevision:token};
         }
         if (receipt) journal.put(receipt,'backup-receipt');
         else journal.delete('backup-receipt');
+        if(base&&receipt)journal.put({id:receipt.remoteId,snapshot:base},'backup-base');
+        else journal.delete('backup-base');
         committed = true;
       } catch (error) { failure = error; tx.abort(); }
     };
@@ -131,15 +149,53 @@ export function commitBackup(expected, receipt, replacement = null) {
     tx.onabort = () => reject(failure??tx.error);
   }));
 }
-export function readPhoto(id) {
+
+function readAttachment(id) {
   return withDatabase(db => new Promise((resolve, reject) => {
     const req = db.transaction('photos').objectStore('photos').get(id);
-    req.onsuccess = () => {
-      const value = req.result;
-      resolve(value instanceof ArrayBuffer ? new Blob([value], {type:'image/jpeg'}) : value);
-    };
+    req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   }));
+}
+
+function cacheAttachment(cloudFile,bytes) {
+  return withDatabase((db,beginEdit)=>new Promise((resolve,reject)=>{
+    const tx=db.transaction('photos','readwrite'), photos=tx.objectStore('photos');
+    const req=photos.get(cloudFile.file.id);
+    let current=false;
+    req.onsuccess=()=>{
+      current=JSON.stringify(req.result?.cloudFile)===JSON.stringify(cloudFile);
+      if(current){beginEdit();photos.put({cloudFile,bytes},cloudFile.file.id);}
+    };
+    tx.oncomplete=()=>resolve(current);
+    tx.onabort=()=>reject(tx.error);
+  }));
+}
+
+const photoLoads=new Map();
+function loadAttachment(cloudFile) {
+  const key=JSON.stringify(cloudFile);
+  if(!photoLoads.has(key)){
+    const load=async()=>{
+      const {file,account}=cloudFile;
+      const {bytes}=await materializeFile(file,hash=>downloadChunk(account,hash));
+      const current=await cacheAttachment(cloudFile,bytes).catch(()=>true);
+      return current?bytes:undefined;
+    };
+    photoLoads.set(key,load().catch(()=>undefined).finally(()=>photoLoads.delete(key)));
+  }
+  return photoLoads.get(key);
+}
+
+export async function readPhoto(id) {
+  const value=await readAttachment(id);
+  if(value?.cloudFile){
+    const {kind,mime}=value.cloudFile.file;
+    const bytes=value.bytes??await loadAttachment(value.cloudFile);
+    if(bytes)return kind==='photo'?new Blob([bytes],{type:mime}):{bytes,mime};
+    return;
+  }
+  return value instanceof ArrayBuffer?new Blob([value],{type:'image/jpeg'}):value;
 }
 export async function photoBlob(file) {
   const img = new Image();
