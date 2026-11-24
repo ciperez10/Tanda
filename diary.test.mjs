@@ -59,7 +59,7 @@ test('el resumen muestra la meta restante y distingue un macro parcial de un tot
     food:{days:{[day]:{entries,water:500}}}};
   const html=foodPage(state,{foodDay:day});
   assert.match(html,/<strong>1,300<\/strong> <span>kcal<\/span>[\s\S]*Restantes de tu meta/);
-  assert.match(html,/data-macro="protein"[\s\S]*<b>8 g<\/b>[\s\S]*Parcial · Faltan datos/);
+  assert.match(html,/data-macro="protein"[\s\S]*?Parcial · Faltan datos[\s\S]*?<b>8 g<\/b>/);
   assert.doesNotMatch(html,/Faltan 82 g/);
   assert.match(html,/data-macro="carbs"[\s\S]*Faltan 180 g/);
   assert.match(html,/data-water-total>500<\/strong>[\s\S]*Faltan 1,500 ml/);

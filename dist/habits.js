@@ -1,6 +1,6 @@
 import {calendarState,weekCalendar} from './week-calendar.js';
 import { addDays, dayKey, dayNumber, parseDay, plural, shortDate, weekStart } from './model.js';
-import { btn, calendarDate, esc, ib, ic, pageHeading } from './ui.js';
+import { btn, esc, ib, ic, pageHeading } from './ui.js';
 
 export const colors = { orange:'#ff916a', aqua:'#50d6da', mint:'#79d3a9', blue:'#93afff', violet:'#c2a1ff', rose:'#f5a1bd', yellow:'#edc261' };
 export const icons = ['🏋️','💧','🧘','☀️','📚','🥗','🚶','🦷','🌙','🌿','🎯','📝','🚫','🧴','🎨','❤️'];
@@ -129,7 +129,7 @@ export function habitCard(h, history, key, flash) {
     ${progressView(h,marked,key)}</article>`;
 }
 export function habitsPage(state, ui) {
-  const dates=calendarState(ui,'habitos'), {key,today}=dates;
+  const dates=calendarState(ui,'habitos'), {key}=dates;
   const calendar=weekCalendar({...dates,status:k=>{
     const recorded=state.habits.some(h=>due(h,k)&&markedDays(h,state.history).has(k));
     return {ring:recorded?'habit-recorded':'fd-ring-empty',label:recorded?'con registros de hábitos':''};
@@ -141,11 +141,10 @@ export function habitsPage(state, ui) {
   const goals = visible.filter(h => h.type !== 'track');
   const finished=goals.filter(done).length;
   visible.sort((a,b)=>Number(done(a))-Number(done(b)));
-  const dateName=key===today?'Hoy':shortDate(parseDay(key));
-  return `${pageHeading('Hábitos',{label:calendarDate(parseDay(key))})}
+  return `${pageHeading('Hábitos')}
    ${calendar}<div class="habit-layout">
    <section class="habit-day"><div class="panel habit-overview">
-   <div class="panel-title"><div><h2>${esc(dateName)}</h2>${goals.length?`<strong>${finished} de ${goals.length} logrados</strong>`:''}</div>${btn('habit-new','Crear hábito','plus','button primary')}</div>
+   <div class="panel-title"><h2>${goals.length?`${finished} de ${goals.length} logrados`:'Hábitos del día'}</h2>${btn('habit-new','Crear hábito','plus','button primary')}</div>
    ${goals.length?`<progress class="habit-progress" max="${goals.length}" value="${finished}" aria-label="Hábitos logrados"></progress>`:''}</div><div class="habit-list">
    ${visible.map(h=>habitCard(h,state.history,key,ui.flash)).join('') || '<div class="empty compact">No hay hábitos programados para este día.</div>'}</div>
    ${oldTasks.length ? `<details class="past-tasks"><summary>Tareas terminadas (${oldTasks.length})</summary>${oldTasks.map(h=>habitCard(h,state.history,h.days.find(d=>d>=h.start && d<=key),ui.flash)).join('')}</details>` : ''}</section></div>`;

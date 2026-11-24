@@ -299,7 +299,7 @@ async function saveRoutineEditor(form) {
     submit.disabled = false;
   }
 }
-const featureAPI = {get state(){return state;},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
+const featureAPI = {get state(){return state;},get route(){return path()[0];},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
 async function handle(button) {
   const {act,id,set,value,context,day,to}=button.dataset;
   const calendar=navigateCalendar(ui,act,day);
@@ -308,6 +308,7 @@ async function handle(button) {
     if(calendar==='historial')ui.historyWeightLimit=8;
     const focused=document.activeElement===button;
     render();
+    if(act==='history-day')window.scrollTo(0,0);
     if(focused){
       const root=app.querySelector('[data-calendar-view="'+calendar+'"]');
       const control=button.classList.contains('fd-date')?root?.querySelector('.fd-date.selected'):root?.querySelector('[data-act="'+act+'"]');
@@ -648,12 +649,6 @@ async function handle(button) {
     case 'go-activity':
       if(day)selectCalendarDay(ui,'historial',day);
       ui.historyTab='activity';ui.historyPeriod=day&&day!==dayKey(new Date())?'day':'week';moveTo('historial');return;
-    case 'history-period':
-      if(validHistoryPeriod(value)){
-        ui.historyPeriod=value;ui.historyPage=0;ui.historyWeightLimit=8;ui.historyWeekOpen=false;
-        render();app.querySelector('.history-period .on')?.focus({preventScroll:true});
-      }
-      return;
     case 'history-tab':
       if(validHistoryView(value)){ui.historyTab=value;render();app.querySelector('.view-tabs .on')?.focus({preventScroll:true});}
       return;
@@ -722,11 +717,18 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.dataset.field==='history-period'){
+    if(!validHistoryPeriod(n.value))return;
+    ui.historyPeriod=n.value;ui.historyPage=0;ui.historyWeightLimit=8;ui.historyWeekOpen=false;
+    render();app.querySelector('[data-field="history-period"]')?.focus({preventScroll:true});
+    return;
+  }
   if(n.dataset.field==='calendar-date'){
     const view=n.dataset.view;
     if(selectCalendarDay(ui,view,n.value)){
       if(view==='historial'){ui.historyPeriod='day';ui.historyWeightLimit=8;}
       render();
+      if(view==='historial')window.scrollTo(0,0);
       app.querySelector('[data-calendar-view="'+view+'"] .fd-date.selected')?.focus({preventScroll:true});
     }
     return;

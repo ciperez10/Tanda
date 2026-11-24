@@ -1,15 +1,14 @@
-.history-heading { display: grid; gap: 7px; margin-bottom: 10px; }
-.history-period { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); background: var(--panel); }
-.history-period button { min-width: 0; padding-inline: 4px; }
-.history-period-label {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+.history-period { min-height: 44px; background-color: var(--panel); font-weight: 650; }
+.view-tabs {
+  display: grid;
+  grid-template-columns: repeat(4,minmax(0,1fr));
+  width: 100%;
+  padding: 3px;
   margin-bottom: 9px;
-  color: var(--muted);
-  font-size: .875rem;
+  background: var(--panel);
 }
-.history-period-label .ico { color: var(--accent); }
+.view-tabs button { min-width: 0; padding-inline: 3px; font-weight: 650; }
+.history-period-label { margin-bottom: 7px; color: var(--muted); font-size: .875rem; }
 .history-balance {
   display: grid;
   gap: 7px;
@@ -38,9 +37,6 @@
 .history-card { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 12px 10px; overflow-wrap: anywhere; }
 .history-card > strong { font: 700 clamp(1.35rem,5.3vw,2rem)/1.12 var(--display); font-variant-numeric: tabular-nums; }
 .history-card p { color: var(--muted); font-size: .875rem; }
-.history-card > .button { margin-top: auto; padding-inline: 8px; }
-.history-card .journal-photos { gap: 5px; margin: 2px 0; }
-.history-card .journal-photo { width: 43px; height: 43px; }
 .history-improvements, .history-week-detail { margin-top: 11px; padding: 14px; }
 .history-improvements > p { color: var(--muted); font-size: .875rem; margin-top: 4px; }
 .history-improvements ul { list-style: none; padding: 0; margin: 7px 0 0; }
@@ -58,22 +54,46 @@
 .history-days { display: grid; gap: 8px; margin-top: 18px; }
 .history-days > h2 { font-size: 1.15rem; }
 .journal-day { padding-block: 6px; }
-.journal-day summary, .history-week-detail summary { cursor: pointer; min-height: 44px; }
-.journal-day summary { padding-block: 6px; }
-.journal-day summary > span { display: inline-block; vertical-align: middle; max-width: calc(100% - 20px); }
+.journal-day > summary, .history-week-detail > summary { cursor: pointer; min-height: 44px; }
+.journal-day > summary { padding-block: 6px; }
+.journal-day > summary > span { display: inline-block; vertical-align: middle; max-width: calc(100% - 20px); }
 .journal-day .journal-status { display: inline-block; margin-block: 6px 8px; font-size: .875rem; }
 .journal-day-balance { display: block; color: var(--muted); font-size: .875rem; margin-top: 2px; }
 .journal-day-balance b { color: var(--accent); }
-.journal-metric { min-height: 55px; }
-.journal-metric > span { display: block; color: var(--muted); font-size: .875rem; }
-.journal-habits { list-style: none; padding: 0; margin: 10px 0 0; }
+.journal-energy { padding: 12px; border: 1px solid #57423b; border-radius: var(--control-radius); background: linear-gradient(140deg,#362823,var(--bg) 92%); }
+.journal-day .journal-energy { padding: 0; border: none; background: none; }
+.journal-energy h3 { display: flex; gap: 7px; align-items: center; }
+.journal-energy h3 .ico { color: var(--accent); }
+.journal-energy-reading { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 9px; margin: 5px 0 9px; }
+.journal-energy-reading strong { color: var(--accent); font: 700 clamp(2.3rem,8vw,3.5rem)/1 var(--display); font-variant-numeric: tabular-nums; }
+.journal-energy.pending .journal-energy-reading strong { color: var(--muted); font-size: 1.85rem; }
+.journal-energy-reading small, .journal-energy-parts small { color: var(--muted); font-size: .875rem; }
+.journal-energy-parts { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: stretch; gap: 5px; }
+.journal-energy.pending .journal-energy-parts { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.journal-energy-parts > :is(button,div) { display: grid; gap: 3px; align-content: center; min-width: 0; min-height: 55px; padding: 7px 8px; border-radius: 8px; background: var(--bg); }
+.journal-energy-parts > :is(button,div) > span { color: var(--muted); font-size: .875rem; line-height: 1.2; }
+.journal-energy-parts > button { border: 1px solid var(--line); background: var(--raised); text-align: start; }
+.journal-energy-parts > button .ico { color: var(--accent); }
+.journal-energy-parts b { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.journal-energy-minus { align-self: center; color: var(--muted); }
+.journal-habit-details { border-top: 1px solid var(--line); margin-top: 6px; }
+.journal-habit-details summary, .journal-weight-row { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 5px 0; text-align: start; }
+.journal-habit-details summary { list-style: none; cursor: pointer; }
+.journal-habit-details summary::-webkit-details-marker { display: none; }
+.journal-habit-details summary::after { content: ""; width: 6px; height: 6px; margin: 0 4px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
+.journal-habit-details[open] summary::after { transform: rotate(225deg); }
+.journal-habit-details summary > span, .journal-weight-row > span { flex: 1; }
+.journal-habit-details summary .ico, .journal-weight-row .ico { color: var(--accent); }
+.journal-weight-row { width: 100%; border-top: 1px solid var(--line); }
+.journal-weight-row small { display: block; color: var(--muted); font-size: .875rem; }
+.journal-habits { list-style: none; padding: 0; margin: 0; }
 .journal-habits li { display: flex; gap: 7px; align-items: center; min-height: 36px; border-bottom: 1px solid var(--line); font-size: .875rem; }
 .journal-habits li .ico { color: var(--accent); }
 .journal-habits small { margin-left: auto; color: var(--muted); font-size: .875rem; }
 .journal-sessions button > span { display: grid; gap: 1px; }
+.journal-training-time { color: var(--muted); font-size: .875rem; margin-block: 3px; }
 .journal-gain { display: flex; align-items: start; gap: 6px; color: var(--green); font-size: .875rem; padding: 0 0 6px 4px; }
-.history-weight > .button:first-child { margin: 0 0 9px; }
-.history-week-detail summary { padding-block: 8px; font-weight: 650; }
+.history-week-detail > summary { padding-block: 8px; font-weight: 650; }
 
 @media (min-width: 760px) {
   .history-cards { grid-template-columns: repeat(4,minmax(0,1fr)); }

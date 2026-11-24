@@ -1,5 +1,5 @@
 import {dayNumber,fromKg,num,parseDay,plural,shortDate} from './model.js';
-import {btn,calendarDate,esc,ic} from './ui.js';
+import {btn,calendarDate,esc,ib,ic} from './ui.js';
 
 export function weighings(state,start='',end='9999-12-31') {
   return Object.entries(state.weights||{}).filter(([day,kg])=>day>=start&&day<=end&&Number.isFinite(kg)&&kg>0)
@@ -54,21 +54,33 @@ function chart(points,unit) {
     <text x="46" y="115">${shortDate(parseDay(first.day))}</text><text x="315" y="115" text-anchor="end">${shortDate(parseDay(last.day))}</text></svg></figure>`;
 }
 
-export function weightTrend(state,{start,end,showRecent=false,limit=8}){
+const weightDate=key=>shortDate(parseDay(key))+' '+parseDay(key).getFullYear();
+
+export function weightTrend(state,{start,end,actionDay,today,limit=8}){
   const {points,latest,baseline,latestKnown,change}=weightOverview(state,start,end), unit=state.settings.unit;
+  const earlier=points.slice(0,-1);
+  const edit=Number.isFinite(state.weights?.[actionDay]);
+  const register=actionDay?btn('profile-measures',(edit?'Editar pesaje':'Registrar peso')+(actionDay===today?' de hoy':''),
+    edit?'edit':'plus','button primary',`data-day="${actionDay}"`):'';
+  const editLatest=latest&&latest.day!==actionDay?ib('profile-measures','edit','Editar el último pesaje',`data-day="${latest.day}"`):'';
+  const latestPhoto=latest?.photo?photoTile({id:latest.photo,day:latest.day,name:'pesaje'}):'';
   return `<div class="weight-trend">
-    <section class="panel weight-overview" aria-label="Resumen de tu peso">
-      <h3>${ic('target',19)} ${latest?'Último pesaje del periodo':'Último pesaje'}</h3>
-      ${latestKnown?`<p class="weight-reading"><strong>${displayWeight(latestKnown.kg,unit)}</strong><small>${esc(calendarDate(parseDay(latestKnown.day),true))}</small></p>`:'<p class="weight-empty">Sin pesajes en este periodo.</p>'}
-      ${latest?`<div class="weight-change"><strong>${weightChange(change,unit)}</strong>${baseline?`<small>Desde el ${shortDate(parseDay(baseline.day))} ${parseDay(baseline.day).getFullYear()}</small>`:''}</div>`:
-      latestKnown?'<p class="weight-empty">Sin pesajes en este periodo.</p>':''}
+    <section class="panel weight-overview" aria-labelledby="weight-latest-title">
+      <h2 id="weight-latest-title">${ic('target',19)} Último pesaje</h2>
+      ${latestKnown?`<div class="weight-at-a-glance"><div>
+        <p class="weight-reading"><strong>${num(fromKg(latestKnown.kg,unit),2)}</strong> <span>${unit}</span></p>
+        <time datetime="${latestKnown.day}">${weightDate(latestKnown.day)}</time></div>
+        ${latest?`<div class="weight-change"><strong>${weightChange(change,unit)}</strong>${baseline?`<small>Desde el ${weightDate(baseline.day)}</small>`:''}</div>`:''}
+      </div>`:''}
+      ${latest?'':'<p class="weight-empty">Sin pesajes en este periodo.</p>'}
+      ${register||editLatest||latestPhoto?`<div class="weight-actions">${register}${editLatest}${latestPhoto}</div>`:''}
       ${chart(points,unit)}
     </section>
-    ${showRecent&&points.length?`<section class="panel weight-log"><div class="panel-title"><h3>Pesajes</h3><span>${points.length} ${plural(points.length,'registro','registros')}</span></div>
-      ${points.slice(-limit).reverse().map(point=>`<div class="weight-log-row">
+    ${earlier.length?`<section class="panel weight-log"><div class="panel-title"><h3>Pesajes anteriores</h3><span>${earlier.length} ${plural(earlier.length,'registro','registros')}</span></div>
+      ${earlier.slice(-limit).reverse().map(point=>`<div class="weight-log-row">
         ${point.photo?photoTile({id:point.photo,day:point.day,name:'pesaje'}):''}
         <button type="button" class="weight-log-reading" data-act="profile-measures" data-day="${point.day}" aria-label="${esc('Editar pesaje del '+calendarDate(parseDay(point.day),true))}">
         <span><strong>${displayWeight(point.kg,unit)}</strong><small>${esc(calendarDate(parseDay(point.day),true))}</small></span>${ic('edit',16)}</button>
-      </div>`).join('')}${points.length>limit?btn('history-weight-more','Mostrar más pesajes','plus','button wide'):''}</section>`:''}
+      </div>`).join('')}${earlier.length>limit?btn('history-weight-more','Mostrar más pesajes','plus','button wide'):''}</section>`:''}
     </div>`;
 }

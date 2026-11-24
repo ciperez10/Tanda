@@ -34,11 +34,11 @@ Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre
 
 En **Configurar mi plan**, completa tu perfil, elige el peso objetivo y ajusta el ritmo o la fecha. La vista previa muestra el plazo y la meta calórica estimados. En **Mis objetivos** puedes ajustar las metas de energía, nutrientes y agua. Las sesiones guardadas aportan sus calorías activas conocidas al día en que entrenaste.
 
-Debajo de las comidas puedes abrir el balance energético, **Peso y progreso** y **Nutrientes y pasos**. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
+El déficit o superávit estimado aparece en **Calorías del día**. Toca el balance para consultar el gasto total. Debajo de las comidas, **Nutrientes y pasos** reúne los otros nutrientes y el registro de pasos. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
 
 ## Historial y peso
 
-El calendario está arriba en las cuatro pestañas. En **Historial** toca una fecha para ver ese día o elige **Semana**, **Mes** o **Todo**. El resumen reúne el ejercicio, la comida, el balance, los hábitos y los cambios de peso. El balance de un diario parcial es provisional. El balance de un periodo suma los días con diario completo, calorías registradas y gasto estimable. Los avances comparan series normales del mismo ejercicio entre sesiones.
+El calendario está arriba en las cuatro pestañas. En **Historial** toca una fecha para ver ese día o usa el selector junto al título para consultar una semana, un mes o todo el historial. El resumen diario destaca el déficit o superávit total estimado con la comida y el gasto que se usaron para calcularlo. Si el diario es parcial, el balance se marca como provisional. El balance de un periodo suma los días con diario completo, calorías registradas y gasto estimable. Los avances comparan series normales del mismo ejercicio entre sesiones.
 
 En **Entrenar → Registrar peso** añade tu peso y, si quieres, adjunta una foto al guardar. En **Historial → Peso** puedes consultar cuánto cambió tu peso, desde qué pesaje se hizo la comparación y la gráfica del periodo. Toca un pesaje para editarlo o su foto para verla en grande.
 

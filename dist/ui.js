@@ -50,9 +50,8 @@ const shortCalendar = new Intl.DateTimeFormat('es-DO',{weekday:'long',day:'numer
 const fullCalendar = new Intl.DateTimeFormat('es-DO',{dateStyle:'full'});
 export const calendarDate = (date,withYear=false) => cap((withYear?fullCalendar:shortCalendar).format(date));
 
-export function pageHeading(title, {label='', icon='calendar', actions='', before='', className=''} = {}) {
+export function pageHeading(title, {actions='', before='', className=''} = {}) {
   return `<header class="page-head ${className}"><div class="page-heading">${before}
-    ${label?`<p class="date-line">${ic(icon,16)}${esc(label)}</p>`:''}
     <h1 tabindex="-1">${esc(title)}</h1></div>${actions?`<div class="page-actions">${actions}</div>`:''}</header>`;
 }
 

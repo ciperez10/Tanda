@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {dayOverview,historyPage,historyRange,periodOverview,recordedDates} from './dist/daily-history.js';
+import {foodPage} from './dist/food.js';
 import {initialState} from './dist/model.js';
 import {weightOverview} from './dist/weight.js';
 
@@ -37,7 +38,11 @@ test('el balance del periodo empareja comida completa y gasto del mismo día',()
   }};
   assert.equal(Math.round(dayOverview(s,partial).balance),-1645);
   const daily=historyPage(s,{historyPeriod:'day',historyDay:partial});
-  assert.match(daily,/1,645 kcal<\/b> · Déficit estimado · provisional/);
+  assert.match(daily,/Déficit calórico total del día<\/h3>[\s\S]*?<strong>1,645 kcal<\/strong><small>Provisional<\/small>/);
+  assert.match(daily,/Gasto total estimado<\/span><b>2,865 kcal<\/b>/);
+  assert.equal(daily.match(/1,220 kcal/g)?.length,1);
+  assert.match(foodPage(s,{foodDay:partial}),/Déficit calórico total del día<\/span>[\s\S]*?<strong>1,645 kcal<\/strong>/);
+  assert.match(historyPage(s,{historyPeriod:'day',historyDay:full}),/Superávit calórico total del día<\/h3>[\s\S]*?<strong>108 kcal<\/strong><small>Estimado<\/small>/);
   const range=historyRange('week',full,partial,'2025-03-07');
   assert.deepEqual(range,{start:partial,end:'2025-03-07'});
   const result=periodOverview(s,range);

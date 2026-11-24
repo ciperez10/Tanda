@@ -141,15 +141,13 @@
   font-size: .875rem;
 }
 
-.plan-exercise-overview,
-.session-current {
+.plan-exercise-overview {
   display: flex;
   align-items: center;
   gap: 13px;
 }
 
-.plan-exercise-overview .thumb,
-.session-current .thumb {
+.plan-exercise-overview .thumb {
   width: 68px;
   height: 60px;
   background: var(--raised);
@@ -560,21 +558,6 @@
   border: 0;
   border-radius: 4px;
   background: var(--raised);
-}
-
-.weight-reading {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 7px;
-}
-
-.weight-reading strong {
-  font: 700 2.3rem/1 var(--display);
-}
-
-.weight-reading small {
-  color: var(--muted);
 }
 
 @media (max-width: 700px) {
