@@ -30,11 +30,11 @@ En **Registrar cardio**, elige **Caminadora** para anotar los minutos, la distan
 
 ## Alimentación y perfil
 
-En **Comida**, toca una fecha para consultar las calorías registradas, las del ejercicio y cuánto queda de tus metas de calorías y macros. **Completar macros** abre los alimentos del día a los que les faltan datos. Los valores que añadas se guardan en ese registro del diario.
+En **Comida**, toca una fecha para ver cuánto queda de tu meta de calorías y cuánto has consumido. **Macros** indica lo que falta para cada meta y **Detalle** muestra las cantidades registradas. **Completar macros** abre los alimentos del día a los que les faltan datos. Los valores que añadas se guardan en ese registro del diario.
 
 Con **Añadir comida**, elige Desayuno, Almuerzo, Cena o Merienda y busca en tu biblioteca. Tanda sugiere la última porción cuando la medida sigue disponible y recalcula sus calorías y macros a medida que cambias la cantidad. Usa **Escanear** para leer un código de barras, un QR o la tabla nutricional del producto. También puedes crear un alimento, registrar una combinación o usar **Registro rápido**.
 
-En **Agua**, toca **+250 ml** o **+500 ml** para sumar un vaso o una botella. **Otra cantidad** añade los mililitros que escribas, **Deshacer** revierte la última suma y **Editar total** corrige lo registrado para esa fecha. Toca la meta de agua para abrir su ajuste.
+En **Agua**, toca **+250 ml** o **+500 ml** para sumar un vaso o una botella. **Otra cantidad** añade los mililitros que escribas y **Deshacer** revierte la última suma. Abre **Opciones de agua** para corregir el total o cambiar la meta.
 
 En **Escanear → Tabla nutricional**, toma una foto o elige una de tu galería. Revisa la porción, las calorías, los nutrientes y el porcentaje de valor diario que aparezcan en la ficha. Toca **Usar datos seleccionados** y guarda el alimento. La ficha queda disponible en **Etiqueta nutricional** al elegir una porción o abrir un registro del diario. El lector de español e inglés está incluido en la descarga sin conexión.
 
@@ -48,7 +48,7 @@ Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre
 
 En **Configurar mi plan**, completa tu perfil, elige el peso objetivo y ajusta el ritmo o la fecha. La vista previa muestra el plazo y la meta calórica estimados. En **Mis objetivos** puedes ajustar las metas de energía, nutrientes y agua. Las sesiones guardadas aportan sus calorías activas conocidas al día en que entrenaste.
 
-El déficit o superávit estimado aparece en **Calorías del día**. Toca el balance para consultar el gasto total. Debajo de las comidas, **Nutrientes y pasos** reúne los otros nutrientes y el registro de pasos. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
+El déficit o superávit estimado aparece en **Calorías del día**. Toca esa cifra para ver el gasto total y lo consumido. **Nutrientes y pasos** reúne los otros nutrientes y el registro de pasos. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
 
 ## Historial y peso
 

@@ -12,7 +12,7 @@ import {nutritionLabel,nutrientGroups,nutrientInput,nutrients,primaryNutrients a
 import {lookupProduct} from './open-food-facts.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
 export {gramsPerServing,nutrients};
-const macros = essentials.slice(1);
+const macros = essentials.slice(1).map(([id,name,u])=>[id,id==='fat'?'Grasas':name,u]);
 const waterSizes = [250,500];
 const emptyLibrary = () => ({foods:[], meals:[], days:{}});
 const emptyDay = () => ({water:null, entries:[]});
@@ -32,14 +32,19 @@ function defaultMeal(key,now=new Date()){
   return 'dinner';
 }
 function dayGroups(day){
-  return [...Object.entries(mealTimes),['','Sin clasificar']].map(([id,label])=>{
-    const entries=day.entries.filter(e=>mealTime(e.mealTime)===id);
-    if(!id&&!entries.length)return '';
-    const energy=nutritionReading(entries,'kcal');
-    const caption=energy.missing?(energy.value==null?'Calorías pendientes':unit(energy.value,'kcal')+' · parcial'):unit(energy.value,'kcal');
-    return `<section class="fd-card fd-meal-group"><div class="panel-title"><h3>${label}${entries.length?`<small>${caption}</small>`:''}</h3>${id?ib('food-add','plus','Añadir a '+label.toLowerCase(),`data-meal-time="${id}"`):''}</div>
+  const groups=[...Object.entries(mealTimes),['','Sin clasificar']].map(([id,label])=>
+    ({id,label,entries:day.entries.filter(e=>mealTime(e.mealTime)===id)}));
+  const logged=groups.filter(group=>group.entries.length).map(({id,label,entries})=>{
+    const {value,missing}=nutritionReading(entries,'kcal');
+    const total=entries.length>1?`<small>${value==null?'Calorías pendientes':unit(value,'kcal')+(missing?' · parcial':'')}</small>`:'';
+    return `<section class="fd-meal-group"><div class="panel-title"><h3>${label}</h3>${total}
+    ${id?ib('food-add','plus','Añadir a '+label.toLowerCase(),`data-meal-time="${id}"`):''}</div>
     ${entries.slice().reverse().map(e=>`<button type="button" class="food-row" data-act="food-entry" data-id="${esc(e.id)}"><span><strong>${esc(e.name)}</strong><small>${esc(portionLabel(e))}</small></span><b>${unit(nutrientAmount(e,'kcal'),'kcal')}</b>${ic('right',14)}</button>`).join('')}</section>`;
   }).join('');
+  const shortcuts=groups.filter(({id,entries})=>id&&!entries.length).map(({id,label})=>
+    btn('food-add',label,'plus','fd-meal-shortcut',`data-meal-time="${id}" aria-label="Añadir a ${label.toLowerCase()}"`)).join('');
+  return `${logged?`<div class="fd-card fd-meal-list">${logged}</div>`:''}
+    ${shortcuts?`<div class="fd-meal-shortcuts">${shortcuts}</div>`:''}`;
 }
 const field = (name,label,value='',attrs='') => `<label class="field-label">${esc(label)}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const action = (key, label, icon, extra='') => btn('food-'+key,label,icon,'button',extra);
@@ -105,54 +110,54 @@ function goalMessage(delta,u) {
   if(delta===0)return 'Meta alcanzada';
   return delta>0?'Faltan '+unit(delta,u):unit(-delta,u)+' sobre la meta';
 }
-function calorieOverview(reading,goal,sessions,key,day){
+function calorieOverview(reading,goal,key,day){
   const consumed=reading.missing?null:reading.value;
   const remaining=goalDelta(consumed,goal.kcal);
-  const hasBurn=sessions.some(w=>Number.isFinite(w.activeKcal)&&w.activeKcal>=0);
-  const metric=(label,value)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`;
-  const headline=remaining!=null?`<p class="fd-energy-value"><span class="fd-energy-prefix">${remaining===0?'Meta alcanzada':remaining<0?'Pasaste tu meta por':'Te quedan'}</span>
-    <strong>${num(Math.abs(remaining))}</strong> <span class="fd-energy-unit">kcal</span>${remaining>0?' <span class="fd-energy-suffix">para tu meta</span>':''}</p>`:
-    `<p class="fd-energy-pending">${reading.missing?'Total de calorías pendiente':'Configura tu meta de calorías'}</p>`;
-  const logged=reading.value==null?'Pendientes':unit(reading.value,'kcal')+(reading.missing?' · parcial':'');
-  const exercise=hasBurn?unit(goal.knownBurn,'kcal')+(goal.burned==null?' · parcial':''):sessions.length?'Pendientes':'Sin sesión';
+  const hasFood=day.entries.length>0;
+  const amount=(label,value)=>`<p class="fd-energy-value"><span class="fd-energy-prefix">${label}</span>
+    <strong>${num(value)}</strong> <span class="fd-energy-unit">kcal</span></p>`;
+  let headline, caption='';
+  if(consumed==null){
+    headline='<p class="fd-energy-pending">Faltan calorías por registrar</p>';
+    if(reading.value!=null)caption=unit(reading.value,'kcal')+' registradas';
+  }else if(remaining!=null){
+    headline=remaining===0?'<p class="fd-energy-pending">Meta alcanzada</p>':
+      amount(remaining<0?'Sobre tu meta':'Te quedan',Math.abs(remaining));
+    caption=`${num(consumed)} de ${num(goal.kcal)} kcal consumidas`;
+  }else{
+    headline=hasFood?amount('Consumidas',consumed):'<p class="fd-energy-pending">Sin comidas registradas</p>';
+  }
   return `<section class="fd-card calorie-overview" aria-labelledby="food-energy-title">
     <div class="panel-title"><h2 id="food-energy-title">Calorías del día</h2>${btn('profile-plan','Mi plan','target','fd-pill',`data-day="${key}"`)}</div>
-    <div class="fd-energy-main" data-calorie-status="${remaining===0?'reached':remaining<0?'over':'normal'}">${headline}</div>
-    ${progress(consumed,goal.kcal,'Calorías registradas','kcal')}
-    <dl class="calorie-grid">${metric('Consumidas',logged)}${metric('Meta diaria',goal.kcal==null?'Sin meta':unit(goal.kcal,'kcal'))}${metric('Ejercicio',exercise)}</dl>
+    <div class="fd-energy-main" data-calorie-status="${remaining===0?'reached':remaining<0?'over':'normal'}">${headline}
+      ${progress(consumed,goal.kcal,'Calorías registradas','kcal')}${caption?`<p class="fd-energy-caption">${caption}</p>`:''}</div>
     ${reading.missing?btn('food-gaps','Completar calorías','edit','fd-link fd-gap-link','data-nutrient="kcal"'):''}
     ${btn('food-add','Añadir comida','plus','button primary wide')}
-    ${energyBalance(day,day.entries.length?consumed:null,goal)}</section>`;
+    ${hasFood?energyBalance(day,consumed,goal):''}</section>`;
 }
-function macroOverview(readings,goal,missing) {
+function macroOverview(readings,goal,incomplete) {
   const rows=macros.map(([id,name,u])=>{
     const {value,missing}=readings[id], target=goal[id];
     const delta=goalDelta(value,target);
-    const status=missing?'Faltan datos':delta==null?'Sin meta':goalMessage(delta,u);
+    const status=missing?(value==null?'Sin dato':unit(value,u)+' · parcial'):delta==null?unit(value,u):goalMessage(delta,u);
     return `<div class="fd-macro" data-macro="${id}">
-      <div class="fd-macro-label"><strong>${id==='fat'?'Grasas':name}</strong>
-      <p class="fd-macro-status">${missing&&value!=null?'Parcial · ':''}${status}</p></div>
-      <div class="fd-macro-amount">${value==null?'<small>Sin datos</small>':`<b>${unit(value,u)}</b>`}${target!=null?`<small> / ${unit(target,u)}</small>`:''}
-      ${missing?'':progress(value,target,name,u)}</div></div>`;
+      <strong>${name}</strong><span>${status}</span>
+      ${missing?'':progress(value,target,name,u)}</div>`;
   }).join('');
   return `<section class="fd-card fd-macros" aria-labelledby="food-macros-title">
-    <h2 id="food-macros-title">Macros</h2>
+    <div class="panel-title"><h2 id="food-macros-title">Macros</h2>${btn('food-macro-details','Detalle','list','fd-link','aria-label="Detalle de macros"')}</div>
     <div class="fd-macro-list">${rows}</div>
-    ${missing?btn('food-gaps','Completar macros ('+missing+')','','fd-link fd-macro-complete','data-nutrient="macros"'):''}</section>`;
+    ${incomplete?btn('food-gaps','Completar macros','edit','fd-link fd-macro-complete','data-nutrient="macros"'):''}</section>`;
 }
-function waterCard(day,goal,key,today){
+function waterCard(day,goal,key){
   const water=day.water??null, target=goal.water>0?goal.water:null;
-  const delta=goalDelta(water??0,target);
   const last=day.waterLast?.after===water?day.waterLast:null;
   return `<section class="fd-card fd-water" aria-labelledby="food-water-title">
-    <div class="panel-title"><h2 id="food-water-title">${ic('water',20)}Agua</h2><div class="fd-water-tools">
+    <div class="panel-title"><h2 id="food-water-title">${ic('water',20)}Agua</h2><p class="fd-water-reading">
+      <strong data-water-total>${water==null?'Sin registro':num(water)}</strong>${water==null?'':target?' <span>de '+unit(target,'ml')+'</span>':' <span>ml</span>'}</p>
+      <div class="fd-water-tools">
       ${last?ib('food-water-undo','undo','Deshacer último registro',`data-day="${key}" data-id="${esc(last.id)}"`):''}
-      ${ib('food-water-total','edit','Editar total de agua')}</div></div>
-    <div class="fd-water-reading">
-      <p><strong data-water-total>${water==null?'Sin registro':num(water)}</strong>${water==null?'':' <span>ml</span>'}</p>
-      <div class="fd-water-target">${target!=null?`<b>${delta<=0?'Meta alcanzada':goalMessage(delta,'ml')}</b>`:''}
-      ${key!==today&&target!=null?`<small>Meta ${unit(target,'ml')}</small>`:btn('profile-goals',key!==today?'Meta de hoy':target!=null?'Meta '+unit(target,'ml'):'Fijar meta','','fd-link','data-focus="water"')}</div>
-    </div>
+      ${ib('food-water-options','dots','Opciones de agua')}</div></div>
     ${progress(water??0,target,'Agua registrada','ml')}
     <div class="fd-water-actions">
       ${waterSizes.map(ml=>btn('food-water-add','+'+ml+' ml','','fd-water-button',`data-ml="${ml}" data-day="${key}"`)).join('')}
@@ -160,12 +165,17 @@ function waterCard(day,goal,key,today){
 }
 function energyBalance(day,consumed,goal){
   const total=estimatedExpenditure(goal), reading=dayBalanceReading(energyDifference(consumed,total));
+  const label=reading.tone==='deficit'?'Déficit del día':reading.tone==='surplus'?'Superávit del día':'Balance del día';
   const note=reading.tone==='pending'?'':day.complete?'Estimado':'Provisional';
-  const row=(label,n)=>`<div><dt>${label}</dt><dd>${Number.isFinite(n)?num(Math.round(n),0)+' kcal':'Pendiente'}</dd></div>`;
-  return `<details class="fd-energy-balance"><summary><span>${reading.label}</span><span class="fd-balance-value"><strong>${reading.amount}</strong>${note?`<small>${note}</small>`:''}</span></summary><dl>
-    ${row('Gasto sin ejercicio',goal.maintenance)}
-    ${goal.rest!=null?`<div class="fd-rest"><dt>De los cuales, en reposo</dt><dd>${num(Math.round(goal.rest),0)} kcal</dd></div>`:''}
-    ${row('Gasto total estimado',total)}</dl></details>`;
+  const row=(label,value)=>`<div><dt>${label}</dt><dd>${value}</dd></div>`;
+  const pending=consumed==null?'Completa las calorías de tus comidas.':goal.maintenance==null?
+    goal.maintenanceIssue||'Completa tu perfil en Mi plan.':'Quedan ejercicios con calorías pendientes.';
+  return `<details class="fd-energy-balance"><summary><span>${label}${note?`<small>${note}</small>`:''}</span>
+    <strong>${reading.amount}</strong>${ic('down',16)}</summary>
+    ${reading.tone==='pending'?`<p class="fd-balance-help">${esc(pending)}</p>`:`<dl>
+    ${row('Gasto total estimado',unit(Math.round(total),'kcal'))}
+    ${row('Comida registrada',unit(consumed,'kcal'))}
+    ${goal.burned>0?row('Ejercicio incluido',unit(goal.burned,'kcal')):''}</dl>`}</details>`;
 }
 export function foodPage(s,ui){
   const dates=calendarState(ui,'comida'), {key,today}=dates;
@@ -177,18 +187,18 @@ export function foodPage(s,ui){
   }});
   const day=diary(s,key),goal=nutritionDay(s,key),streak=foodStreak(s,key);
   const readings=Object.fromEntries(essentials.map(([id])=>[id,nutritionReading(day.entries,id)]));
-  const missing=day.entries.filter(e=>macros.some(([id])=>nutrientAmount(e,id)==null)).length;
-  const sessions=(s.history||[]).filter(w=>w.day===key);
+  const incomplete=macros.some(([id])=>readings[id].missing>0);
   const steps=stepsDay(s,key);
   const actions=ib('food-legend','info','Colores del calendario')+btn('food-streak',num(streak,0),'fire','fd-pill fd-streak',`aria-label="Racha de comida de ${streak} días"`);
   return `<div class="food-layout">${pageHeading('Comida',{actions})}
   ${calendar}
-  ${calorieOverview(readings.kcal,goal,sessions,key,day)}
-  <div class="fd-overview-grid">${waterCard(day,goal,key,today)}${macroOverview(readings,goal,missing)}</div>
-  <section class="food-log" aria-labelledby="food-log-title"><div class="panel-title"><div><h2 id="food-log-title">Comidas del día</h2><small class="fd-day-state">${day.entries.length?(day.complete?'Diario completo':'Diario parcial'):'Sin comidas registradas'}</small></div>${day.entries.length&&key<=today?touchToggle('data-act="food-complete"',!!day.complete,day.complete?'Reabrir día':'Completar día','check','day-check'):''}</div>
-    <div class="fd-meal-grid">${dayGroups(day)}</div></section>
+  ${calorieOverview(readings.kcal,goal,key,day)}
+  ${waterCard(day,goal,key)}
+  <section class="food-log" aria-labelledby="food-log-title"><div class="panel-title"><h2 id="food-log-title">Comidas del día</h2>${day.entries.length&&key<=today?touchToggle('data-act="food-complete"',!!day.complete,day.complete?'Reabrir día':'Completar día','check','day-check'):''}</div>
+    ${dayGroups(day)}</section>
+  ${day.entries.length?macroOverview(readings,goal,incomplete):''}
   <div class="fd-more">
-    <details class="fd-card fd-balance"><summary>Nutrientes y pasos</summary>
+    <details class="fd-card fd-extra"><summary>${ic('layers',18)}<span>Nutrientes y pasos</span>${ic('down',16)}</summary>
       <div class="fd-extra-actions">
       ${btn('food-facts','Otros nutrientes','layers','button')}
       ${btn('steps-open',steps==null?'Registrar pasos':num(steps,0)+' pasos','train','button',`data-day="${key}"`)}</div>
@@ -462,6 +472,16 @@ export async function foodAction(act,button,api){
       const n=foodStreak(api.state,key);
       api.open('Racha de alimentación',`<p class="sheet-help">${n} ${n===1?'día consecutivo':'días consecutivos'} con comidas registradas. Cada fecha con al menos una comida suma un día. Si hoy todavía no has registrado comidas, la racha de ayer sigue activa hasta terminar el día.</p>`);return;
     }
+    case 'food-macro-details':{
+      const {entries}=diary(api.state,key), target=nutritionDay(api.state,key);
+      const rows=macros.map(([id,label,u])=>{
+        const {value,missing}=nutritionReading(entries,id);
+        return `<div><dt>${label}</dt><dd>${unit(value,u)}${value!=null&&missing?' · parcial':''}
+          ${target[id]!=null?`<small>Meta ${unit(target[id],u)}</small>`:''}</dd></div>`;
+      }).join('');
+      api.open('Macros',`<p class="sheet-help">${shortDate(parseDay(key))}</p><dl class="fd-macro-details">${rows}</dl>`);
+      return;
+    }
     case 'food-facts':{
       const values=sumNutrition(diary(api.state,key).entries), targets=nutritionDay(api.state,key);
       const known=nutrients.slice(essentials.length).filter(([id])=>Number.isFinite(values[id])||Number.isFinite(targets[id]));
@@ -595,6 +615,14 @@ export async function foodAction(act,button,api){
     case 'food-scan':openScanner(api);return;
     case 'food-lookup':if(readForm('food-code'))await lookup(button.form.elements.code,api,key);return;
     case 'food-water':case 'food-water-total':openWater(api,key,act==='food-water-total');return;
+    case 'food-water-options':{
+      const today=dayKey(new Date()), target=nutritionDay(api.state,today).water;
+      const label=key!==today?'Meta de agua de hoy':target>0?'Cambiar meta de agua':'Fijar meta de agua';
+      api.open('Opciones de agua',`<div class="fd-water-menu">
+        ${btn('food-water-total','Editar total de agua','edit','button')}
+        ${btn('profile-goals',label,'target','button','data-focus="water"')}</div>`);
+      return;
+    }
     case 'food-water-add':case 'food-water-undo':{
       const {day,id}=button.dataset, ml=Number(button.dataset.ml);
       const undo=act==='food-water-undo', hadFocus=document.activeElement===button;

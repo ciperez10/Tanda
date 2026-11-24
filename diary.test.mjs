@@ -13,10 +13,12 @@ test('el diario agrupa las comidas sin asignar horarios inventados a registros a
     {id:'b',name:'Manzana',qty:1,serving:'1 unidad',nutrients:{kcal:80}}
   ];
   const html=foodPage({history:[],food:{days:{[day]:{entries}}}},{foodDay:day});
-  const sections=html.match(/<section class="fd-card fd-meal-group">[\s\S]*?<\/section>/g);
-  assert.equal(sections.length,5);
+  const sections=html.match(/<section class="fd-meal-group">[\s\S]*?<\/section>/g);
+  assert.equal(sections.length,2);
   assert.match(sections[0],/Desayuno[\s\S]*Leche[\s\S]*250 ml/);
-  assert.match(sections[4],/Sin clasificar[\s\S]*Manzana/);
+  assert.match(sections[1],/Sin clasificar[\s\S]*Manzana/);
+  assert.equal(sections[0].match(/100 kcal/g).length,1);
+  assert.match(html,/fd-meal-shortcuts[\s\S]*data-meal-time="dinner"/);
   assert.equal(sumNutrition(entries).kcal,180);
 });
 
@@ -46,6 +48,8 @@ test('cantidades desconocidas permanecen pendientes al combinar y al mostrar',()
   assert.doesNotMatch(foodPage(s,{foodDay:day}),/0 kcal<\/b>/);
   const html=foodPage({history:[]},{foodDay:day});
   assert.match(html,/data-water-total>Sin registro/);
+  assert.doesNotMatch(html,/fd-energy-balance|fd-macro-list|fd-meal-group/);
+  assert.equal(html.match(/class="fd-meal-shortcut"/g)?.length,4);
   assert.equal(reviewWeeks(s,day).at(-1).meanKcal,null);
 });
 
@@ -58,19 +62,20 @@ test('el resumen muestra la meta restante y distingue un macro parcial de un tot
   const state={history:[],profile:{from:day,overrides:{kcal:1800,protein:90,carbs:220,fat:60,water:2000}},
     food:{days:{[day]:{entries,water:500}}}};
   const html=foodPage(state,{foodDay:day});
-  assert.match(html,/Te quedan<\/span>\s*<strong>1,300<\/strong> <span class="fd-energy-unit">kcal<\/span> <span class="fd-energy-suffix">para tu meta/);
-  assert.match(html,/data-macro="protein"[\s\S]*?Parcial · Faltan datos[\s\S]*?<b>8 g<\/b>/);
+  assert.match(html,/Te quedan<\/span>\s*<strong>1,300<\/strong> <span class="fd-energy-unit">kcal<\/span>/);
+  assert.match(html,/fd-energy-caption">500 de 1,800 kcal consumidas/);
+  assert.match(html,/data-macro="protein"[\s\S]*?<span>8 g · parcial<\/span>/);
   assert.doesNotMatch(html,/Faltan 82 g/);
   assert.match(html,/data-macro="carbs"[\s\S]*Faltan 180 g/);
-  assert.match(html,/data-water-total>500<\/strong>[\s\S]*Faltan 1,500 ml/);
+  assert.match(html,/data-water-total>500<\/strong> <span>de 2,000 ml<\/span>/);
   assert.match(html,/data-act="food-water-add" data-ml="250"/);
   assert.match(html,/data-act="food-gaps" data-nutrient="macros"/);
   entries[1].nutrients.kcal=null;
   const partial=foodPage(state,{foodDay:day});
-  assert.match(partial,/Total de calorías pendiente[\s\S]*200 kcal · parcial/);
+  assert.match(partial,/Faltan calorías por registrar[\s\S]*200 kcal registradas/);
   assert.doesNotMatch(partial,/Te quedan/);
   entries[1].nutrients.kcal=1900;
-  assert.match(foodPage(state,{foodDay:day}),/Pasaste tu meta por<\/span>\s*<strong>300<\/strong> <span class="fd-energy-unit">kcal/);
+  assert.match(foodPage(state,{foodDay:day}),/Sobre tu meta<\/span>\s*<strong>300<\/strong> <span class="fd-energy-unit">kcal/);
 });
 
 test('los pasos manuales y de distintas fuentes no se suman, ni se convierte una unidad desconocida en pasos',async()=>{

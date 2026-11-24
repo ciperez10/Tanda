@@ -58,7 +58,11 @@ test('el balance del periodo empareja comida completa y gasto del mismo día',()
   assert.match(daily,/Déficit calórico total del día<\/h3>[\s\S]*?<strong>1,645 kcal<\/strong><small>Provisional<\/small>/);
   assert.match(daily,/Gasto total estimado<\/span><b>2,865 kcal<\/b>/);
   assert.equal(daily.match(/1,220 kcal/g)?.length,1);
-  assert.match(foodPage(s,{foodDay:partial}),/Déficit calórico total del día<\/span>[\s\S]*?<strong>1,645 kcal<\/strong>/);
+  const food=foodPage(s,{foodDay:partial});
+  assert.match(food,/<details class="fd-energy-balance"><summary><span>Déficit del día<small>Provisional<\/small><\/span>\s*<strong>1,645 kcal<\/strong>/);
+  assert.match(food,/Gasto total estimado<\/dt><dd>2,865 kcal<\/dd>/);
+  assert.match(food,/Ejercicio incluido<\/dt><dd>373 kcal<\/dd>/);
+  assert.doesNotMatch(food,/De los cuales, en reposo|Gasto sin ejercicio/);
   assert.match(historyPage(s,{historyPeriod:'day',historyDay:full}),/Superávit calórico total del día<\/h3>[\s\S]*?<strong>108 kcal<\/strong><small>Estimado<\/small>/);
   assert.match(historyPage(s,{historyPeriod:'day',historyDay:unknown}),/Faltan calorías en una o más comidas[\s\S]*data-complete="kcal"/);
   s.history[1].name='Sesión de fuerza';
