@@ -8,6 +8,7 @@ import { cardioDetails } from './cardio.js';
 import { exerciseMedia } from './exercises.js';
 import { exerciseDef, exerciseEnergy, exercisePosition, TYPES, TRACKING, clock, currentWeight, dayKey, duration, fromKg, fullDate, isBodyweightExercise, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
 import { foodPage } from './food.js';
+import { todoPage } from './todo-view.js';
 import { habitsPage } from './habits.js';
 import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, touchToggle } from './ui.js';
 import {muscleGroups,reserveChoices,setResult} from './training.js';
@@ -19,7 +20,7 @@ export function offlineText(status) {
   return {ready:'Lista sin conexión', pending:'Preparando modo sin conexión', error:'Modo sin conexión pendiente'}[status];
 }
 function nav(active) {
-  return `<nav class="bottom-nav" aria-label="Secciones de Tanda">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['historial','history','Historial']].map(([id,icon,label])=>`<button type="button" data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
+  return `<nav class="bottom-nav" aria-label="Secciones de Tanda">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['pendientes','tasks','Pendientes'],['historial','history','Historial']].map(([id,icon,label])=>`<button type="button" data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
 }
 const counts = items => ({count:items.length, sets:items.reduce((n,x)=>n+x.sets.length,0)});
 function planSummary(item, active, grouped) {
@@ -311,8 +312,8 @@ function recordPage(s,w) {
     ${sessionGains(s,w)}${workoutGuidance(s,w)}<h2>Series completadas</h2><div class="record-exercises">${exercises}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
 }
 export function page(s,route,arg,ui) {
-  const active=route==='comida'?'comida':route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';
-  const main=route==='comida'?foodPage(s,ui):route==='habitos'?habitsPage(s,ui):route==='historial'?historyPage(s,ui):route==='registro'?recordPage(s,s.history.find(w=>w.id===arg)):route==='resumen'?summary(s):route==='sesion'?session(s,ui.flash):home(s,ui);
+  const active=['comida','habitos','pendientes','historial'].includes(route)?route:route==='registro'?'historial':'entrenar';
+  const main=route==='comida'?foodPage(s,ui):route==='habitos'?habitsPage(s,ui):route==='pendientes'?todoPage(s,ui):route==='historial'?historyPage(s,ui):route==='registro'?recordPage(s,s.history.find(w=>w.id===arg)):route==='resumen'?summary(s):route==='sesion'?session(s,ui.flash):home(s,ui);
   return `<header class="app-header"><div class="header-inner"><button class="brand" data-act="home" aria-label="Tanda, inicio">${brandMark}<span>Tanda</span></button>
    <div class="header-tools"><button type="button" class="sync-label" data-act="backup-manage" data-phase="${ui.backup?.phase??'pending'}" aria-label="Sincronización · ${backupBadge(ui.backup)}">${ic('cloud',16)}<span data-sync-status>${backupBadge(ui.backup)}</span></button>${ib('settings','gear','Ajustes')}</div></div></header>
    <main id="main" class="content ${route==='sesion'?'session-page':route+'-page'}">${main}</main>${nav(active)}`;

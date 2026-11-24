@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "5decb00a53065f";
+const CACHE = PREFIX + "1c6590abf5b664";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;
@@ -167,6 +167,11 @@ const FILES = [
   "./series-blocks.js",
   "./steps.js",
   "./styles.css",
+  "./todo-actions.js",
+  "./todo-device.js",
+  "./todo-model.js",
+  "./todo-view.js",
+  "./todo.css",
   "./training.css",
   "./training.js",
   "./trends.js",
@@ -224,6 +229,17 @@ self.addEventListener("activate", event => {
       if ((key.startsWith(PREFIX) && key !== CACHE) || (key.startsWith(PHOTO_PREFIX) && key !== PHOTO_CACHE)) await caches.delete(key);
     }
     await self.clients.claim();
+  })());
+});
+self.addEventListener("notificationclick", event => {
+  if (event.notification.data?.tanda !== "pendientes") return;
+  event.notification.close();
+  event.waitUntil((async () => {
+    const url = new URL("./#pendientes", self.registration.scope).href;
+    const tabs = await self.clients.matchAll({type:"window",includeUncontrolled:true});
+    const existing = tabs.find(tab => tab.url === url);
+    if (existing) await existing.focus();
+    else await self.clients.openWindow(url);
   })());
 });
 self.addEventListener("fetch", event => {

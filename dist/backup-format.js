@@ -31,6 +31,20 @@ function foodLibrary(value) {
     object(value.days) && Object.entries(value.days).every(([date, log]) =>
       day(date) && object(log) && arrayOf(log.entries, food));
 }
+function todoJournal(value) {
+  const text=value=>typeof value==='string';
+  const title=value=>object(value)&&id(value.id)&&text(value.title);
+  const time=value=>text(value)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+  const progress=value=>object(value)&&optional(value.status,status=>['todo','doing','done'].includes(status))&&
+    optional(value.completedOn,day)&&optional(value.checked,checks=>object(checks)&&Object.entries(checks).every(([key,checked])=>id(key)&&checked===true));
+  const task=value=>title(value)&&optional(value.listId,id)&&optional(value.due,day)&&optional(value.time,time)&&
+    optional(value.endTime,time)&&optional(value.repeat,repeat=>['none','daily','weekdays','weekly','monthly'].includes(repeat))&&
+    optional(value.priority,priority=>Number.isInteger(priority)&&priority>=0&&priority<=3)&&
+    optional(value.reminder,minutes=>[0,5,15,30,60,1440].includes(minutes))&&optional(value.tags,values=>arrayOf(values,text))&&
+    optional(value.steps,rows=>arrayOf(rows,title))&&optional(value.attachments,rows=>arrayOf(rows,row=>named(row)&&id(row.id)))&&
+    optional(value.log,log=>object(log)&&Object.entries(log).every(([key,row])=>(key==='once'||day(key))&&progress(row)));
+  return object(value)&&arrayOf(value.tasks,task)&&arrayOf(value.lists,row=>named(row)&&id(row.id))&&optional(value.prefs,object);
+}
 function journalValid(journal) {
   return object(journal) && object(journal.settings) && unit(journal.settings.unit) &&
     plan(journal.routine) && optional(journal.active, value => id(value.id) && plan(value)) &&
@@ -38,7 +52,7 @@ function journalValid(journal) {
     arrayOf(journal.habits, habit => named(habit) && id(habit.id) && arrayOf(habit.days, day)) &&
     optional(journal.savedRoutines, value => arrayOf(value, row => id(row.id) && plan(row))) &&
     optional(journal.exerciseEdits, value => object(value) && Object.keys(value).every(id)) &&
-    optional(journal.food, foodLibrary) && safeTree(journal);
+    optional(journal.food, foodLibrary) && optional(journal.todos,todoJournal) && safeTree(journal);
 }
 
 // Lists the byte lengths that belong to the content hashes in the manifest.

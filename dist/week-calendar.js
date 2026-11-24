@@ -5,10 +5,11 @@ const calendars = {
   entrenar:{day:'trainDay',start:'trainStart',label:'Calendario de entrenamientos',actions:['train-prev','train-today','train-next','train-day']},
   habitos:{day:'day',start:'habitStart',label:'Calendario de hábitos',actions:['prev-week','today','next-week','select-day']},
   comida:{day:'foodDay',start:'foodStart',label:'Calendario de comidas',actions:['food-prev','food-today','food-next','food-day']},
+  pendientes:{day:'todoDay',start:'todoStart',label:'Calendario de pendientes',actions:['todo-prev','todo-today','todo-next','todo-day']},
   historial:{day:'historyDay',start:'historyStart',label:'Calendario del historial',actions:['history-prev','history-today','history-next','history-day']}
 };
 const actionsByView = new Map(Object.entries(calendars).flatMap(([view,{actions}])=>actions.map((act,i)=>[act,{view,i}])));
-const firstDay=(view,date)=>view==='historial'?weekStart(date):addDays(date,-5);
+const firstDay=(view,date)=>['historial','pendientes'].includes(view)?weekStart(date):addDays(date,-5);
 
 export function calendarState(ui,view,today=dayKey(new Date())) {
   const calendar=calendars[view], key=ui[calendar.day]||today;
@@ -30,14 +31,14 @@ export function navigateCalendar(ui,act,day,today=dayKey(new Date())) {
   if(!command)return '';
   const {view,i}=command, {key,start}=calendarState(ui,view,today);
   if(i===1){
-    if(view==='historial')return selectCalendarDay(ui,view,today)?view:'';
+    if(view==='historial'||view==='pendientes')return selectCalendarDay(ui,view,today)?view:'';
     const calendar=calendars[view];
     ui[calendar.day]=view==='habitos'?today:undefined;
     delete ui[calendar.start];
     return view;
   }
   if(i===3)return selectCalendarDay(ui,view,day,start)?view:'';
-  if(view==='historial'&&ui.historyPeriod==='month'){
+  if(view==='historial'&&ui.historyPeriod==='month'||view==='pendientes'&&ui.todoFormat==='calendar'){
     const date=parseDay(key), month=date.getMonth()+(i===0?-1:1);
     const lastDay=new Date(date.getFullYear(),month+1,0,12).getDate();
     date.setMonth(month,Math.min(date.getDate(),lastDay));

@@ -108,6 +108,31 @@ export function reconcileBackups(base,local,remote,priority='account') {
       days:(a,l,r)=>mergeMap(a,l,r,(old,left,right)=>choose(old,left,right,'comidas',mealDay))
     });
   }
+  function todos(before,mine,theirs) {
+    const section='pendientes';
+    const combineFields=(a,l,r)=>fields(a,l,r,section);
+    const progress=(a,l,r)=>{
+      const status=value=>({status:value?.status,completedOn:value?.completedOn});
+      return {...choose(status(a),status(l),status(r),section),checked:fields(a?.checked,l.checked,r.checked,section)};
+    };
+    const task=(a,l,r)=>{
+      const keys=['due','time','endTime','repeat','reminder'];
+      const schedule=value=>Object.fromEntries(keys.map(key=>[key,value?.[key]]));
+      const timing=choose(schedule(a),schedule(l),schedule(r),section);
+      const rules=Object.fromEntries(keys.map(key=>[key,()=>timing[key]]));
+      return fields(a,l,r,section,{
+        ...rules,
+        steps:(past,local,remote)=>rows(past,local,remote,section),
+        attachments:(past,local,remote)=>rows(past,local,remote,section),
+        log:(past,local,remote)=>mergeMap(past,local,remote,(x,y,z)=>choose(x,y,z,section,progress))
+      });
+    };
+    return fields(before,mine,theirs,section,{
+      tasks:(a,l,r)=>rows(a,l,r,section,{combine:task}),
+      lists:(a,l,r)=>rows(a,l,r,section,{combine:combineFields}),
+      prefs:(a,l,r)=>choose(a,l,r,section,combineFields)
+    });
+  }
   const original=base?.journal;
   const mine=local.journal, theirs=remote.journal;
   const defaults=original?null:initialState();
@@ -130,6 +155,7 @@ export function reconcileBackups(base,local,remote,priority='account') {
     history:(a,l,r)=>rows(a,l,r,'entrenamientos').sort((p,q)=>q.day.localeCompare(p.day)||(q.ended??0)-(p.ended??0)),
     habits:(a,l,r)=>rows(a,l,r,'hábitos',{combine:habit}),
     food:(a,l,r)=>choose(a,l,r,'comidas',food),
+    todos:(a,l,r)=>choose(a,l,r,'pendientes',todos),
     savedRoutines:(a,l,r)=>rows(a,l,r,'rutinas guardadas',{equal:samePlan}),
     weights:(a,l,r)=>fields(a,l,r,'peso'),
     weightPhotos:(a,l,r)=>fields(a,l,r,'fotos de peso'),
@@ -166,6 +192,7 @@ export function reconcileBackups(base,local,remote,priority='account') {
     ...(journal.active?.hasPhoto?[journal.active.id]:[]),
     ...Object.values(journal.weightPhotos??{}),
     ...Object.values(journal.exerciseEdits??{}).map(item=>item.media?.id),
+    ...(journal.todos?.tasks??[]).flatMap(task=>(task.attachments??[]).map(file=>file.id)),
     ...[journal.routine,journal.active,...journal.history,...(journal.savedRoutines??[])]
       .flatMap(plan=>(plan?.items??[]).map(item=>item.definition?.media?.id))
   ];

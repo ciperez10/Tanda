@@ -9,6 +9,9 @@ import {workoutPersonalRecords} from './trends.js';
 import {exerciseRecommendation,pendingFinalReserve,recommendationChanges,recommendationKey,useForToday,recordReserve,undoReserve} from './progression.js';
 import {cleanPlan,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
+import {todoAction,todoInput,toggleTodoSubtask} from './todo-actions.js';
+import {tickTodoReminders} from './todo-device.js';
+import {todoPreferences} from './todo-model.js';
 import { cardioAction } from './cardio.js';
 import { exerciseAction, filterCatalog } from './exercises.js';
 import { profileAction } from './profile.js';
@@ -126,7 +129,7 @@ function path() {
   if (!route) route = state.active ? state.active.ended == null ? 'sesion' : 'resumen' : 'entrenar';
   if (route === 'sesion' || route === 'resumen') route = state.active ? state.active.ended == null ? 'sesion' : 'resumen' : 'entrenar';
   if (route === 'registro' && !state.history.some(w=>w.id===arg)) route='historial';
-  if (!['entrenar','sesion','resumen','habitos','historial','registro','comida'].includes(route)) route='entrenar';
+  if (!['entrenar','sesion','resumen','habitos','historial','registro','comida','pendientes'].includes(route)) route='entrenar';
   return [route,arg];
 }
 function scrollToTop() {
@@ -160,6 +163,7 @@ function tick() {
     if(transfer&&!sheet.open)focusSessionControl();
   }
   document.documentElement.classList.toggle('session-docked',!!dock&&!dock.hidden);
+  tickTodoReminders(state,now);
   const today=dayKey(new Date());
   if (today!==lastDay) {
     if(ui.day===lastDay){ui.day=today;delete ui.habitStart;}
@@ -184,6 +188,7 @@ function render() {
   const openRecap=app.querySelector('.session-last[open]')?.dataset.recapId;
   syncExerciseCatalog(state);
   const [route,arg]=path();
+  if(route==='pendientes')ui.todoFormat=todoPreferences(state).format;
   app.innerHTML=page(state,route,arg,ui);
   const recap=app.querySelector('.session-last');
   if(openRecap&&recap?.dataset.recapId===openRecap)recap.open=true;
@@ -513,6 +518,7 @@ async function handle(button) {
   if(calendar){
     if(act==='history-day')ui.historyPeriod='day';
     if(calendar==='historial')ui.historyWeightLimit=8;
+    if(calendar==='pendientes')ui.todoScope='day';
     const focused=document.activeElement===button;
     render();
     if(act==='history-day')scrollToTop();
@@ -526,6 +532,7 @@ async function handle(button) {
   const ctx=context || modal?.context || 'routine';
   const item=planFor(state,ctx)?.items.find(x=>x.id===id);
   if(act.startsWith('food-'))return foodAction(act,button,featureAPI);
+  if(act.startsWith('todo-'))return todoAction(act,button,featureAPI);
   if(act.startsWith('cardio-'))return cardioAction(act,button,featureAPI);
   if(act.startsWith('profile-'))return profileAction(act,button,featureAPI);
   if(act.startsWith('steps-'))return stepsAction(act,button,featureAPI);
@@ -1139,11 +1146,12 @@ async function handle(button) {
 }
 document.addEventListener('click',e=>{
   const button=e.target.closest('button[data-act]');
-  if(button?.form&&button.type==='submit'&&(button.dataset.act.startsWith('food-')||button.dataset.act==='profile-weigh'))return;
+  if(button?.form&&button.type==='submit'&&/^(food-|todo-|profile-weigh$)/.test(button.dataset.act))return;
   if(button&&!button.disabled&&state) handle(button).catch(saveError);
 });
 app.addEventListener('toggle',e=>{
   if(e.target.matches('details.history-week-detail'))ui.historyWeekOpen=e.target.open;
+  if(e.target.matches('details.todo-completed'))ui.todoDoneOpen=e.target.open;
 },true);
 async function storeFile(input) {
   const f=input.files?.[0]; if(!f)return;
@@ -1160,6 +1168,7 @@ async function storeFile(input) {
 }
 document.addEventListener('input',e=>{
   const node=e.target, {field,id,set}=node.dataset;
+  if(state&&(node.id.startsWith('todo-')||node.form?.id==='todo-editor'||node.form?.id==='todo-display'))todoInput(node,state,ui);
   if(node.form?.id==='record-editor'&&modal?.kind==='record-editor'){
     const workout=recordedWorkout(state,modal.id);
     if(workout)updateRecordTimePreview(node.form,workout,modal);
@@ -1183,6 +1192,9 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.name==='checkedStep'&&n.form?.id==='todo-editor'){
+    toggleTodoSubtask(n,featureAPI).catch(saveError);return;
+  }
   if(/^lift-(?:metric|period|variant)$/.test(n.dataset.field||'')&&modal?.kind==='exercise-stats'){
     const field=n.dataset.field;
     modal[field.slice(5)]=n.value;
@@ -1215,6 +1227,7 @@ document.addEventListener('change',e=>{
     const view=n.dataset.view;
     if(selectCalendarDay(ui,view,n.value)){
       if(view==='historial'){ui.historyPeriod='day';ui.historyWeightLimit=8;}
+      if(view==='pendientes')ui.todoScope='day';
       render();
       if(view==='historial')scrollToTop();
       app.querySelector('[data-calendar-view="'+view+'"] .fd-date.selected')?.focus({preventScroll:true});
@@ -1299,7 +1312,7 @@ document.addEventListener('submit',e=>{
   if(form.id==='block-editor')saveBlockEditor(form).catch(saveError);
   if(form.id==='habit-form')submitHabit(form).catch(saveError);
   if(form.id==='settings-form')submitSettings(form).catch(saveError);
-  const submit=form.querySelector('button[type="submit"][data-act^="food-"],button[type="submit"][data-act="profile-weigh"]');
+  const submit=form.querySelector('button[type="submit"][data-act^="food-"],button[type="submit"][data-act^="todo-"],button[type="submit"][data-act="profile-weigh"]');
   if(submit&&!submit.disabled&&state){
     submit.disabled=true;
     handle(submit).catch(saveError).finally(()=>{submit.disabled=false;});
@@ -1317,9 +1330,6 @@ window.addEventListener('online',()=>backups.schedule(0));
 window.addEventListener('offline',()=>backups.schedule(0));
 window.addEventListener('pageshow',event=>{if(event.persisted)backups.schedule(0);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh().catch(saveError);backups.schedule(0);}});
-app.addEventListener('toggle',({target})=>{
-  if(target.matches('.history-week-detail'))ui.historyWeekOpen=target.open;
-},true);
 window.addEventListener('hashchange',()=>{if(state){closeSheet(false);render();scrollToTop();}});
 function setOffline(status) {
   ui.offline=status;

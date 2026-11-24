@@ -40,6 +40,20 @@ const paths = {
   undo:'<path d="M3 11h11a6 6 0 0 1 0 12" transform="translate(0 -3)"/><path d="m8 3-5 5 5 5"/>',
   photo:'<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8" r="1.5"/><path d="m3 17 6-6 4 4 3-3 5 5"/>',
   target:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
+  tasks:'<rect x="4" y="4" width="16" height="17" rx="3"/><path d="M9 4V2.5h6V4M8 10l1.2 1.2L11 9m2 1h3M8 16l1.2 1.2L11 15m2 1h3"/>',
+  flag:'<path d="M5 21V4m0 1c6-5 8 4 14 0v10c-6 4-8-5-14 0"/>',
+  star:'<path d="m12 3 2.8 5.7 6.3.9-4.5 4.4 1.1 6.2-5.7-3-5.7 3 1.1-6.2L3 9.6l6.3-.9L12 3Z"/>',
+  folder:'<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/>',
+  briefcase:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 12h18m-9-1v2"/>',
+  basket:'<path d="m3 10 2 10h14l2-10H3Zm4 0 5-7 5 7m-8 4v3m6-3v3"/>',
+  person:'<circle cx="12" cy="7.5" r="3.5"/><path d="M4.5 21v-2a5 5 0 0 1 5-5h5a5 5 0 0 1 5 5v2"/>',
+  heart:'<path d="M12 20 4.6 13A5 5 0 1 1 12 6.2 5 5 0 1 1 19.4 13Z"/>',
+  sliders:'<path d="M3 7h18M3 17h18"/><circle cx="8" cy="7" r="2.5" fill="var(--raised)"/><circle cx="16" cy="17" r="2.5" fill="var(--raised)"/>',
+  mic:'<rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5.5 11v1a6.5 6.5 0 0 0 13 0v-1M12 18.5V22"/>',
+  bell:'<path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5l-2 3Zm5 3a2 2 0 0 0 4 0"/>',
+  repeat:'<path d="m16 3 4 4-4 4m4-4H8a4 4 0 0 0-4 4m4 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4"/>',
+  clip:'<path d="m8 11 6-6a4 4 0 1 1 5.6 5.6l-8.9 8.9a5 5 0 1 1-7.1-7.1l8.2-8.2m4.5 3-7 7a1.5 1.5 0 0 0 2.1 2.1l5.5-5.5"/>',
+  archive:'<path d="M4 9v11h16V9M3 4h18v5H3zM9 13h6"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>'
 };
 export const ic = (name, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;

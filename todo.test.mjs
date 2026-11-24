@@ -1,0 +1,125 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {backupFormat} from './dist/backup-format.js';
+import {captureBackup,exportBackup,importBackup} from './dist/backup-files.js';
+import {reconcileBackups} from './dist/backup-merge.js';
+import {initialState} from './dist/model.js';
+import {activeTodo,addTodo,editTodos,matchesTodo,moveTodo,parseTodoBatch,parseTodoText,rowsForTodos,safeTaskLink,scheduledTodo,setTodoStatus,setTodoStep,sortTodos,todoCalendarFile,todosOn} from './dist/todo-model.js';
+import {dueTodoReminders} from './dist/todo-device.js';
+import {allTodoTasks,todoPage} from './dist/todo-view.js';
+import {navigateCalendar} from './dist/week-calendar.js';
+
+const today='2026-11-24', tomorrow='2026-11-25';
+
+test('la captura lee fechas, prioridades, horarios, personas y listas de las referencias',()=>{
+  const lists=editTodos(initialState()).lists;
+  const rows=parseTodoBatch(`Revisar el contrato de Sara el viernes a las 13:00 p2 +Álex
+Recoger ropa del tinte p1 mañana 4pm
+Notas de las reuniones del equipo cada lunes +María
+Revisar progreso de la campaña viernes 10:00-12:00 siguiente tarea Grabar intro del video en cinco días 11:00 am
+Comprar 2 litros de leche mañana 4pm #Compras #casa`,{today,lists});
+  assert.deepEqual(rows.map(({title,due,time,endTime,priority,repeat,person,listId})=>[title,due,time,endTime,priority,repeat,person,listId]),[
+    ['Revisar el contrato de Sara','2026-11-27','13:00',null,2,'none','Álex',null],
+    ['Recoger ropa del tinte',tomorrow,'16:00',null,1,'none','',null],
+    ['Notas de las reuniones del equipo','2026-11-30',null,null,0,'weekly','María',null],
+    ['Revisar progreso de la campaña','2026-11-27','10:00','12:00',0,'none','',null],
+    ['Grabar intro del video','2026-11-29','11:00',null,0,'none','',null],
+    ['Comprar 2 litros de leche',tomorrow,'16:00',null,0,'none','','shopping']
+  ]);
+  assert.deepEqual(rows.at(-1).tags,['casa']);
+  assert.ok(matchesTodo(rows[0],'alex sara',lists));
+  assert.ok(matchesTodo(rows.at(-1),'compras casa',lists));
+  assert.equal(parseTodoText('Correr a las cuatro de la mañana',{today}).due,today);
+  assert.equal(parseTodoText('Renovar 2026-02-29',{today}).due,null);
+  assert.equal(safeTaskLink('javascript:alert(1)'),'');
+});
+
+test('cada repetición conserva su propio estado, subtareas y fecha de finalización',()=>{
+  const db=editTodos(initialState());
+  addTodo(db,{title:'Preparar mochila',due:today,repeat:'daily',steps:[{id:'keys',title:'Llaves'}]},'bag');
+  const task=db.tasks[0];
+  setTodoStep(task,today,'keys',true);
+  setTodoStatus(task,today,'done',today);
+  assert.equal(activeTodo(task,today).key,tomorrow);
+  assert.equal(activeTodo(task,today).progress.checked,undefined);
+  assert.equal(rowsForTodos([task],{day:today,today})[0].status,'done');
+  assert.equal(rowsForTodos([task],{day:today,today,completed:false}).length,0);
+  assert.equal(rowsForTodos([task],{scope:'next',day:today,today})[0].key,tomorrow);
+  assert.equal(rowsForTodos([task],{day:tomorrow,today})[0].status,'todo');
+  assert.deepEqual(todosOn([task],today),{open:0,done:1});
+  setTodoStatus(task,today,'todo',today);
+  assert.equal(activeTodo(task,today).key,today);
+  assert.equal(activeTodo(task,today).progress.checked.keys,true);
+  setTodoStep(task,today,'keys',false);
+  assert.deepEqual(activeTodo(task,today).progress.checked,{});
+});
+
+test('la agenda salta fines de semana, ajusta fin de mes y navega en la vista mensual',()=>{
+  assert.equal(scheduledTodo({due:'2026-01-31',repeat:'monthly'},'2026-02-01'),'2026-02-28');
+  assert.equal(scheduledTodo({due:'2026-01-31',repeat:'monthly'},'2026-03-01',-1),'2026-02-28');
+  assert.equal(scheduledTodo({due:'2026-11-27',repeat:'weekdays'},'2026-11-28'),'2026-11-30');
+  assert.equal(scheduledTodo({due:'2026-11-27',repeat:'weekdays'},'2026-11-29',-1),'2026-11-27');
+  const ui={todoFormat:'calendar',todoDay:'2026-01-31'};
+  assert.equal(navigateCalendar(ui,'todo-next',undefined,today),'pendientes');
+  assert.equal(ui.todoDay,'2026-02-28');
+  const s=initialState();editTodos(s).prefs={format:'calendar'};
+  const html=todoPage(s,ui);
+  assert.match(html,/Febrero de 2026/);
+  assert.match(html,/aria-pressed="true"[^>]*\s*class="" aria-label="Sábado, 28 de febrero de 2026"/);
+});
+
+test('el orden manual respeta el filtro y conserva las tareas de Hábitos',()=>{
+  const state=initialState(), db=editTodos(state);
+  state.habits.push({id:'old-task',name:'Llevar recibo',type:'task',start:'2026-11-23',days:['2026-11-24']});
+  for(const id of ['a','b','c'])addTodo(db,{title:id,due:today,listId:id==='b'?'work':null},id);
+  assert.equal(moveTodo(db.tasks,'c',-1,['a','c']),true);
+  const rows=sortTodos(rowsForTodos(allTodoTasks(state),{scope:'all',day:today,today}),'manual');
+  assert.deepEqual(rows.filter(row=>!row.task.source).map(row=>row.task.id),['c','b','a']);
+  assert.equal(rows.find(row=>row.task.id==='old-task').status,'done');
+  assert.ok(rowsForTodos(db.tasks,{scope:'inbox',day:today,today}).every(row=>row.task.id!=='b'));
+});
+
+test('el calendario exporta recordatorios recurrentes y conserva la hora local',()=>{
+  const task={id:'payment',title:'Pagar, revisar; confirmar',notes:'Línea 1\nLínea 2',due:'2026-01-31',repeat:'monthly',time:'12:30',endTime:'13:00',reminder:15};
+  const file=todoCalendarFile(task,'2026-02-28',new Date('2026-02-28T12:00:00Z'));
+  assert.match(file,/DTSTART:20260228T123000\r\nDTEND:20260228T130000/);
+  assert.match(file,/RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1/);
+  assert.match(file,/SUMMARY:Pagar\\, revisar\\; confirmar/);
+  assert.match(file,/TRIGGER:-PT15M/);
+  assert.match(file,/DESCRIPTION:Línea 1\\nLínea 2/);
+  const state=initialState();editTodos(state).tasks.push({...task,log:{}});
+  assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:10:00')).length,0);
+  assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:16:00')).length,1);
+  setTodoStatus(state.todos.tasks[0],'2026-02-28','done','2026-02-28');
+  assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:16:00')).length,0);
+});
+
+test('la sincronización conserva cambios independientes en listas, recurrencias, subtareas y archivos',async()=>{
+  const state=initialState(), db=editTodos(state);
+  addTodo(db,{title:'Preparar reunión',due:today,repeat:'daily',listId:'work',steps:[{id:'step-a',title:'Enviar agenda'},{id:'step-b',title:'Revisar sala'}],attachments:[]},'meeting');
+  const base={format:backupFormat,journal:state,files:[]};
+  const device=structuredClone(base), account=structuredClone(base);
+  const first=device.journal.todos.tasks[0], second=account.journal.todos.tasks[0];
+  first.notes='Temperatura de la sala';
+  first.attachments=[{id:'meeting-photo',name:'sala.jpg'}];
+  setTodoStep(first,today,'step-a',true);
+  setTodoStatus(first,today,'done',today);
+  setTodoStep(second,today,'step-b',true);
+  setTodoStatus(second,tomorrow,'doing',today);
+  addTodo(account.journal.todos,{title:'Compra',due:tomorrow},'shopping-task');
+  device.journal.todos.lists.push({id:'new-list',name:'Seguimiento',order:6});
+  const local=await captureBackup({journal:device.journal,files:[['meeting-photo',new Uint8Array([255,216,255,217]).buffer]]});
+  device.files=local.snapshot.files;
+  const {snapshot,conflicts}=reconcileBackups(base,device,account);
+  assert.deepEqual(conflicts,[]);
+  const meeting=snapshot.journal.todos.tasks.find(task=>task.id==='meeting');
+  assert.deepEqual(meeting.log[today],{status:'done',completedOn:today,checked:{'step-a':true,'step-b':true}});
+  assert.equal(meeting.log[tomorrow].status,'doing');
+  assert.equal(meeting.notes,first.notes);
+  assert.deepEqual(meeting.attachments,first.attachments);
+  assert.deepEqual(snapshot.files,local.snapshot.files);
+  assert.equal(snapshot.journal.todos.tasks.length,2);
+  assert.ok(snapshot.journal.todos.lists.some(list=>list.name==='Seguimiento'));
+  const restored=await importBackup(exportBackup({snapshot,chunks:local.chunks}));
+  assert.deepEqual(restored.journal,snapshot.journal);
+});
