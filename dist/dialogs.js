@@ -1,6 +1,6 @@
 import {exerciseCatalog,exerciseMedia} from './exercises.js';
 import {exerciseProgress,restContext,strengthGoalDay} from './trends.js';
-import {CATALOG,exerciseDef,TYPES,TRACKING,clock,parseDay,roundRest,runningSeries,shortDate,trackingMode,weightText} from './model.js';
+import {CATALOG,exerciseDef,TYPES,TRACKING,clock,parseDay,roundRest,shortDate,trackingMode,weightText} from './model.js';
 import {loadModes} from './loads.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
@@ -8,7 +8,6 @@ import {routineEditor} from './routine-editor.js';
 import {offlineText,sessionExerciseList,sessionGuidance} from './views.js';
 import {backupStatusText} from './backups.js';
 import {blockEditor} from './block-editor.js';
-import {hasBlocks} from './series-blocks.js';
 import {exerciseOrder,groupEditor,routineOrder} from './routine-order.js';
 import {recordEditor,recordedWorkout} from './record-editor.js';
 
@@ -28,12 +27,8 @@ function activeExerciseSettings(plan,item,attrs){
   const grouped=members.length>1, seconds=grouped?roundRest(members):item.rest;
   const rest=grouped?option('group','Descanso entre rondas',clock(seconds*1000),'timer',`data-id="${esc(members[0].id)}" data-context="active"`):
     option('rest-config','Descanso entre series',clock(seconds*1000),'timer',attrs);
-  const last=plan.items.flatMap(x=>x.sets.filter(set=>set.done).map(set=>({item:x,set})))
-    .sort((a,b)=>(b.set.finished||0)-(a.set.finished||0))[0];
-  const reserve=last&&trackingMode(last.item)==='load-reps'&&last.set.rir==null&&!hasBlocks(last.set)&&!runningSeries(plan)?
-    option('open-reserve','Anotar esfuerzo',exerciseDef(last.item).name,'edit',`data-id="${esc(last.item.id)}" data-set="${esc(last.set.id)}"`):'';
   return sheetHeader('Ajustes del ejercicio')+`<p class="sheet-help">${esc(def.name)}</p>
-    <div class="options">${rest}${TRACKING[trackingMode(item)].reps?option('series-blocks','Series por bloques','','layers',attrs):''}${reserve}
+    <div class="options">${rest}${TRACKING[trackingMode(item)].reps?option('series-blocks','Series por bloques','','layers',attrs):''}
     ${exerciseOptions(item,attrs)}</div>
     ${btn('remove-exercise','Quitar de la sesión','trash','text-danger wide',attrs)}`;
 }
@@ -104,7 +99,7 @@ export function sheetContent(s,d,ui) {
       return plan?sheetHeader(item?.group?'Editar superserie':'Crear superserie')+groupEditor(plan,item):'';
     case 'reserve':
       if(!item?.sets.some(t=>t.id===d.set && t.done))return '';
-      return sheetHeader('¿Cuántas más podías hacer?')+`<p class="sheet-help">${esc(exerciseDef(item).name)} · Serie ${item.sets.findIndex(t=>t.id===d.set)+1}</p>${restContext(s,item,item.sets.find(t=>t.id===d.set))}<p>Cuenta las repeticiones que sentías que aún podías hacer con buena técnica.</p><div class="reserve-options">${[0,1,2,3,4].map(n=>btn('record-reserve',n===4?'4+':String(n),'','button',`data-value="${n}" aria-label="${n===4?'4 o más':n} en reserva"`)).join('')}</div>${btn('close','Omitir','','button wide')}`;
+      return sheetHeader('¿Cuántas más podías hacer?')+`<p class="sheet-help">${esc(exerciseDef(item).name)} · Serie ${item.sets.findIndex(t=>t.id===d.set)+1}</p>${restContext(s,item,item.sets.find(t=>t.id===d.set))}<p>Estima cuántas repeticiones más podías hacer con buena técnica.</p><div class="reserve-options">${[0,1,2,3,4].map(n=>btn('record-reserve',n===4?'4+':String(n),'','button',`data-value="${n}" aria-label="${n===4?'4 o más':n} en reserva"`)).join('')}</div>${btn('close','Omitir','','button wide')}`;
     case 'set-type':
       return sheetHeader('Tipo de serie')+`<div class="options">${Object.entries(TYPES).map(([key,t])=>`<button class="type-option" data-act="apply-type" data-value="${key}"><span class="set-type ${key}">${t.mark}</span><span><strong>${esc(t.name)}</strong><small>${esc(t.detail)}</small></span></button>`).join('')}</div>${btn('delete-set','Eliminar serie','trash','text-danger wide')}`;
     case 'rest-config':

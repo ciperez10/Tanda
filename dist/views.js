@@ -1,6 +1,6 @@
 import {referenceMet} from './lift-catalog.js';
 import {calendarState,weekCalendar} from './week-calendar.js';
-import {exerciseRecommendation,todayRecommendation,pendingWork} from './progression.js';
+import {exerciseRecommendation,latestWorkSet,recommendationChanges,recommendationKey,todayRecommendation} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
 import {exerciseHistory,sessionGains} from './trends.js';
 import {historyPage} from './daily-history.js';
@@ -88,35 +88,63 @@ export function sessionExerciseList(workout) {
         ${completed?ic('check',17):current?'':ic('right',16)}</button>`;
     }).join('')}</div>`).join('')}</div>`;
 }
+function recommendationLoad(item,kg,mode){
+  if(!Number.isFinite(kg))return mode==='assist'?'Asistencia pendiente':'Carga pendiente';
+  const load=num(fromKg(kg,item.unit),2)+' '+item.unit;
+  if(mode==='assist')return kg===0?'Sin asistencia':load+' de asistencia';
+  if(kg===0&&(mode==='added'||/peso corporal/i.test(exerciseDef(item)?.gear||'')))return 'Peso corporal';
+  return load;
+}
+
 function recapResult(item,set,mode){
   if(trackingMode(item)!=='load-reps')return setResult(item,set,false);
-  const reps=num(set.reps,0)+' rep.';
-  if(mode==='assist'){
-    const load=set.kg===0?'Sin asistencia':Number.isFinite(set.kg)?num(fromKg(set.kg,item.unit),2)+' '+item.unit+' de asistencia':'Asistencia pendiente';
-    return load+' · '+reps;
-  }
-  if(set.kg===0&&(mode==='added'||/peso corporal/i.test(exerciseDef(item)?.gear||'')))return 'Peso corporal · '+reps;
-  return setResult(item,set,false)+' rep.';
+  const load=recommendationLoad(item,set.kg,mode);
+  return load+(mode==='assist'||load==='Peso corporal'?' · ':' × ')+num(set.reps,0)+' rep.';
+}
+
+function recommendationLine(item,targets,mode){
+  if(!targets.length)return '';
+  const first=targets[0], reps=targets.map(set=>set.reps);
+  if(!targets.every(set=>Math.abs(set.kg-first.kg)<0.00001))return '';
+  const series=reps.every(n=>n===first.reps)?reps.length+' × '+first.reps+' rep.':
+    reps.length<=6?reps.join(' / ')+' rep.':reps.length+' series · '+Math.min(...reps)+'–'+Math.max(...reps)+' rep.';
+  return recommendationLoad(item,first.kg,mode)+' · '+series;
+}
+
+function sessionEffort(active,item,work){
+  const local=work?{item,set:work}:null;
+  const latest=active?.items?.reduce((last,exercise)=>{
+    if(trackingMode(exercise)!=='load-reps')return last;
+    const set=latestWorkSet(exercise);
+    return set?.finished>(last?.set.finished??0)?{item:exercise,set}:last;
+  },local);
+  return latest&&latest.set.rir==null?latest:local;
 }
 
 export function sessionGuidance(state,item,context='active') {
   const mode=modeFor(state,item), tracking=trackingMode(item), history=exerciseHistory(state,item.code,mode,tracking);
-  const last=history.at(-1);
-  if(!last)return '';
-  const routine=context==='routine', pending=routine?0:pendingWork(item).length;
-  const rec=routine?exerciseRecommendation(state,item,history):pending?todayRecommendation(state,item,history):null;
-  const seriesCount=routine?rec?.sets:pending;
-  const recommendation=rec?.applicable?`<div class="session-last-target"><div>
-      <h4>${routine?'Sugerencia para la rutina':'Sugerencia para hoy'}</h4>
-      <strong>${esc(recapResult(item,rec,mode))}</strong>
-      <small>${seriesCount} ${routine?plural(seriesCount,'serie normal','series normales'):plural(seriesCount,'serie pendiente','series pendientes')}</small>
-    </div>${btn(routine?'apply-recommendation':'use-for-today',routine?'Aplicar a mi rutina':'Usar para hoy','check','button primary small',`data-id="${esc(item.id)}"`)}
-    ${routine?`<details class="session-last-reason"><summary>Ver motivo</summary><p>${esc(rec.reason)}</p></details>`:''}</div>`:'';
+  const last=history.at(-1), routine=context==='routine';
+  const work=!routine&&tracking==='load-reps'?latestWorkSet(item):null;
+  const effort=!routine?sessionEffort(state.active,item,work):null;
+  if(!last&&!effort)return '';
+  const rec=routine?exerciseRecommendation(state,item,{history}):todayRecommendation(state,item,history);
+  const running=!routine&&state.active&&runningSeries(state.active);
+  const changes=running?[]:recommendationChanges(item,rec);
+  const line=rec&&!work?recommendationLine(item,rec.targets,mode):'';
+  const apply=changes.length?btn(routine?'apply-recommendation':'use-for-today',routine?'Aplicar a mi rutina':'Usar para hoy','check','button primary small',
+    `data-id="${esc(item.id)}" data-recommendation="${esc(recommendationKey(changes))}"`):'';
+  const recommendation=rec?`<div class="session-last-target"><div>
+      <h4>${routine?'Próxima sesión':'Para hoy'}</h4>
+      <strong>${esc(rec.title)}</strong>${line?`<small>${esc(line)}</small>`:''}
+    </div>${apply}<p>${esc(rec.reason)}</p></div>`:'';
+  const effortRow=effort?`<div class="session-last-effort"><span>${effort.item!==item?esc(exerciseDef(effort.item).name)+' · ':''}Serie ${effort.item.sets.indexOf(effort.set)+1} de hoy</span>${effort.set.rir==null?
+    btn('open-reserve','Anotar esfuerzo','edit','button small',`data-id="${esc(effort.item.id)}" data-set="${esc(effort.set.id)}" ${running?'disabled':''}`):
+    `<strong>${effort.set.rir===4?'4+':effort.set.rir} rep. en reserva</strong>`}</div>`:'';
   return `<details class="panel exercise-disclosure session-last" data-recap-id="${esc(item.id)}">
-    <summary class="exercise-disclosure-label">${ic('history',18)}<strong>Última sesión</strong>
-      <time datetime="${esc(last.day)}">${shortDate(parseDay(last.day))}</time>${ic('down',16)}</summary>
-    <div class="session-last-content"><dl class="session-last-values"><div><dt>Series</dt><dd>${last.sets.length}</dd></div><div><dt>Última serie</dt><dd>${esc(recapResult(item,last.sets.at(-1),mode))}</dd></div></dl>
-    ${recommendation}</div></details>`;
+    <summary class="exercise-disclosure-label">${ic(last?'history':'train',18)}<strong>${last?'Última sesión':'Esfuerzo de hoy'}</strong>
+      ${last?`<time datetime="${esc(last.day)}">${shortDate(parseDay(last.day))}</time>`:''}${ic('down',16)}</summary>
+    <div class="session-last-content">${last?`<dl class="session-last-values"><div><dt>Series</dt><dd>${last.sets.length}</dd></div><div><dt>Última serie</dt><dd>${esc(recapResult(item,last.sets.at(-1),mode))}</dd></div></dl>`:''}
+    ${effortRow}${recommendation}</div></details>`;
 }
 function setsPanel(state,item,running,next,group,flash) {
   const attrs=`data-id="${esc(item.id)}"`, tracking=TRACKING[trackingMode(item)];
@@ -233,6 +261,20 @@ function summary(s) {
     ${summaryEnergy(a,m,kg,key)}
     ${sessionGains(s,a)}${photoInput(a)}<div class="summary-actions">${btn('save-workout','Guardar entrenamiento','check','button primary wide')}${btn('discard','Cancelar entrenamiento','close','text-danger wide',`data-id="${esc(a.id)}"`)}</div></section></div>`;
 }
+function workoutGuidance(state,workout){
+  const advice=workout.items.flatMap(item=>{
+    const next=exerciseRecommendation(state,item,{workout});
+    if(!next)return [];
+    const line=recommendationLine(item,next.targets,item.loadMode||'standard');
+    return `<details class="record-coach-exercise"><summary><span><strong>${esc(exerciseDef(item).name)}</strong>
+      <small>${esc(next.title)}${line?' · '+esc(line):''}</small></span>${ic('down',16)}</summary><p>${esc(next.reason)}</p></details>`;
+  });
+  if(!advice.length)return '';
+  return `<details class="panel exercise-disclosure record-coaching" data-workout-id="${esc(workout.id)}">
+    <summary class="exercise-disclosure-label">${ic('chart',18)}<strong>Próximo entrenamiento</strong>${ic('down',16)}</summary>
+    <div>${advice.join('')}</div></details>`;
+}
+
 function recordPage(s,w) {
   const heading=pageHeading(w.name,{before:btn('nav','Historial','left','back-link','data-to="historial"')});
   const viewFood=btn('history-food-day','Ver día en Comida','meal','button small record-food-link',`data-day="${esc(w.day)}"`);
@@ -249,7 +291,7 @@ function recordPage(s,w) {
     }).join('')}</div>`).join('');
   return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':w.timeEdit?'Calorías activas estimadas con la duración ajustada.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
     <div class="summary-energy-actions">${btn('record-edit','Editar entrenamiento','edit','button small',`data-id="${esc(w.id)}"`)}${btn('workout-energy',w.kcalSource==='manual'?'Editar calorías':'Anotar calorías activas','edit','button small',`data-id="${esc(w.id)}"`)}${viewFood}</div>
-    ${sessionGains(s,w)}<h2>Series completadas</h2><div class="record-exercises">${exercises}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
+    ${sessionGains(s,w)}${workoutGuidance(s,w)}<h2>Series completadas</h2><div class="record-exercises">${exercises}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
 }
 export function page(s,route,arg,ui) {
   const active=route==='comida'?'comida':route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';

@@ -6,8 +6,8 @@ import { page } from './views.js';
 import { readRoutineEditor, routineSnapshot, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
 
 import {workoutPersonalRecords} from './trends.js';
-import {exerciseRecommendation,useForToday,recordReserve,undoReserve} from './progression.js';
-import {cleanPlan,weightText,exerciseDef} from './model.js';
+import {exerciseRecommendation,recommendationChanges,recommendationKey,useForToday,recordReserve,undoReserve} from './progression.js';
+import {cleanPlan,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
 import { cardioAction } from './cardio.js';
 import { exerciseAction, filterCatalog } from './exercises.js';
@@ -20,7 +20,7 @@ import { navigateCalendar, selectCalendarDay } from './week-calendar.js';
 import { validHistoryPeriod, validHistoryView } from './daily-history.js';
 import { progressPhotos, weightComparison } from './weight.js';
 import { changeBlockRows, readBlockEditor, updateBlockEditor, updateBlockTotal } from './block-editor.js';
-import { canConfigureSeries, hasBlocks, normalSeries } from './series-blocks.js';
+import { canConfigureSeries, hasBlocks } from './series-blocks.js';
 import {exerciseOrder} from './routine-order.js';
 import {editRecordedWorkout,recordedWorkout,recordEditDraft,recordEditTime,updateRecordTimePreview} from './record-editor.js';
 
@@ -237,8 +237,8 @@ async function editPlan(ctx,id,fn,options) {
     if(!p || ctx==='active' && (p.id!==activeId || p.ended!=null)) return;
     const x=p.items.find(v=>v.id===id);
     if(id && !x) return;
-    fn(p,x,s);
-    if(ctx==='routine'&&p.templateId){const r=s.savedRoutines?.find(t=>t.id===p.templateId);if(r)r.items=cleanPlan(p.items);}
+    const result=fn(p,x,s);
+    if(result!==false&&ctx==='routine'&&p.templateId){const r=s.savedRoutines?.find(t=>t.id===p.templateId);if(r)r.items=cleanPlan(p.items);}
   },options);
 }
 async function editRow(id,set,fn) {
@@ -544,30 +544,25 @@ async function handle(button) {
     }
     case 'use-for-today': {
       let count=0;
-      await editPlan('active',id,(plan,x,s)=>{if(plan.selected===id)count=useForToday(s,x);});
+      await editPlan('active',id,(plan,x,s)=>{if(plan.selected===id&&!runningSeries(plan))count=useForToday(s,x,button.dataset.recommendation);});
       render();toast(count===1?'1 serie pendiente actualizada.':count?count+' series pendientes actualizadas.':'No hay una sugerencia aplicable.');return;
     }
     case 'apply-recommendation': {
       const editor=modal, form=button.form;
       if(editor?.kind!=='preview'||editor.id!==id||form?.dataset.tracking!=='load-reps')return;
+      const rows=[...form.querySelectorAll('[data-plan-set]')];
+      const exercise=state.routine.items.find(x=>x.id===id);
+      if(!exercise||rows.length!==exercise.sets.length||rows.some((row,i)=>row.dataset.planSet!==exercise.sets[i].id)||
+          [...form.querySelectorAll('[data-plan-field]:enabled')].some(input=>input.value!==input.defaultValue)){
+        toast('Guarda la configuración de las series antes de aplicar la sugerencia.');return;
+      }
       const rest=form.elements.rest?.value, optionsOpen=form.querySelector('.plan-options').open;
       let applied=false;
       await editPlan('routine',id,(plan,x,s)=>{
-        if(routineSnapshot(x)!==editor.snapshot)return;
-        const advice=exerciseRecommendation(s,x);
-        if(!advice.applicable||advice.kg==null)return;
-        const work=x.sets.filter(normalSeries);
-        if(!work.length&&x.sets.some(hasBlocks))return;
-        let remaining=advice.sets;
-        x.sets=x.sets.flatMap(t=>{
-          if(!normalSeries(t))return [t];
-          if(!remaining)return [];
-          remaining--;
-          const rows=[{...t,kg:advice.kg,reps:advice.reps,done:false}];
-          if(t===work.at(-1))while(remaining>0){rows.push(makeSet(advice.reps,advice.kg));remaining--;}
-          return rows;
-        });
-        if(!work.length)for(let i=0;i<advice.sets;i++)x.sets.push(makeSet(advice.reps,advice.kg));
+        if(routineSnapshot(x)!==editor.snapshot)return false;
+        const changes=recommendationChanges(x,exerciseRecommendation(s,x));
+        if(!changes.length||recommendationKey(changes)!==button.dataset.recommendation)return false;
+        for(const {set,target} of changes)Object.assign(set,target);
         applied=true;
       });
       const updated = state.routine.items.find(x=>x.id===id);
@@ -823,14 +818,14 @@ async function handle(button) {
     case 'record-reserve': {
       const d=modal;
       if(d?.kind!=='reserve')return;
-      let message='Reserva registrada.';
-      await editPlan('active',d.id,(a,x,s)=>{
+      let recorded=false;
+      await editPlan('active',d.id,(a,x)=>{
         const t=x.sets.find(row=>row.id===d.set);
-        if(!t)return;
-        const next=recordReserve(s,x,t,Number(value));
-        if(next)message=exerciseDef(x).name+' · Serie '+(x.sets.indexOf(next)+1)+': '+weightText(next.kg,x.unit)+' '+x.unit+' × '+next.reps;
+        if(t)recorded=recordReserve(x,t,Number(value));
       });
-      redrawDone();toast(message);return;
+      redrawDone();
+      if(recorded){pulse('tap');toast('Esfuerzo registrado.');}
+      return;
     }
     case 'rest-config': openSheet({kind:'rest-config',context:ctx,id,seconds:item.rest});return;
     case 'rest-step':

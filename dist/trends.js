@@ -1,7 +1,7 @@
 import {externalVolume,harder,loadModes,modeFor} from './loads.js';
 import {btn,esc,ic} from './ui.js';
 import {progressChart} from './progress-chart.js';
-import {addDays,dayKey,dayNumber,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode,exerciseDef} from './model.js';
+import {addDays,dayKey,dayNumber,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode,exerciseDef,roundRest} from './model.js';
 import {markedDays} from './habits.js';
 import {hasBlocks,normalSeries} from './series-blocks.js';
 
@@ -46,13 +46,19 @@ export function weightChart(state,key,target){
   const complete=weeks.reduce((n,w)=>n+w.complete,0),partial=weeks.reduce((n,w)=>n+w.partial,0);
   return `<section><h3>Las últimas cuatro semanas</h3>${chart}<p class="form-help">${complete+partial} de 28 días con comidas · ${complete} completos · ${partial} parciales.</p><details class="credits"><summary>Revisar alimentación, peso y gimnasio</summary>${weeks.slice().reverse().map(w=>`<p><b>${shortDate(w.start)} – ${shortDate(addDays(w.start,6))}</b><br>${w.complete} días completos · ${w.partial} parciales · ${w.gymDays} de gimnasio<br>${w.meanKcal==null?'Sin media calórica':num(w.meanKcal,0)+' kcal/día en '+w.known+' días completos con calorías'} · ${w.mean==null?'Sin pesajes':num(w.mean,2)+' kg de media ('+w.points.length+' pesajes)'}</p>`).join('')}</details></section>`;
 }
+export function trainingSetup(item,items){
+  const group=item.group?items.filter(row=>row.group===item.group):[];
+  return {group:group.map(row=>row.code).join('|'),rest:group.length?roundRest(group):item.rest};
+}
+
 export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard',tracking=code==='plank'?'time':'load-reps'){
   return state.history.slice().sort((a,b)=>a.day.localeCompare(b.day)||(a.ended??0)-(b.ended??0)).flatMap(w=>{
     const usesLoad=TRACKING[tracking].load;
     const exercises=(w.items||[]).filter(x=>x.code===code && trackingMode(x)===tracking && (!usesLoad || (x.loadMode||'standard')===mode));
     const sets=exercises.flatMap(x=>x.sets.filter(t=>t.done!==false && (!TRACKING[tracking].reps || Number.isInteger(t.reps) && t.reps>0)));
     const volume=tracking==='load-reps'?sets.reduce((n,t)=>n+externalVolume(t,mode),0):0;
-    return sets.length?[{id:w.id,day:w.day,ended:w.ended,sets,volume,measuresRest:!w.timeEdit&&!exercises.some(item=>item.group)}]:[];
+    const setup=exercises.length===1?trainingSetup(exercises[0],w.items):null;
+    return sets.length?[{id:w.id,day:w.day,ended:w.ended,sets,volume,setup,measuresRest:!w.timeEdit&&!exercises.some(item=>item.group)}]:[];
   });
 }
 const recorded=t=>normalSeries(t)&&Number.isFinite(t.kg)&&t.kg>=0;

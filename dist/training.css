@@ -815,21 +815,59 @@ dialog.exercise-plan-sheet {
   margin-top: 3px;
 }
 
-.session-last-reason {
+.session-last-target > p {
   grid-column: 1 / -1;
+  margin: 0;
   font-size: .875rem;
   color: var(--muted);
 }
 
-.session-last-reason summary {
-  min-height: 44px;
-  padding-block: 11px;
-  cursor: pointer;
+.session-last-effort {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: .875rem;
 }
 
 @media (max-width: 360px) {
   .session-last-target { grid-template-columns: minmax(0,1fr); }
 }
+
+.record-coaching {
+  margin: 16px 0;
+}
+
+.record-coach-exercise {
+  border-top: 1px solid var(--line);
+}
+
+.record-coach-exercise > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 11px;
+  min-height: 48px;
+  list-style: none;
+  cursor: pointer;
+}
+
+.record-coach-exercise > summary::-webkit-details-marker { display: none; }
+.record-coach-exercise[open] > summary .ico { transform: rotate(180deg); }
+
+.record-coach-exercise small,
+.record-coach-exercise > p {
+  display: block;
+  color: var(--muted);
+  font-size: .875rem;
+  overflow-wrap: anywhere;
+}
+
+.record-coach-exercise > p { margin: 0; padding: 0 11px 11px; }
 
 .summary-energy {
   border: 1px solid var(--line);

@@ -14,7 +14,9 @@ En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés 
 
 En **Entrenar**, toca un ejercicio para editar sus series. Abre **Opciones del ejercicio** para cambiar el modo de registro, el descanso o el orden. Durante el entrenamiento, toca **Cambiar ejercicio** para elegir otro o añadir uno. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs. Toca **Última sesión** para ver cómo te fue y aplicar una sugerencia a tu rutina o a las series pendientes del entrenamiento en curso.
 
-La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Las series de carga o repeticiones también se pueden marcar directamente. En **Ajustes**, **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie.
+La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Las series de carga o repeticiones también se pueden marcar directamente. En **Última sesión** o **Esfuerzo de hoy**, **Anotar esfuerzo** registra cuántas repeticiones más podías hacer con buena técnica.
+
+En un entrenamiento guardado, abre **Próximo entrenamiento** para ver la recomendación de cada ejercicio. Tanda conserva el número de series, compara sesiones con la misma carga y usa el esfuerzo registrado para decidir entre repetir, probar una repetición más en una serie o cambiar la carga. El siguiente peso sale de los incrementos que indicas en **Preferencias de entrenamiento**. [Guía de ACSM sobre entrenamiento de fuerza](https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/), [Estudio sobre progresar con repeticiones o carga](https://doi.org/10.7717/peerj.14142).
 
 Abre **Orden y superseries** desde la lista de la rutina o desde **Cambiar ejercicio** durante un entrenamiento. Las flechas mueven un ejercicio o una superserie completa. Con **Crear superserie**, marca los ejercicios que harás seguidos y define su descanso. Tanda pasa directo al siguiente ejercicio del grupo y cronometra el descanso al terminar la ronda.
 
