@@ -47,14 +47,19 @@ test('el trabajo de peso corporal conserva los cero kg externos registrados',()=
   const r=exerciseRecommendation(s,{...item,code:'pushup'});assert.equal(r.kg,0);assert.equal(r.reps,9);
 });
 
-test('guía en sesión: distingue series previas, objetivo y ausencia de historial',async()=>{
+test('la última sesión resume la última serie y muestra solo sugerencias aplicables',async()=>{
   const {sessionGuidance}=await import('./dist/views.js');
-  const active={...item,unit:'kg'};
+  const active={...item,unit:'kg',sets:item.sets.map(set=>({...set,done:false}))};
   const html=sessionGuidance(state(three(20),[set(10,6,'warm'),...three(20)]),active);
-  assert.match(html,/Calentamiento · 10 kg × 6/);
-  assert.match(html,/3 series de 8 rep. · 21 kg/);
-  assert.match(sessionGuidance({history:[]},active),/Primer registro.*3 series de 8 rep\. · elige una carga cómoda/s);
-  assert.match(sessionGuidance(state([], [set(20),set(22)]),active),/Repite las cargas/);
+  assert.match(html,/Última sesión/);
+  assert.match(html,/<dt>Series<\/dt><dd>4<\/dd>/);
+  assert.match(html,/<dt>Última serie<\/dt><dd>20 kg × 12<\/dd>/);
+  assert.match(html,/Sugerido hoy<strong>21 kg × 8<\/strong>/);
+  assert.doesNotMatch(html,/Calentamiento|Por qué se sugiere/);
+  assert.equal(sessionGuidance({history:[]},active),'');
+  const varied=sessionGuidance(state([], [set(20),set(22)]),active);
+  assert.match(varied,/22 kg × 12/);
+  assert.doesNotMatch(varied,/Usar para hoy/);
 });
 
 test('usar para hoy respeta series, historial y rutina al finalizar y al repetir el toque',async()=>{

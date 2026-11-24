@@ -20,12 +20,12 @@ export function muscleGroups(muscle) {
   return matches.length ? matches : [name || 'Sin clasificar'];
 }
 
-export function setResult(item, set) {
+export function setResult(item, set, showBlocks = true) {
   const mode = trackingMode(item);
   if (mode === 'time' && set.recordedSeconds>0) return clock(set.recordedSeconds*1000);
   if (mode === 'time') return Number.isFinite(set.began) && Number.isFinite(set.finished)
     ? clock(set.finished - set.began) : 'Tiempo sin registrar';
-  const blocks=hasBlocks(set)?' · '+blockDetails(set.blocks):'';
+  const blocks=showBlocks&&hasBlocks(set)?' · '+blockDetails(set.blocks):'';
   if (mode === 'reps') return num(set.reps, 0) + ' rep.'+blocks;
   const load = Number.isFinite(set.kg) ? num(fromKg(set.kg, item.unit), 2) + ' ' + item.unit : 'Sin carga';
   return mode === 'load' ? load : load + ' × ' + set.reps+(blocks?' rep.'+blocks:'');

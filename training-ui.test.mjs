@@ -28,7 +28,7 @@ test('la revisión de configuración compara valores y conserva conflictos reale
   assert.notEqual(routineSnapshot(exercise), routineSnapshot(same));
 });
 
-test('la sesión con una serie cronometrada ofrece un control visible para cancelarla', () => {
+test('la sesión activa reúne las series y deja el orden y las adiciones en Cambiar ejercicio', () => {
   const state = initialState();
   startSession(state);
   state.active.items[0].sets[0].began = Date.now();
@@ -36,7 +36,24 @@ test('la sesión con una serie cronometrada ofrece un control visible para cance
   assert.ok(html.includes('data-act="discard" data-id="' + state.active.id + '"'));
   assert.match(html, /Cancelar entrenamiento/);
   assert.match(html, /Completar serie 1/);
-  assert.match(html, /class="button small session-add-exercise" data-act="catalog" data-context="active"[^>]*>[\s\S]*?<span>Añadir ejercicio<\/span>/);
+  assert.match(html, /data-act="session-exercises"[^>]*>[\s\S]*?Cambiar ejercicio/);
+  assert.match(html, /<span>Peso \(lbs\)<\/span><span>Rep\.<\/span>/);
+  assert.doesNotMatch(html, /Tiempo activo|data-elapsed|data-series-timer|data-act="exercise-move"|Ejercicio 1 de|Añadir ejercicio/);
+  const picker=sheetContent(state,{kind:'session-exercises',context:'active',sessionId:state.active.id},ui);
+  assert.match(picker,/data-act="catalog" data-context="active"/);
+  assert.match(picker,/Orden y superseries/);
+  assert.ok(picker.includes(`data-id="${state.active.items[0].id}" aria-current="true"`));
+});
+
+test('el temporizador de una serie de tiempo sigue disponible durante la serie',()=>{
+  const state=initialState();
+  state.routine.items=[makeExercise('plank','lbs')];
+  startSession(state);
+  assert.equal(beginSeries(state.active,state.active.items[0].sets[0]),true);
+  const html=page(state,'sesion',null,ui);
+  assert.match(html,/data-series-timer="\d+" role="timer"/);
+  assert.match(html,/Objetivo 00:30/);
+  assert.match(html,/data-act="complete-series"/);
 });
 
 test('dos series por bloques conservan su ritmo y excluyen las pausas del tiempo activo', () => {
@@ -112,7 +129,7 @@ test('el orden mueve la superserie junta y permite reordenar o cambiar sus integ
   startSession(state,1000);
   const workout=state.active, [, , one,two]=workout.items;
   workout.selected=one.id;
-  assert.match(page(state,'sesion',null,ui),/Superserie 1 · 1 de 2/);
+  assert.match(page(state,'sesion',null,ui),/class="session-superset".*Superserie 1<\/small>/);
   assert.equal(toggleSet(workout,one,one.sets[0],2000),true);
   assert.equal(workout.selected,two.id);
   assert.equal(workout.restEnd,null);

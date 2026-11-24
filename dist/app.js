@@ -92,8 +92,7 @@ function focusSessionControl() {
   app.querySelector('#session-dock .session-dock-body:not([hidden]) .primary')?.focus({preventScroll:true});
 }
 function tick() {
-  const a=state?.active, now=Date.now(), elapsed=app.querySelector('[data-elapsed]');
-  if (elapsed && a) elapsed.textContent=clock(now-a.started-(a.pausedMs||0));
+  const a=state?.active, now=Date.now();
   const series=app.querySelector('[data-series-timer]');
   if (series) series.textContent=clock(now-Number(series.dataset.seriesTimer));
   const dock=document.getElementById('session-dock');
@@ -132,19 +131,8 @@ async function attachPhotos() {
 function render() {
   syncExerciseCatalog(state);
   const [route,arg]=path();
-  const prior=app.querySelector('.exercise-scroll')?.scrollLeft||0;
   app.innerHTML=page(state,route,arg,ui);
   respectHaptics(app);
-  const scroller=app.querySelector('.exercise-scroll');
-  if (scroller) {
-    scroller.scrollLeft=prior;
-    const current=scroller.querySelector('.selected');
-    if(current) {
-      const bounds=scroller.getBoundingClientRect(), pos=current.getBoundingClientRect();
-      if(pos.right>bounds.right) scroller.scrollLeft+=pos.right-bounds.right+8;
-      if(pos.left<bounds.left) scroller.scrollLeft+=pos.left-bounds.left-8;
-    }
-  }
   tick(); attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
 function repaintSheet() {
@@ -170,6 +158,7 @@ function openSheet(d) {
   if (!sheet.open) trigger=document.activeElement;
   if(modal?.photoUrl)URL.revokeObjectURL(modal.photoUrl);
   modal=d; repaintSheet();
+  if(modal!==d)return;
   if (!sheet.open) { sheet.showModal(); document.body.classList.add('dialog-open'); }
   sheet.scrollTop=0;
   const title=sheet.querySelector('#sheet-title');
@@ -263,6 +252,7 @@ async function checkHabit(input) {
 async function chooseExercise(code,d) {
   let addedId;
   await editPlan(d.context,d.replace?d.id:null,(p,old,s)=>{
+    if(d.context==='active'&&d.returnTo?.sessionId&&p.id!==d.returnTo.sessionId)return;
     const x=makeExercise(code,old?.unit||s.settings.unit,s);
     if(old) {
       Object.assign(x,{id:old.id,group:old.group,rest:old.rest,roundRest:old.roundRest});
@@ -278,7 +268,7 @@ async function chooseExercise(code,d) {
   ui.frame=1; redrawDone();
   if (addedId && d.context === 'routine') openRoutineEditor(addedId);
   if(addedId&&d.context==='active'&&!d.replace){
-    app.querySelector('[data-act="catalog"][data-context="active"]')?.focus({preventScroll:true});
+    app.querySelector('[data-act="session-exercises"], [data-act="catalog"][data-context="active"]')?.focus({preventScroll:true});
     toast('Ejercicio añadido a la sesión.');
   }
 }
@@ -588,7 +578,11 @@ async function handle(button) {
     case 'plan-add-set':
     case 'plan-remove-set': updateRoutineRows(button); return;
     case 'start': await change(s=>startSession(s)); moveTo('sesion'); return;
-    case 'catalog': openSheet({kind:'catalog',context:ctx}); return;
+    case 'session-exercises':
+      if(state.active&&state.active.ended==null)openSheet({kind:'session-exercises',context:'active',sessionId:state.active.id});
+      return;
+    case 'catalog':
+      openSheet({kind:'catalog',context:ctx,returnTo:modal?.kind==='session-exercises'?modal:undefined});return;
     case 'catalog-more': filterCatalog(sheet,true); return;
     case 'replace': openSheet({kind:'catalog',context:ctx,id,replace:true}); return;
     case 'choose-exercise': {
@@ -618,12 +612,12 @@ async function handle(button) {
     }
     case 'more': openSheet({kind:'more',id,context:ctx}); return;
     case 'routine-order':
-      if(planFor(state,ctx)?.items.length>1)openSheet({kind:'routine-order',context:ctx,sessionId:state.active?.id});
+      if(planFor(state,ctx)?.items.length>1)openSheet({kind:'routine-order',context:ctx,sessionId:state.active?.id,returnTo:modal?.kind==='session-exercises'?modal:undefined});
       return;
     case 'order-move':
     case 'exercise-move': {
       const d=modal, scope=button.dataset.scope, ordering=act==='order-move';
-      if(!item||(ordering?d?.kind!=='routine-order':ctx==='routine'&&(d?.kind!=='preview'||d.id!==id)))return;
+      if(!item||(ordering?d?.kind!=='routine-order':ctx!=='routine'||d?.kind!=='preview'||d.id!==id))return;
       let moved=false;
       await editPlan(ctx,id,(p,x)=>{
         if(x.group!==item.group||ordering&&ctx==='active'&&p.id!==d.sessionId)return;
@@ -633,16 +627,15 @@ async function handle(button) {
       render();
       if(modal!==d)return;
       if(ordering){
-        trigger=app.querySelector(`[data-act="routine-order"][data-context="${ctx}"]`);
+        trigger=app.querySelector(`[data-act="routine-order"][data-context="${ctx}"]`)||app.querySelector('[data-act="session-exercises"]');
         const scroll=sheet.scrollTop;
         repaintSheet();sheet.scrollTop=scroll;
-      }else if(ctx==='routine'){
+      }else{
         trigger=[...app.querySelectorAll('[data-act="preview"]')].find(control=>control.dataset.id===id);
         const current=state.routine.items.find(row=>row.id===id);
-        sheet.querySelector('[data-exercise-order]').outerHTML=exerciseOrder(state.routine.items,current,ctx);
+        sheet.querySelector('[data-exercise-order]').outerHTML=exerciseOrder(state.routine.items,current);
       }
-      const scopeRoot=ordering||ctx==='routine'?sheet:app;
-      const arrows=[...scopeRoot.querySelectorAll(`[data-act="${act}"]`)].filter(control=>!control.disabled&&control.dataset.id===id&&control.dataset.scope===scope);
+      const arrows=[...sheet.querySelectorAll(`[data-act="${act}"]`)].filter(control=>!control.disabled&&control.dataset.id===id&&control.dataset.scope===scope);
       const arrow=arrows.find(control=>control.dataset.value===value)||arrows[0];
       arrow?.focus({preventScroll:true});
       if(ordering)arrow?.closest('.order-row,.order-group-head')?.scrollIntoView({block:'nearest'});
@@ -678,7 +671,7 @@ async function handle(button) {
         if(!saved){toast('La rutina se actualizó. Vuelve a abrir Orden y superseries.');return;}
         if(d.returnTo){
           render();
-          trigger=app.querySelector(`[data-act="routine-order"][data-context="${d.context}"]`);
+          trigger=app.querySelector(`[data-act="routine-order"][data-context="${d.context}"]`)||app.querySelector('[data-act="session-exercises"]');
           openSheet(d.returnTo);
         }else redrawDone();
         toast(act==='ungroup'?'Ejercicios separados.':'Superserie guardada.');
@@ -695,10 +688,16 @@ async function handle(button) {
         });ui.frame=1;render();
       });return;
     case 'select-exercise':
-    case 'jump-exercise':
-      await editPlan('active',id,p=>{p.selected=id;});ui.frame=1;
+    case 'jump-exercise': {
+      const picker=modal?.kind==='session-exercises'?modal:null;
+      await editPlan('active',id,p=>{if(!picker||p.id===picker.sessionId)p.selected=id;});ui.frame=1;
       if(act==='jump-exercise')moveTo('sesion');
+      else if(picker&&modal===picker){
+        closeSheet(false);render();window.scrollTo(0,0);
+        app.querySelector('#session-exercise')?.focus({preventScroll:true});
+      }
       else {render();if(button.closest('#session-dock'))focusSessionControl();}return;
+    }
     case 'unit': await editPlan('active',id,(_,x)=>{if(['kg','lbs'].includes(value)) x.unit=value;});render();return;
     case 'series-blocks': {
       if(!item)return;

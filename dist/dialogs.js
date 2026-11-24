@@ -1,11 +1,11 @@
 import {exerciseCatalog, exerciseInstructions, exerciseMedia} from './exercises.js';
 import { exerciseRecommendation } from './progression.js';
 import { latestPerformance,restContext } from './trends.js';
-import { exerciseDef, TYPES, TRACKING, clock, fromKg, num, trackingMode } from './model.js';
+import { exerciseDef, TYPES, TRACKING, clock, fromKg, num, roundRest, runningSeries, trackingMode } from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
 import {routineEditor} from './routine-editor.js';
-import {movement, offlineText} from './views.js';
+import {movement, offlineText, sessionExerciseList} from './views.js';
 import {backupStatusText} from './backups.js';
 import {blockEditor} from './block-editor.js';
 import {hasBlocks,normalSeries} from './series-blocks.js';
@@ -15,6 +15,25 @@ import {recordEditor,recordedWorkout} from './record-editor.js';
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
 const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${ib('close','close','Cerrar')}</div>`;
 const option = (act, title, sub, icon, attrs='') => `<button type="button" class="option" data-act="${act}" ${attrs}><span class="option-icon">${ic(icon)}</span><span><strong>${esc(title)}</strong>${sub?`<small>${esc(sub)}</small>`:''}</span>${ic('right',16)}</button>`;
+function activeExerciseSettings(plan,item,attrs,ui){
+  const def=exerciseDef(item);
+  const members=item.group?plan.items.filter(x=>x.group===item.group):[];
+  const grouped=members.length>1, seconds=grouped?roundRest(members):item.rest;
+  const rest=grouped?option('group','Descanso entre rondas',clock(seconds*1000),'timer',`data-id="${esc(members[0].id)}" data-context="active"`):
+    option('rest-config','Descanso entre series',clock(seconds*1000),'timer',attrs);
+  const last=plan.items.flatMap(x=>x.sets.filter(set=>set.done).map(set=>({item:x,set})))
+    .sort((a,b)=>(b.set.finished||0)-(a.set.finished||0))[0];
+  const reserve=last&&trackingMode(last.item)==='load-reps'&&last.set.rir==null&&!hasBlocks(last.set)&&!runningSeries(plan)?
+    option('open-reserve','Anotar esfuerzo',exerciseDef(last.item).name,'edit',`data-id="${esc(last.item.id)}" data-set="${esc(last.set.id)}"`):'';
+  return sheetHeader('Ajustes del ejercicio')+`<p class="sheet-help">${esc(def.name)}</p>
+    <div class="options">${rest}${TRACKING[trackingMode(item)].reps?option('series-blocks','Series por bloques','','layers',attrs):''}${reserve}
+    ${option('exercise-progress','Progreso y equipo','','history',`data-code="${esc(item.code)}" data-equipment="1"`)}
+    ${option('ex-edit','Editar ficha del ejercicio','','edit',`data-code="${esc(item.code)}"`)}
+    ${option('replace','Reemplazar ejercicio','','replace',attrs)}</div>
+    <details class="credits"><summary>${def.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${movement(item,ui.frame)}${exerciseInstructions(item.code)}</details>
+    ${item.notes?`<details class="credits session-notes"><summary>Mis notas</summary><p>${esc(item.notes)}</p></details>`:''}
+    ${btn('remove-exercise','Quitar de la sesión','trash','text-danger wide',attrs)}`;
+}
 export function sheetContent(s,d,ui) {
   const plan=planFor(s,d.context), item=plan?.items.find(x=>x.id===d.id);
   const h=s.habits.find(x=>x.id===d.id);
@@ -25,6 +44,8 @@ export function sheetContent(s,d,ui) {
     case 'catalog':
       return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio')
         + exerciseCatalog(d.replace?'replace':'choose',d.replace?item?.code:undefined);
+    case 'session-exercises':
+      return plan&&plan.id===d.sessionId&&plan.ended==null?sheetHeader('Cambiar ejercicio')+sessionExerciseList(plan):'';
     case 'record-editor': {
       const record=recordedWorkout(s,d.id);
       return record?sheetHeader('Editar entrenamiento')+recordEditor(record,d):'';
@@ -37,7 +58,7 @@ export function sheetContent(s,d,ui) {
       if(!item) return '';
       const def=exerciseDef(item),rec=exerciseRecommendation(s,item);
       return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div></div>
-      ${exerciseOrder(plan.items,item,'routine')}
+      ${exerciseOrder(plan.items,item)}
       ${routineEditor({...item,...d.draft})}
       <details class="credits plan-advice"><summary>${def.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${movement(item,1)}${exerciseInstructions(item.code)}</details>
       <div class="exercise-actions plan-exercise-actions">${btn('exercise-progress','Progreso','history','button small',`data-code="${esc(item.code)}"`)}
@@ -54,6 +75,7 @@ export function sheetContent(s,d,ui) {
       return TRACKING[trackingMode(exercise)].reps?sheetHeader('Series por bloques')+blockEditor(exercise,d.context):'';
     }
     case 'more':
+      if(item&&d.context==='active')return plan.ended==null?activeExerciseSettings(plan,item,attrs,ui):'';
       return item?sheetHeader(exerciseDef(item).name)+`<div class="options">${option('exercise-progress','Progreso del ejercicio','','history',`data-code="${item.code}"`)}${option('ex-edit','Editar ficha del ejercicio','','edit',`data-code="${item.code}"`)}${option('replace','Reemplazar ejercicio','','replace',attrs)}</div>`:'';
     case 'routine-order':
       return plan?sheetHeader('Orden y superseries')+routineOrder(plan):'';

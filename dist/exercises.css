@@ -6,13 +6,6 @@
 .template-row>div{display:flex;gap:8px;align-items:center}
 .template-row .icon-btn{margin-left:auto}
 
-.session-guidance { margin: 0 0 1rem; padding: .75rem 1rem; border-inline-start: 3px solid var(--accent, #ff9873); background: rgba(255,155,120,.065); border-radius: .5rem; }
-.session-guidance small, .session-guidance strong { display: block; }
-.session-guidance small, .session-guidance summary { color: var(--muted,#b9bbc2); }
-.session-guidance p { margin: .2rem 0 .65rem; }
-.session-guidance strong { margin-top: .2rem; }
-.session-guidance summary { cursor: pointer; padding-block: .5rem; font-size: .875rem; }
-
 .reserve-options { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.35rem; margin:1rem 0; }
 .reserve-options .button { padding-inline:0; min-height:44px; }
 .reserve-caption { display:block; padding:.25rem .75rem; color:var(--muted,#b9bbc2); }

@@ -82,7 +82,7 @@ h3{font-size:1rem}
 .routine-list{padding:19px 22px 9px}
 .routine-list .panel-title{padding-bottom:13px}
 .exercise-row{min-height:81px;width:100%;display:flex;align-items:center;text-align:left;gap:15px;padding:8px 2px;border-top:1px solid var(--line)}
-.exercise-block.super,.sequence-group.super{background:#19372f;border:1px solid #376a55}
+.exercise-block.super{background:#19372f;border:1px solid #376a55}
 .exercise-block.super{border-radius:12px;padding:4px 10px;margin:7px 0}
 .group-label{display:flex;align-items:center;gap:5px;color:var(--green);font-size:.78rem;font-weight:650;padding:4px 1px}
 .super .exercise-row{border-top-color:#365147}
@@ -91,7 +91,7 @@ h3{font-size:1rem}
 .row-title,.catalog-row>span,.option>span:nth-child(2),.type-option>span:nth-child(2){flex:1;min-width:0}
 .row-title strong,.catalog-row strong,.record-exercise strong{font-size:1rem;font-weight:650;line-height:1.25;display:block;overflow-wrap:anywhere}
 .row-title small,.catalog-row small,.option small,.type-option small{color:var(--muted);font-weight:450;font-size:.83rem;display:block;margin-top:4px}
-.row-title i,.exercise-info i{font-style:normal;margin:0 3px;color:#82858c}
+.row-title i{font-style:normal;margin:0 3px;color:#82858c}
 .exercise-row>.ico{color:#92959c}
 .week-panel{padding:22px 23px 0}
 .week-panel .square-icon{width:34px;height:34px;border-radius:9px;color:#bfc1c7;background:transparent}
@@ -126,28 +126,11 @@ h3{font-size:1rem}
 .empty>.ico{color:var(--accent)}
 .empty-icon,.record-icon{display:grid;place-items:center;flex:none;width:44px;height:44px;border-radius:var(--control-radius);background:var(--accent-surface);color:var(--accent)}
 .empty.compact{padding:20px 12px;font-size:.92rem}
-.session-head{align-items:flex-end}
 .session-head h1{font-size:clamp(2.4rem,4.15vw,3.45rem)}
-.session-tools{display:flex;align-items:center;gap:9px}
-.timer-label{display:flex;align-items:center;justify-content:center;gap:7px;padding:7px 10px;min-height:41px;border:1px solid var(--line);border-radius:var(--control-radius);background:var(--panel);color:var(--text)}
-.timer-label .ico{color:var(--accent)}
-.timer-label b,.rest-title b{font-variant-numeric:tabular-nums}
-.exercise-scroll{display:flex;align-items:stretch;gap:9px;overflow:auto;padding:2px 1px 12px;margin-bottom:8px;scrollbar-width:thin}
-.sequence-group{display:flex;gap:4px;padding:4px;border:1px solid transparent;border-radius:15px}
-.sequence-item{position:relative;width:71px;height:57px;flex:none;overflow:hidden;border:2px solid #464a50;border-radius:10px;padding:0;background:#17191c}
-.sequence-item img{width:100%;height:100%;object-fit:cover;opacity:.81}
-.sequence-item.selected{border:2px solid var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.sequence-item.selected img{opacity:1}
-.sequence-item .sequence-number{position:absolute;bottom:2px;left:3px;background:#111318f0;font-size:.75rem;min-width:18px;border-radius:5px;line-height:18px}
-.sequence-done{position:absolute;right:3px;top:3px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--green);color:#172b20}
-.session-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
-.current-exercise{overflow:hidden}
 .movement-photo{background:#101113;position:relative;overflow:hidden}
 .movement-photo img{width:100%;height:clamp(200px,26vw,335px);object-fit:contain}
 .frame-button{position:absolute;bottom:10px;right:10px;color:#fff;background:#17191ce8;border:1px solid #ffffff4d;min-height:44px;border-radius:var(--control-radius);font-size:.875rem;padding:6px 10px}
-.exercise-info{padding:20px 22px}
-.exercise-info h2{font-size:1.65rem;margin:4px 0}
-.exercise-info p,.preview-description,.preview-sets{color:var(--muted);font-size:.94rem}
+.preview-description,.preview-sets{color:var(--muted);font-size:.94rem}
 .exercise-actions{display:flex;gap:8px;margin-top:17px;flex-wrap:wrap}
 .exercise-actions .button{min-width:72px}
 .sets-panel{padding:19px 19px 12px}
@@ -386,7 +369,7 @@ dialog .movement-photo img{height:200px}
   .page-head{margin-bottom:15px;gap:8px}
   .page-actions{gap:6px}
   h1{font-size:2.65rem}
-  .dashboard,.session-grid{grid-template-columns:minmax(0,1fr);gap:15px}
+  .dashboard{grid-template-columns:minmax(0,1fr);gap:15px}
   .home-main,.home-side{gap:15px}.routine-hero{min-height:229px;background-position:60% center}
   .hero-top{padding:13px 15px 0}.hero-tag,.hero-change{font-size:.875rem}.hero-change{padding:6px 9px}
   .hero-content{padding:23px 16px 17px}.hero-content h2{font-size:clamp(2.6rem,9.9vw,3.75rem)}
@@ -396,11 +379,9 @@ dialog .movement-photo img{height:200px}
   .exercise-row{min-height:71px;gap:10px}.row-n{font-size:1.06rem}.thumb{width:52px;height:45px}
   .row-title strong{font-size:.98rem}.row-title small{font-size:.875rem}
   .week-panel{padding:16px 17px 0}.streak-card{padding:14px 17px}
-  .session-head{align-items:flex-end}.session-head h1{font-size:2.1rem}.session-tools{flex-direction:column;align-items:stretch;gap:4px}
-  .session-tools .button{padding:6px 9px;font-size:.875rem}.timer-label{font-size:.875rem;min-height:36px;padding:4px 7px}
-  .session-grid{gap:12px}.sequence-item{width:59px;height:47px}.exercise-scroll{margin:0 0 8px;padding-bottom:6px}
-  .movement-photo img{height:176px}.exercise-info{padding:13px 15px}.exercise-info h2{font-size:1.29rem}
-  .detail-date,.exercise-info p{font-size:.875rem}.exercise-actions{margin-top:10px;gap:7px}
+  .session-head h1{font-size:2.1rem}
+  .movement-photo img{height:176px}
+  .detail-date{font-size:.875rem}.exercise-actions{margin-top:10px;gap:7px}
   .sets-panel{padding:14px 13px 10px}.set-grid{gap:7px;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr) 42px}
   .empty{padding:35px 18px}.history-row{padding:12px;gap:10px}.photo-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}
   .calendar-strip{gap:4px}.calendar-day{min-height:55px;border-radius:11px}.habit-calendar{padding:13px 14px}

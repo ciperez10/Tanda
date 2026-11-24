@@ -23,16 +23,16 @@ function moveControls(id,label,index,count,scope,context){
     ${control('Bajar','down',1,index===count-1)}</div>`;
 }
 
-export function exerciseOrder(items,item,context){
+export function exerciseOrder(items,item){
   const blocks=grouped(items), blockIndex=blocks.findIndex(block=>block.includes(item));
   if(blockIndex<0)return '';
   const block=blocks[blockIndex], withinGroup=block.length>1;
   const index=withinGroup?block.indexOf(item):blockIndex, count=withinGroup?block.length:blocks.length;
-  if(count<2)return context==='active'?'<div class="detail-date">Ejercicio 1 de 1</div>':'';
-  const position=withinGroup&&context==='routine'?`${index+1} de ${count} en la superserie`:`Ejercicio ${items.indexOf(item)+1} de ${items.length}`;
+  if(count<2)return '';
+  const position=withinGroup?`${index+1} de ${count} en la superserie`:`Ejercicio ${items.indexOf(item)+1} de ${items.length}`;
   const label=exerciseDef(item).name+(withinGroup?' dentro de la superserie':'');
   return `<div class="exercise-direct-order" data-exercise-order><span class="detail-date">${position}</span>
-    ${moveControls(item.id,label,index,count,withinGroup?'member':'group',context)}</div>`;
+    ${moveControls(item.id,label,index,count,withinGroup?'member':'group','routine')}</div>`;
 }
 
 export function roundRestControl(members,context){
