@@ -5,7 +5,7 @@ import {sumNutrition} from './food.js';
 import {nutritionDay,weeklyNutritionCard} from './profile.js';
 import {stepsDay} from './steps.js';
 import {activityPage} from './training.js';
-import {btn,cap,esc,ic} from './ui.js';
+import {btn,cap,emptyState,esc,ic,pageHeading} from './ui.js';
 
 export function recordedDates(s){
   const keys=new Set(s.history.map(w=>w.day));
@@ -40,13 +40,13 @@ function photoButton(w,inGallery){
 }
 function metric(icon,label,value,action,day){
   const tag=action?'button':'div',attrs=action?` type="button" data-act="${action}" data-day="${day}"`:'';
-  return `<${tag} class="journal-metric"${attrs}><small>${ic(icon,15)}${label}</small><b>${value}</b></${tag}>`;
+  return `<${tag} class="journal-metric ${action?'journal-link':''}"${attrs}><small>${ic(icon,15)}${label}</small><b>${value}</b></${tag}>`;
 }
 function dateCard(s,key){
   const d=dayOverview(s,key),date=parseDay(key),photos=d.sessions.filter(w=>w.hasPhoto);
   const dateName=cap(date.toLocaleDateString('es-DO',{weekday:'long',day:'numeric',month:'short'}));
   const extras=[d.water!=null?num(d.water)+' ml de agua':'',d.steps!=null?num(d.steps,0)+' pasos':'',d.weight!=null?num(d.weight,2)+' kg':''].filter(Boolean);
-  return `<article class="journal-card" data-history-day="${key}"><header><h3>${dateName}</h3>${d.foodCount?`<span>${d.complete?'Diario completo':'Diario parcial'}</span>`:''}</header>
+  return `<article class="journal-card" data-history-day="${key}"><header><h3>${dateName}</h3>${d.foodCount?`<span class="journal-status ${d.complete?'complete':''}">${d.complete?'Diario completo':'Diario parcial'}</span>`:''}</header>
     <div class="journal-grid">
     ${metric('timer','Entrenado',d.sessions.length?duration(d.ms):'Sin sesión',null,key)}
     ${metric('meal','Comido',d.foodCount?kcal(d.intake):'Sin registro','history-food-day',key)}
@@ -61,7 +61,9 @@ export function historyPage(s,ui){
   const photos=s.history.filter(w=>w.hasPhoto);
   const page=Math.min(ui.historyPage||0,Math.max(0,Math.ceil(keys.length/14)-1));
   const days=keys.slice(page*14,page*14+14);
-  const header=`<div class="page-head history-heading"><div><div class="date-line">${ic('history',16)}${keys.length} ${plural(keys.length,'día con registros','días con registros')}</div><h1>Mi historial</h1></div><div class="segmented filter" aria-label="Vista del historial">${[['sessions','Días'],['activity','Actividad'],['weekly','Semana'],['photos','Fotos']].map(([v,l])=>`<button data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${l}</button>`).join('')}</div></div>`;
+  const label=keys.length?keys.length+' '+plural(keys.length,'día con registros','días con registros'):'';
+  const tabs=[['sessions','calendar','Días'],['activity','train','Actividad'],['weekly','list','Semana'],['photos','photo','Fotos']];
+  const header=`<div class="history-heading">${pageHeading('Historial',{icon:'history',label})}<div class="segmented view-tabs" role="group" aria-label="Vista del historial">${tabs.map(([v,icon,title])=>`<button type="button" data-act="history-tab" data-value="${v}" class="${ui.historyTab===v?'on':''}" aria-pressed="${ui.historyTab===v}">${ic(icon,17)}<span>${title}</span></button>`).join('')}</div></div>`;
   if(ui.historyTab==='activity')return header+activityPage(s,ui.activityDays);
   if(ui.historyTab==='weekly'){
     const offset=ui.reviewOffset||0,end=dayKey(addDays(new Date(),-7*offset));
@@ -70,8 +72,8 @@ export function historyPage(s,ui){
     const tabs='<div class="segmented">'+[['strength','Fuerza'],['cut','Definición']].map(([v,l])=>'<button data-act="review-focus" data-value="'+v+'" aria-pressed="'+(focus===v)+'" class="'+(focus===v?'on':'')+'">'+l+'</button>').join('')+'</div>';
     return header+'<section class="lift-flow">'+controls+weeklyNutritionCard(s,end)+tabs+weeklyReview(s,end,focus)+'</section>';
   }
-  if(photoTab)return header+(photos.length?`<div class="history-list photo-gallery">${photos.map(w=>photoButton(w,true)).join('')}</div>`:'<section class="panel empty"><h2>Tus fotos de progreso</h2><p>Añade una foto al terminar un entrenamiento para verla aquí.</p></section>');
-  if(!days.length)return header+'<section class="panel empty"><h2>Todavía no hay registros</h2><p>Aquí aparecerán los días con actividad.</p></section>';
+  if(photoTab)return header+(photos.length?`<div class="history-list photo-gallery">${photos.map(w=>photoButton(w,true)).join('')}</div>`:emptyState('photo','Fotos de progreso','Añade una foto al guardar un entrenamiento para verla aquí.'));
+  if(!days.length)return header+emptyState('history','Todavía no hay registros','Tus entrenamientos, comidas y hábitos aparecerán por fecha.',btn('nav','Ir a Entrenar','train','button primary','data-to="entrenar"'));
   return header+`<div class="journal-timeline">${days.map((k,i)=>(!i||k.slice(0,7)!==days[i-1].slice(0,7)?`<h2 class="history-month">${cap(parseDay(k).toLocaleDateString('es-DO',{month:'long',year:'numeric'}))}</h2>`:'')+dateCard(s,k)).join('')}</div>
     <div class="journal-pages">${page?btn('history-page','Más recientes','left','button small',`data-page="${page-1}"`):''}${(page+1)*14<keys.length?btn('history-page','Más antiguos','right','button small',`data-page="${page+1}"`):''}</div>`;
 }

@@ -2,7 +2,7 @@ import {weekCalendar} from './week-calendar.js';
 import {decodeBarcode} from './barcode.js';
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
-import {btn, ib, esc, ic, touchToggle} from './ui.js';
+import {btn, calendarDate, ib, esc, ic, pageHeading, touchToggle} from './ui.js';
 import {nutritionDay} from './profile.js';
 import {labelControls,scanLabelIntoForm} from './label-ocr.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
@@ -191,7 +191,8 @@ export function foodPage(s,ui){
   const missing=day.entries.filter(e=>macros.some(([id])=>nutrientAmount(e,id)==null)).length;
   const sessions=(s.history||[]).filter(w=>w.day===key);
   const steps=stepsDay(s,key);
-  return `<div class="food-layout"><div class="fd-head"><h1>Alimentación</h1><div>${ib('food-legend','info','Colores del calendario')}${btn('food-streak',num(streak,0),'fire','fd-pill fd-streak',`aria-label="Racha de comida de ${streak} días"`)}</div></div>
+  const actions=ib('food-legend','info','Colores del calendario')+btn('food-streak',num(streak,0),'fire','fd-pill fd-streak',`aria-label="Racha de comida de ${streak} días"`);
+  return `<div class="food-layout">${pageHeading('Comida',{label:calendarDate(d),actions})}
   ${calendar}
   ${calorieOverview(readings.kcal,goal,sessions,key)}
   <div class="fd-overview-grid">${waterCard(day,goal,key,today)}${macroOverview(readings,goal,key,missing)}</div>

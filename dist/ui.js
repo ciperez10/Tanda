@@ -46,3 +46,14 @@ export const photo = (code, n = 1) => `./assets/exercises/${Object.hasOwn(openEx
 export const thumb = (code, alt = '') => `<img class="thumb" src="${photo(code)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
 export const touchToggle=(attrs,checked,label,icon,cls)=>`<label class="touch-toggle ${cls}"><input type="checkbox" switch ${attrs} ${checked?'checked':''} aria-label="${esc(label)}"><span aria-hidden="true">${ic(icon)}${cls==='day-check'?' '+esc(label):''}</span></label>`;
 export const cap = s => s.charAt(0).toLocaleUpperCase('es') + s.slice(1);
+export const calendarDate = date => cap(new Intl.DateTimeFormat('es-DO',{weekday:'long',day:'numeric',month:'long'}).format(date));
+
+export function pageHeading(title, {label='', icon='calendar', actions='', before='', className=''} = {}) {
+  return `<header class="page-head ${className}"><div class="page-heading">${before}
+    ${label?`<p class="date-line">${ic(icon,16)}${esc(label)}</p>`:''}
+    <h1 tabindex="-1">${esc(title)}</h1></div>${actions?`<div class="page-actions">${actions}</div>`:''}</header>`;
+}
+
+export function emptyState(icon,title,help,action='') {
+  return `<section class="panel empty"><span class="empty-icon">${ic(icon,24)}</span><h2>${esc(title)}</h2>${help?`<p>${esc(help)}</p>`:''}${action}</section>`;
+}
