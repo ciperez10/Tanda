@@ -78,15 +78,34 @@ export function portionLabel(entry){
   if(positive(entry.grams))return label(entry.grams,'grams');
   return num(entry.qty,3)+' × '+(entry.serving||'1 ración');
 }
-export function portionFields(f,entry=null){
+const previewNutrients=[
+  ['kcal','Calorías','kcal'],['protein','Proteína','g'],['carbs','Carbohidratos','g'],['fat','Grasas','g']
+];
+const portionValue=(value,qty,unit)=>{
+  const total=value*qty;
+  return positive(qty)&&Number.isFinite(value)&&value>=0&&Number.isFinite(total)?num(total,1)+' '+unit:'Sin dato';
+};
+function previewFields(f,qty){
+  const value=([id,,u])=>{
+    const n=f.nutrients?.[id];
+    return `<strong data-portion-value="${id}" data-nutrient="${Number.isFinite(n)?n:''}" data-unit="${u}">${portionValue(n,qty,u)}</strong>`;
+  };
+  return `<output class="food-preview" data-portion-preview aria-live="polite">
+    <span class="food-preview-energy"><span>Calorías de esta porción</span>${value(previewNutrients[0])}</span>
+    <span class="food-preview-macros">${previewNutrients.slice(1).map(([id,label,u])=>`<span><span>${label}</span>${value([id,label,u])}</span>`).join('')}</span>
+    </output>`;
+}
+export function portionFields(f,entry=null,recent=null){
   const b=basis(f),options=factors(f);
+  const sameServing=recent&&recent.serving===f.serving&&gramsPerServing(recent)===gramsPerServing(f);
+  const suggested=!entry&&recent&&(sameServing||recent.amountUnit!=='servings'&&Object.hasOwn(options,recent.amountUnit))?recent:null;
+  entry??=suggested;
   const selected=entry&&Object.hasOwn(options,entry.amountUnit)?entry.amountUnit:entry?.grams>0?'grams':b.measureUnit;
-  const amount=entry?.amountUnit===selected&&positive(entry.amount)?entry.amount:(entry?.qty??1)*options[selected];
-  const energy=f.nutrients?.kcal;
-  const kcal=Number.isFinite(energy)?num((entry?.qty??1)*energy,1)+' kcal':'Calorías pendientes';
+  const amount=entry?.amountUnit===selected&&positive(entry.amount)?entry.amount:Number(((entry?.qty??1)*options[selected]).toPrecision(13));
   return `<div class="food-inputs" data-portion-controls><label class="field-label">Cantidad consumida<input name="qty" inputmode="decimal" required value="${esc(amount)}"></label>
     <label class="field-label">Medida<select name="portionUnit" data-prev="${selected}">${unitOptions(options,selected)}</select></label>
-    <output class="sheet-help" data-portion-preview data-energy="${energy??''}" aria-live="polite">${kcal}</output></div>`;
+    ${suggested?`<p class="food-portion-recent form-help">Última porción registrada · ${esc(portionLabel(suggested))}</p>`:''}
+    ${previewFields(f,amount/options[selected])}</div>`;
 }
 if(typeof document!=='undefined'){
   const refresh=({target})=>{
@@ -108,8 +127,9 @@ if(typeof document!=='undefined'){
       select.dataset.prev=select.value;
     }
     if(!output)return;
-    const cal=decimal(output.dataset.energy);
-    output.textContent=positive(amount)&&Number.isFinite(cal)?num(amount/factor*cal,1)+' kcal':'Calorías pendientes';
+    for(const value of output.querySelectorAll('[data-portion-value]')){
+      value.textContent=portionValue(decimal(value.dataset.nutrient),amount/factor,value.dataset.unit);
+    }
   };
   document.addEventListener('input',refresh);
   document.addEventListener('change',refresh);

@@ -39,3 +39,18 @@ test('edita comidas antiguas con su propia referencia y evita perder el descript
   assert.equal(readPortion(form({portionUnit:'grams',qty:'0'}),old),null);
   assert.equal(readPortion(form({portionUnit:'grams',qty:'65'}),{serving:'1 ración de la preparación',grams:130}).qty,.5);
 });
+
+test('usar una porción anterior conserva la cantidad física y usa los nutrientes actuales',()=>{
+  const food={serving:'100 g',measureUnit:'grams',measureAmount:100,nutrients:{kcal:200,protein:5,carbs:0}};
+  const recent={serving:'107 g',qty:125/107,amount:125,amountUnit:'grams',referenceGrams:107};
+  const html=portionFields(food,null,recent);
+  assert.match(html,/name="qty"[^>]*value="125"/);
+  assert.match(html,/Última porción registrada · 125 g/);
+  assert.match(html,/data-portion-value="kcal"[^>]*>250 kcal</);
+  assert.match(html,/data-portion-value="protein"[^>]*>6[.,]3 g</);
+  assert.match(html,/data-portion-value="carbs"[^>]*>0 g</);
+  assert.match(html,/data-portion-value="fat"[^>]*>Sin dato</);
+  const incompatible=portionFields({...food,serving:'250 ml',measureUnit:'ml',measureAmount:250},null,recent);
+  assert.doesNotMatch(incompatible,/Última porción registrada/);
+  assert.match(incompatible,/name="qty"[^>]*value="250"/);
+});

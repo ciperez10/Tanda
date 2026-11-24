@@ -364,11 +364,13 @@ function reviewPage(api){
   <p class="plan-muted">Objetivos diarios antes del ejercicio registrado. ${api.state.profile?.overrides?.kcal&&!draft.overrides.kcal?'Al confirmar, la meta de peso sustituirá tus calorías manuales.':'Puedes tocar una cifra para editarla.'}</p>
   <div class="plan-buttons">${action('back-weight','Volver','plan-secondary')}${action('confirm','Confirmar plan')}</div>`));
 }
-function goalPage(api,inPlan){
+function goalPage(api,inPlan,focus){
   const p=inPlan?draft:api.state.profile||{}, auto=preview({...p,overrides:{}},api.state);
+  const water=focus==='water';
   const field=([k,label,u,c])=>`<label class="goal-field"><i style="--ring:${c||'#a3b49f'}"></i><span>${label}<input type="number" name="${k}" step="any" min="${k==='kcal'?1:0}" placeholder="${auto[k]??'Sin meta'}" value="${esc(p.overrides?.[k]??(['water','sugar'].includes(k)?p[k]:null)??'')}" aria-label="${esc(label)}"></span><small>${u}</small></label>`;
   api.open('Objetivos nutricionales',planCard(`<form id="plan-goals" data-draft="${inPlan}"><h3>Editar objetivos diarios</h3><p class="plan-muted">Escribe tus valores o deja cada campo vacío para usar su estimación. Las calorías se indican antes de sumar el ejercicio.</p>
-  <details class="credits"><summary>Ver evolución antes de ajustar</summary>${weightChart(api.state,today(),p.goalKg)}</details>${[fields[0],fields[2],fields[1],fields[3]].map(field).join('')}<details><summary>Ver nutrientes y agua</summary>${fields.slice(4).map(field).join('')}</details>
+  ${water?field(fields.at(-1)):''}
+  <details class="credits"><summary>Ver evolución antes de ajustar</summary>${weightChart(api.state,today(),p.goalKg)}</details>${[fields[0],fields[2],fields[1],fields[3]].map(field).join('')}<details><summary>${water?'Ver otros nutrientes':'Ver nutrientes y agua'}</summary>${fields.slice(4,water?-1:undefined).map(field).join('')}</details>
   <div class="plan-buttons">${action('revert','Revertir','plan-secondary')}${action('goals-save','Hecho')}</div></form>`));
 }
 async function persist(api,edit){
@@ -405,7 +407,7 @@ async function planAction(act,button,api){
     case 'profile-confirm':
       await persist(api,p=>Object.assign(p,{weightKg:draft.weightKg,goalKg:draft.goalKg,deadline:draft.deadline,rateKg:draft.rateKg,planUnit:draft.planUnit,planStart:today(),water:draft.water,sugar:draft.sugar,overrides:{...draft.overrides}}));
       draft=null;savedPlan(api,today());api.toast('Plan confirmado.');break;
-    case 'profile-goals':goalPage(api,false);break;
+    case 'profile-goals':goalPage(api,false,button.dataset.focus);break;
     case 'profile-draft-goals':goalPage(api,true);break;
     case 'profile-revert':for(const input of button.form.querySelectorAll('input'))input.value='';break;
     case 'profile-goals-save':{

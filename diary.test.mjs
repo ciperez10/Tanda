@@ -45,8 +45,32 @@ test('cantidades desconocidas permanecen pendientes al combinar y al mostrar',()
   const day='2026-11-23',s={history:[],food:{days:{[day]:{entries:[{id:'a',name:'Sin datos',qty:1,nutrients:{kcal:null}}]}}}};
   assert.doesNotMatch(foodPage(s,{foodDay:day}),/0 kcal<\/b>/);
   const html=foodPage({history:[]},{foodDay:day});
-  assert.match(html,/Agua bebida registrada<\/small><b>Sin registro/);
+  assert.match(html,/data-water-total>Sin registro/);
   assert.equal(reviewWeeks(s,day).at(-1).meanKcal,null);
+});
+
+test('el resumen muestra la meta restante y distingue un macro parcial de un total',()=>{
+  const day='2026-11-23';
+  const entries=[
+    {id:'a',name:'Leche',qty:2,nutrients:{kcal:100,protein:4,carbs:12,fat:2}},
+    {id:'b',name:'Otra comida',qty:1,nutrients:{kcal:300,carbs:16,fat:0}}
+  ];
+  const state={history:[],profile:{from:day,overrides:{kcal:1800,protein:90,carbs:220,fat:60,water:2000}},
+    food:{days:{[day]:{entries,water:500}}}};
+  const html=foodPage(state,{foodDay:day});
+  assert.match(html,/<strong>1,300<\/strong> <span>kcal<\/span>[\s\S]*Restantes de tu meta/);
+  assert.match(html,/data-macro="protein"[\s\S]*<b>8 g<\/b>[\s\S]*Parcial · Faltan datos/);
+  assert.doesNotMatch(html,/Faltan 82 g/);
+  assert.match(html,/data-macro="carbs"[\s\S]*Faltan 180 g/);
+  assert.match(html,/data-water-total>500<\/strong>[\s\S]*Faltan 1,500 ml/);
+  assert.match(html,/data-act="food-water-add" data-ml="250"/);
+  assert.match(html,/data-act="food-gaps" data-nutrient="macros"/);
+  entries[1].nutrients.kcal=null;
+  const partial=foodPage(state,{foodDay:day});
+  assert.match(partial,/Total de calorías pendiente[\s\S]*200 kcal · parcial/);
+  assert.doesNotMatch(partial,/Restantes de tu meta/);
+  entries[1].nutrients.kcal=1900;
+  assert.match(foodPage(state,{foodDay:day}),/<strong>300<\/strong> <span>kcal<\/span>[\s\S]*Sobre tu meta/);
 });
 
 test('los pasos manuales y de distintas fuentes no se suman, ni se convierte una unidad desconocida en pasos',async()=>{

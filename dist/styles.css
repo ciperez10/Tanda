@@ -183,8 +183,8 @@ progress::-moz-progress-bar{background:var(--accent);border-radius:4px}
 .history-row.panel{border-left:3px solid var(--accent)}
 .bottom-nav .nav-item.active:before{content:"";position:absolute;top:0;width:25px;height:2px;border-radius:2px;background:var(--accent)}
 @media(prefers-reduced-motion:no-preference){
-  .touch-toggle:active,.habit-toggle:active,.button:active,.fd-pages button:active{transform:scale(.96)}
-  .touch-toggle,.habit-toggle,.button,.fd-pages button{transition:transform .12s ease}
+  .touch-toggle:active,.habit-toggle:active,.button:active{transform:scale(.96)}
+  .touch-toggle,.habit-toggle,.button{transition:transform .12s ease}
 }
 .add-set{width:100%;margin-top:10px}
 .set-count{text-align:center;color:var(--muted);font-size:.81rem;margin:9px 0 0}

@@ -22,7 +22,11 @@ En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series
 
 ## Alimentación y perfil
 
-En **Comida**, toca una fecha para consultar las calorías registradas, las del ejercicio y cuánto queda de tu meta. Con **Añadir comida** puedes buscar en tu biblioteca, escanear un código guardado, crear un alimento con los datos de su etiqueta o registrar una combinación. Introduce la cantidad que comiste para actualizar el resumen de esa fecha.
+En **Comida**, toca una fecha para consultar las calorías registradas, las del ejercicio y cuánto queda de tus metas de calorías y macros. **Completar macros** abre los alimentos del día a los que les faltan datos. Los valores que añadas se guardan en ese registro del diario.
+
+Con **Añadir comida**, elige Desayuno, Almuerzo, Cena o Merienda y busca en tu biblioteca. Tanda sugiere la última porción cuando la medida sigue disponible y recalcula sus calorías y macros a medida que cambias la cantidad. También puedes escanear un código guardado, crear un alimento, registrar una combinación o usar **Registro rápido** para introducir las calorías de una comida directamente en el diario.
+
+En **Agua**, toca **+250 ml** o **+500 ml** para sumar un vaso o una botella. **Otra cantidad** añade los mililitros que escribas, **Deshacer** revierte la última suma y **Editar total** corrige lo registrado para esa fecha. Toca la meta de agua para abrir su ajuste.
 
 Para registrar gramos, indica cuánto pesa una ración o el peso final de toda la receta. Al crear un alimento puedes fotografiar su tabla nutricional. Revisa la imagen, las líneas reconocidas y las unidades antes de usar los valores seleccionados. El lector y su modelo de español están incluidos en la descarga sin conexión.
 
@@ -30,7 +34,7 @@ Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre
 
 En **Configurar mi plan**, completa tu perfil, elige el peso objetivo y ajusta el ritmo o la fecha. La vista previa muestra el plazo y la meta calórica estimados. En **Mis objetivos** puedes ajustar las metas de energía, nutrientes y agua. Las sesiones guardadas aportan sus calorías activas conocidas al día en que entrenaste.
 
-Desliza las tarjetas del resumen para consultar actividad y agua. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
+Debajo de las comidas puedes abrir el balance energético y **Nutrientes, pasos y peso**. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
 
 ## Control de hábitos
 

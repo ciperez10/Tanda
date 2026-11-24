@@ -629,6 +629,7 @@ async function handle(button) {
 }
 document.addEventListener('click',e=>{
   const button=e.target.closest('button[data-act]');
+  if(button?.form&&button.type==='submit'&&button.dataset.act.startsWith('food-'))return;
   if(button&&!button.disabled&&state) handle(button).catch(saveError);
 });
 async function storeFile(input) {
@@ -719,9 +720,15 @@ async function submitSettings(form) {
 }
 document.addEventListener('submit',e=>{
   e.preventDefault();
-  if(e.target.id==='routine-editor')saveRoutineEditor(e.target).catch(saveError);
-  if(e.target.id==='habit-form')submitHabit(e.target).catch(saveError);
-  if(e.target.id==='settings-form')submitSettings(e.target).catch(saveError);
+  const form=e.target;
+  if(form.id==='routine-editor')saveRoutineEditor(form).catch(saveError);
+  if(form.id==='habit-form')submitHabit(form).catch(saveError);
+  if(form.id==='settings-form')submitSettings(form).catch(saveError);
+  const foodSubmit=form.querySelector('button[type="submit"][data-act^="food-"]');
+  if(foodSubmit&&!foodSubmit.disabled&&state){
+    foodSubmit.disabled=true;
+    handle(foodSubmit).catch(saveError).finally(()=>{foodSubmit.disabled=false;});
+  }
 });
 async function refresh() {
   if(!state)return;await edits;
