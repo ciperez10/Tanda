@@ -501,6 +501,14 @@
   gap: 14px;
 }
 
+#cardio-form { display: grid; gap: 12px; }
+#cardio-form .field-label, #cardio-form .plan-preview, #cardio-form > .button { margin: 0; }
+.cardio-measures { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+.cardio-elevation { min-inline-size: 0; margin: 0; padding: 0; border: 0; }
+.cardio-elevation legend { margin-bottom: 7px; padding: 0; font-size: .89rem; font-weight: 600; }
+.cardio-elevation-fields { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1.8fr); gap: 8px; }
+.cardio-elevation-fields > :is(input,select) { width: 100%; }
+
 .activity-metrics,
 .activity-groups {
   display: grid;

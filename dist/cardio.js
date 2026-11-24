@@ -5,16 +5,31 @@ import {referenceMet} from './lift-catalog.js';
 // 2024 Adult Compendium. Generic codes 12020, 12145, 17190, 01016 and 17131.
 const activities = {
   jog: ['Trotar a ritmo libre', 7.5, 'running'],
+  treadmill: ['Caminadora', null, null],
   run: ['Correr a ritmo libre', 10.5, 'running'],
   runFlat: ['Correr en llano a ritmo continuo', null, 'running'],
   walkFlat: ['Caminar en llano a ritmo continuo', null, 'walking'],
   walk: ['Caminar en llano a paso moderado', 3.8, 'walking'],
   cycle: ['Bicicleta a intensidad moderada', 7, 'bicycling'],
   stationarybike: ['Bicicleta ergométrica', referenceMet('stationarybike'), 'bicycling'],
-  treadmill: ['Cinta de correr', null, null],
   stairs: ['Subir escaleras', 6.8, 'walking'],
   other: ['Otro cardio', null, null]
 };
+
+const elevationUnits = {
+  percent: {option:'Inclinación (%)', label:'Inclinación', suffix:'%'},
+  m: {option:'Elevación (m)', label:'Elevación acumulada', suffix:'m'}
+};
+
+function validElevation(elevation) {
+  return !!elevation&&Object.hasOwn(elevationUnits,elevation.unit)&&Number.isFinite(elevation.value)&&
+    (elevation.unit==='percent'||elevation.value>=0);
+}
+
+function treadmillRequirements(cardio) {
+  if(cardio?.activity!=='treadmill')return {km:true,manual:true,elevation:true};
+  return {km:cardio.km!=null,manual:cardio.manual!=null,elevation:validElevation(cardio.elevation)};
+}
 
 // Published speed bands in mph. Only match a reported band, at its published precision.
 const speedBands = {
@@ -49,32 +64,64 @@ function keepEstimate(record,day,activity,minutes,km,manual){
 
 function readForm(form) {
   const fields = form.elements;
-  return {day:fields.day.value, activity:fields.activity.value, name:fields.title.value.trim(),
+  const activity=fields.activity.value;
+  const elevation=activity==='treadmill'&&fields.elevation?.value?
+    {value:fields.elevation.valueAsNumber,unit:fields.elevationUnit.value}:null;
+  return {day:fields.day.value, activity, name:fields.title.value.trim(), elevation,
     minutes:fields.minutes.valueAsNumber, km:fields.km.value === '' ? null : fields.km.valueAsNumber,
     manual:fields.energy.value === '' ? null : fields.energy.valueAsNumber};
 }
 
 function openCardio(api, existing) {
   const today = dayKey(new Date()), c = existing?.cardio;
+  const elevation=validElevation(c?.elevation)?c.elevation:null;
   const options = Object.entries(activities).map(([key,[label]]) => `<option value="${key}" ${key===c?.activity?'selected':''}>${label}</option>`).join('');
+  const elevationOptions=Object.entries(elevationUnits).map(([key,{option}])=>
+    `<option value="${key}" ${key===elevation?.unit?'selected':''}>${option}</option>`).join('');
   api.open(c?'Editar cardio':'Registrar cardio', `<form id="cardio-form" data-id="${existing?.id||uid()}" data-edit="${!!existing}">
-    <label class="form-line">Actividad<select name="activity">${options}</select></label>
-    <label class="form-line">Nombre opcional<input name="title" maxlength="80" placeholder="Ej. Carrera en el parque" value="${esc(c?.title)}"></label>
-    <label class="form-line">Fecha<input type="date" name="day" required max="${today}" value="${existing?.day||today}"></label>
-    <label class="form-line">Tiempo en movimiento (min)<input name="minutes" type="number" inputmode="decimal" min="0.01" max="1440" step="any" required value="${c?.minutes??''}"></label>
-    <label class="form-line">Distancia (km)<input name="km" type="number" inputmode="decimal" min="0" step="any" placeholder="Opcional" value="${c?.km??''}"></label>
-    <label class="form-line">Calorías activas (kcal)<input name="energy" type="number" inputmode="decimal" min="0" step="any" placeholder="Del reloj o la máquina" value="${c?.manual??''}"></label>
+    <label class="field-label">Actividad<select name="activity">${options}</select></label>
+    <div class="cardio-measures">
+      <label class="field-label">Tiempo (min)<input name="minutes" type="number" inputmode="decimal" min="0.01" max="1440" step="any" required value="${c?.minutes??''}"></label>
+      <label class="field-label">Distancia (km)<input name="km" type="number" inputmode="decimal" min="0" step="any" value="${c?.km??''}"></label>
+    </div>
+    <label class="field-label">Calorías activas (kcal)<input name="energy" type="number" inputmode="decimal" min="0" step="any" placeholder="Del reloj o la máquina" value="${c?.manual??''}"></label>
+    <fieldset class="cardio-elevation" hidden disabled>
+      <legend>Inclinación o elevación</legend>
+      <div class="cardio-elevation-fields">
+        <input name="elevation" type="number" inputmode="decimal" step="any" aria-label="Valor de inclinación o elevación" value="${elevation?.value??''}">
+        <select name="elevationUnit" aria-label="Unidad de inclinación o elevación">${elevationOptions}</select>
+      </div>
+    </fieldset>
+    <div class="cardio-measures">
+      <label class="field-label">Fecha<input type="date" name="day" required max="${today}" value="${existing?.day||today}"></label>
+      <label class="field-label">Nombre opcional<input name="title" maxlength="80" value="${esc(c?.title)}"></label>
+    </div>
     <p class="plan-preview" role="status" id="cardio-preview"></p>${btn('cardio-save','Guardar cardio','check','button primary wide')}</form>`);
   const form = document.querySelector('#cardio-form');
+  const elevationFields=form.querySelector('.cardio-elevation'), output=form.querySelector('#cardio-preview');
+  const required=treadmillRequirements(c);
   function preview() {
     const {activity, minutes, day, manual, km} = readForm(form);
+    const treadmill=activity==='treadmill', fields=form.elements;
+    elevationFields.hidden=elevationFields.disabled=!treadmill;
+    fields.km.required=treadmill&&required.km;
+    fields.km.placeholder=fields.km.required?'':'Opcional';
+    fields.energy.required=treadmill&&required.manual;
+    fields.elevation.required=treadmill&&required.elevation;
+    fields.elevation.min=fields.elevationUnit.value==='m'?'0':'';
+    fields.elevation.placeholder=fields.elevationUnit.value==='m'?'Ej. 60':'Ej. 0';
+    if(treadmill){
+      output.textContent=Number.isFinite(manual)?num(manual)+' kcal activas para el día seleccionado.':
+        'Usa las calorías activas que indica la caminadora o tu reloj.';
+      return;
+    }
     if(keepEstimate(existing,day,activity,minutes,km,manual)){
-      form.querySelector('#cardio-preview').textContent=num(existing.activeKcal)+' kcal activas guardadas en esta sesión.';
+      output.textContent=num(existing.activeKcal)+' kcal activas guardadas en esta sesión.';
       return;
     }
     const kg = currentWeight(api.state,day), age=ageOnDay(api.state,day);
     const kcal = cardioEnergy(activity,minutes,kg,manual,age,km);
-    form.querySelector('#cardio-preview').textContent = kcal != null
+    output.textContent = kcal != null
       ? num(kcal)+' kcal activas '+(manual!=null?'introducidas':'estimadas con '+num(kg,2)+' kg y '+num(activityMet(activity,minutes,km))+' MET'+(speedBands[activity]?' según tu velocidad media.':' según la actividad elegida.'))
       : !activities[activity]?.[1]&&!speedBands[activity]?'Introduce las calorías activas del dispositivo si las conoces.'
       : !Number.isInteger(age)||age<19||age>59?'Esta tabla requiere una edad registrada de 19 a 59 años. Puedes introducir las kcal activas de tu dispositivo.'
@@ -83,6 +130,7 @@ function openCardio(api, existing) {
       :'Introduce los minutos para ver la estimación.';
   }
   form.oninput = preview;
+  form.onchange = preview;
   preview();
 }
 
@@ -96,7 +144,15 @@ export async function cardioAction(act,button,api) {
   const form = button.form;
   if (!form.reportValidity()) return;
   const {id, edit} = form.dataset;
-  const {day, activity, name, minutes, km, manual} = readForm(form);
+  const {day, activity, name, minutes, km, manual, elevation} = readForm(form);
+  if(activity==='treadmill'){
+    const previous=api.state.history.find(w=>w.id===id)?.cardio;
+    const required=treadmillRequirements(previous);
+    const missing=(required.km&&km==null)||(required.manual&&manual==null)||(required.elevation&&!elevation);
+    const invalid=[km,manual].some(value=>value!=null&&(!Number.isFinite(value)||value<0))||
+      (elevation&&!validElevation(elevation));
+    if(missing||invalid){api.toast('Revisa la distancia, las calorías y la inclinación o elevación.');return;}
+  }
   button.disabled=true;
   try {
     await api.change(s=>{
@@ -110,7 +166,8 @@ export async function cardioAction(act,button,api) {
       const ms=minutes*60000;
       const record={...old,id,kind:'cardio',name:name||activities[activity][0],day,ended,ms,
         items:[],sets:0,volume:0,hasPhoto:old?.hasPhoto??false,bodyKg:kg,kcal:activeKcal,activeKcal,
-        cardio:{activity,title:name,minutes,km,manual,met:retain?previous.met:manual==null?activityMet(activity,minutes,km):null}};
+        cardio:{activity,title:name,minutes,km,manual,met:retain?previous.met:manual==null?activityMet(activity,minutes,km):null,
+          ...(elevation?{elevation}:{})}};
       if (index===-1) s.history.push(record); else s.history[index]=record;
       s.history.sort((a,b)=>b.ended-a.ended);
       const gym=s.habits.find(h=>h.id==='gym');
@@ -123,8 +180,13 @@ export async function cardioAction(act,button,api) {
 export function cardioDetails(w) {
   const c=w.cardio, source=activities[c.activity]?.[2];
   const row=(label,value)=>`<p class="calc-row"><span>${label}</span><b>${value}</b></p>`;
+  const elevation=validElevation(c.elevation)?c.elevation:null;
+  const elevationRow=c.activity==='treadmill'?(elevation?
+    row(elevationUnits[elevation.unit].label,num(elevation.value,2)+' '+elevationUnits[elevation.unit].suffix):
+    row('Inclinación o elevación','Sin registrar')):'';
   return `${row('Actividad',esc(activities[c.activity]?.[0]))}${row('Duración',num(c.minutes,2)+' min')}
     ${row('Distancia',c.km==null?'Sin registrar':num(c.km,3)+' km')}
+    ${elevationRow}
     ${row(c.manual!=null?'Calorías activas introducidas':'Calorías activas estimadas',w.activeKcal==null?'Pendientes':num(w.activeKcal)+' kcal')}
     ${c.manual==null && w.activeKcal!=null && source?`<p class="form-help">${num(c.met)} MET · ${num(w.bodyKg,2)} kg. El cálculo descuenta el gasto en reposo durante la actividad. <a href="https://pacompendium.com/${source}/" target="_blank" rel="noopener">Compendio de actividades físicas</a></p>`:''}
     ${btn('cardio-open','Editar cardio','edit','button wide',`data-id="${w.id}"`)}`;

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {cardioAction,cardioEnergy} from './dist/cardio.js';
+import {cardioAction,cardioDetails,cardioEnergy} from './dist/cardio.js';
 import {nutritionDay} from './dist/profile.js';
 import {markedDays} from './dist/habits.js';
 
@@ -42,4 +42,26 @@ test('guardar, reintentar y editar cardio actualiza una sola sesión y su día',
   await cardioAction('cardio-save',{form},api);
   assert.equal(nutritionDay(state,'2026-01-02').knownBurn,0);
   assert.equal(nutritionDay(state,'2026-01-03').knownBurn,210);
+});
+
+test('caminadora guarda calorías activas, distancia, tiempo y elevación en la unidad elegida',async()=>{
+  const day='2026-01-03',state={history:[],habits:[]};
+  const api={state,change:async fn=>fn(state),close(){},render(){},pulse(){},toast(){}};
+  const number=value=>({value:String(value),valueAsNumber:value});
+  const fields={day:{value:day},activity:{value:'treadmill'},title:{value:''},minutes:number(28),
+    km:number(3.5),energy:number(240),elevation:{value:''},elevationUnit:{value:'percent'}};
+  const form={elements:fields,reportValidity:()=>true,dataset:{id:'caminadora',edit:'false'}};
+  await cardioAction('cardio-save',{form},api);
+  assert.equal(state.history.length,0);
+  fields.elevation=number(0);
+  await cardioAction('cardio-save',{form},api);
+  const saved=state.history[0];
+  assert.deepEqual([saved.name,saved.activeKcal,saved.cardio.km,saved.ms],['Caminadora',240,3.5,1680000]);
+  assert.deepEqual(saved.cardio.elevation,{value:0,unit:'percent'});
+  assert.match(cardioDetails(saved),/Inclinación<\/span><b>0 %/);
+  form.dataset.edit='true';fields.elevation=number(65);fields.elevationUnit.value='m';
+  await cardioAction('cardio-save',{form},api);
+  assert.equal(state.history.length,1);
+  assert.equal(nutritionDay(state,day).knownBurn,240);
+  assert.match(cardioDetails(state.history[0]),/Elevación acumulada<\/span><b>65 m/);
 });

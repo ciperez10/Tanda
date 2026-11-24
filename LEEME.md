@@ -20,6 +20,8 @@ La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u
 
 En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
 
+En **Registrar cardio**, elige **Caminadora** para anotar los minutos, la distancia en kilómetros, las calorías activas y la inclinación en porcentaje o la elevación acumulada en metros. Las calorías que introduzcas se suman al día de la sesión.
+
 ## Alimentación y perfil
 
 En **Comida**, toca una fecha para consultar las calorías registradas, las del ejercicio y cuánto queda de tus metas de calorías y macros. **Completar macros** abre los alimentos del día a los que les faltan datos. Los valores que añadas se guardan en ese registro del diario.
