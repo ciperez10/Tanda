@@ -243,7 +243,7 @@ export async function recognizeLabel(image,onProgress) {
   const worker=await t.createWorker(['eng','spa'],1,{
     workerPath:new URL('worker.min.js',base).href,workerBlobURL:false,
     corePath:new URL('tesseract-core-lstm.wasm.js',base).href,
-    langPath:base.href.replace(/\/$/,''),gzip:false,cacheMethod:'none',
+    langPath:base.href.replace(/\/$/,''),gzip:true,cacheMethod:'none',
     logger:msg=>{if(msg.status==='recognizing text')onProgress?.(Math.round(msg.progress*100),pass);}
   });
   try{
