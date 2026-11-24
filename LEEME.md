@@ -48,7 +48,7 @@ Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre
 
 En **Configurar mi plan**, completa tu perfil, elige el peso objetivo y ajusta el ritmo o la fecha. La vista previa muestra el plazo y la meta calórica estimados. En **Mis objetivos** puedes ajustar las metas de energía, nutrientes y agua. Las sesiones guardadas aportan sus calorías activas conocidas al día en que entrenaste.
 
-El déficit o superávit estimado aparece en **Calorías del día**. Toca esa cifra para ver el gasto total y lo consumido. **Nutrientes y pasos** reúne los otros nutrientes y el registro de pasos. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
+El déficit o superávit estimado aparece en **Calorías del día**. Toca esa cifra para ver el gasto total y lo consumido. En **Nutrientes** puedes consultar fibra, azúcares y sodio, y desplegar las grasas, vitaminas y minerales del día. Los valores parciales indican que falta el dato en alguna de las comidas registradas.
 
 ## Historial y peso
 

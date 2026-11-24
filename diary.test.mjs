@@ -78,6 +78,26 @@ test('el resumen muestra la meta restante y distingue un macro parcial de un tot
   assert.match(foodPage(state,{foodDay:day}),/Sobre tu meta<\/span>\s*<strong>300<\/strong> <span class="fd-energy-unit">kcal/);
 });
 
+test('Comida agrupa nutrientes del día y distingue valores parciales, ceros y metas sin datos',()=>{
+  const day='2026-11-23', entries=[
+    {id:'a',name:'Primer alimento',qty:2,nutrients:{kcal:100,fiber:3,sugar:0,sodium:360,vitD:1.25,copper:0.015,saturated:1}},
+    {id:'b',name:'Segundo alimento',qty:1,nutrients:{kcal:300,sugar:0,sodium:20}}
+  ];
+  const state={history:[],steps:{manual:{[day]:1345}},profile:{from:day,overrides:{vitC:45}},food:{days:{[day]:{entries}}}};
+  const html=foodPage(state,{foodDay:day});
+  assert.doesNotMatch(html,/steps-open|Registrar pasos|1,345 pasos|Otros nutrientes/);
+  assert.match(html,/fd-nutrient-featured">[\s\S]*data-nutrient="fiber"><dt>Fibra<\/dt><dd><strong>6 g<\/strong><small>Parcial<\/small>/);
+  assert.match(html,/data-nutrient="sugar"><dt>Azúcares totales<\/dt><dd><strong>0 g<\/strong><\/dd>/);
+  assert.match(html,/data-nutrient="sodium"><dt>Sodio<\/dt><dd><strong>740 mg<\/strong>/);
+  assert.match(html,/<details class="fd-nutrient-group"><summary><span>Vitaminas<\/span>/);
+  assert.match(html,/data-nutrient="vitD"><dt>Vitamina D<\/dt><dd><strong>2.5 µg<\/strong><small>Parcial<\/small>/);
+  assert.match(html,/data-nutrient="vitC"><dt>Vitamina C<\/dt><dd><strong>Sin dato<\/strong><small>Meta 45 mg<\/small>/);
+  assert.match(html,/<details class="fd-nutrient-group"><summary><span>Minerales<\/span>[\s\S]*data-nutrient="copper"><dt>Cobre<\/dt><dd><strong>0.03 mg<\/strong>/);
+  assert.doesNotMatch(html,/data-nutrient="vitK"/);
+  assert.equal(html.match(/data-nutrient="sodium"/g)?.length,1);
+  assert.doesNotMatch(foodPage(state,{foodDay:'2026-11-22'}),/fd-nutrients|Registrar pasos/);
+});
+
 test('los pasos manuales y de distintas fuentes no se suman, ni se convierte una unidad desconocida en pasos',async()=>{
   const record=(source,unit,value)=>`<Record type="HKQuantityTypeIdentifierStepCount" sourceName="${source}" unit="${unit}" value="${value}" startDate="2026-11-23 10:00:00 -0400"/>`;
   const xml='<HealthData>'+record('A','count','400')+record('A','km','3')+record('B','count','350')+'</HealthData>';

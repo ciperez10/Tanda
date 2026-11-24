@@ -2,17 +2,17 @@ import {calendarState,weekCalendar} from './week-calendar.js';
 import {isGTIN,maxQRLength,productCode,sameBarcode,scanCodePhoto} from './barcode.js';
 import {codeCameraControls,setupCodeCamera} from './barcode-live.js';
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
-import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic, pageHeading, touchToggle} from './ui.js';
 import {nutritionDay} from './profile.js';
 import {dayBalanceReading,energyDifference,estimatedExpenditure} from './day-energy.js';
 import {labelControls,scanLabelIntoForm} from './label-ocr.js';
 import {beginLabelReview,readEditorLabel,renderLabelReview,setupLabelEditor} from './label-review.js';
-import {nutritionLabel,nutrientGroups,nutrientInput,nutrients,primaryNutrients as essentials} from './nutrition-label.js';
+import {nutritionLabel,nutrientById,nutrientGroups,nutrientInput,nutrients,primaryNutrients as essentials} from './nutrition-label.js';
 import {lookupProduct} from './open-food-facts.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
 export {gramsPerServing,nutrients};
 const macros = essentials.slice(1).map(([id,name,u])=>[id,id==='fat'?'Grasas':name,u]);
+const featuredNutrients = ['fiber','sugar','sodium'];
 const waterSizes = [250,500];
 const emptyLibrary = () => ({foods:[], meals:[], days:{}});
 const emptyDay = () => ({water:null, entries:[]});
@@ -49,7 +49,7 @@ function dayGroups(day){
 const field = (name,label,value='',attrs='') => `<label class="field-label">${esc(label)}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;
 const action = (key, label, icon, extra='') => btn('food-'+key,label,icon,'button',extra);
 const submit = (key,label) => `<button type="submit" class="button primary wide" data-act="food-${key}">${ic('check')}<span>${label}</span></button>`;
-const unit = (n,u) => n==null?'Sin dato':num(n,1)+' '+u;
+const unit = (n,u,digits=1) => n==null?'Sin dato':num(n,digits)+' '+u;
 function nutrientAmount(entry,id) {
   const n=entry.nutrients?.[id];
   if(!Number.isFinite(n)||n<0||!Number.isFinite(entry.qty)||entry.qty<=0)return null;
@@ -149,6 +149,25 @@ function macroOverview(readings,goal,incomplete) {
     <div class="fd-macro-list">${rows}</div>
     ${incomplete?btn('food-gaps','Completar macros','edit','fd-link fd-macro-complete','data-nutrient="macros"'):''}</section>`;
 }
+function nutrientOverview(entries,goal){
+  const row=([id,name,u])=>{
+    const reading=nutritionReading(entries,id), value=entries.length?reading.value:null;
+    const target=Number.isFinite(goal[id])?goal[id]:null;
+    if(value==null&&target==null)return '';
+    const notes=[value!=null&&reading.missing?'Parcial':'',target!=null?'Meta '+unit(target,u,3):''];
+    const status=notes.filter(Boolean).join(' · ');
+    return `<div data-nutrient="${id}"><dt>${name}</dt><dd><strong>${unit(value,u,3)}</strong>${status?`<small>${status}</small>`:''}</dd></div>`;
+  };
+  const featured=featuredNutrients.map(id=>row(nutrientById.get(id))).join('');
+  const groups=nutrientGroups.map(([title,definitions],index)=>{
+    const rows=definitions.filter(([id])=>!featuredNutrients.includes(id)).map(row).join('');
+    return rows?`<details class="fd-nutrient-group"><summary><span>${index===0?'Grasas y otros':title}</span>${ic('down',16)}</summary><dl>${rows}</dl></details>`:'';
+  }).join('');
+  if(!featured&&!groups)return '';
+  return `<section class="fd-card fd-nutrients" aria-labelledby="food-nutrients-title">
+    <h2 id="food-nutrients-title">Nutrientes</h2>
+    ${featured?`<dl class="fd-nutrient-featured">${featured}</dl>`:''}${groups}</section>`;
+}
 function waterCard(day,goal,key){
   const water=day.water??null, target=goal.water>0?goal.water:null;
   const last=day.waterLast?.after===water?day.waterLast:null;
@@ -188,7 +207,6 @@ export function foodPage(s,ui){
   const day=diary(s,key),goal=nutritionDay(s,key),streak=foodStreak(s,key);
   const readings=Object.fromEntries(essentials.map(([id])=>[id,nutritionReading(day.entries,id)]));
   const incomplete=macros.some(([id])=>readings[id].missing>0);
-  const steps=stepsDay(s,key);
   const actions=ib('food-legend','info','Colores del calendario')+btn('food-streak',num(streak,0),'fire','fd-pill fd-streak',`aria-label="Racha de comida de ${streak} días"`);
   return `<div class="food-layout">${pageHeading('Comida',{actions})}
   ${calendar}
@@ -197,13 +215,7 @@ export function foodPage(s,ui){
   <section class="food-log" aria-labelledby="food-log-title"><div class="panel-title"><h2 id="food-log-title">Comidas del día</h2>${day.entries.length&&key<=today?touchToggle('data-act="food-complete"',!!day.complete,day.complete?'Reabrir día':'Completar día','check','day-check'):''}</div>
     ${dayGroups(day)}</section>
   ${day.entries.length?macroOverview(readings,goal,incomplete):''}
-  <div class="fd-more">
-    <details class="fd-card fd-extra"><summary>${ic('layers',18)}<span>Nutrientes y pasos</span>${ic('down',16)}</summary>
-      <div class="fd-extra-actions">
-      ${btn('food-facts','Otros nutrientes','layers','button')}
-      ${btn('steps-open',steps==null?'Registrar pasos':num(steps,0)+' pasos','train','button',`data-day="${key}"`)}</div>
-    </details>
-  </div>
+  ${nutrientOverview(day.entries,goal)}
   </div>`;
 }
 function nutritionFields(definitions,values={},requireEnergy=false){
@@ -481,11 +493,6 @@ export async function foodAction(act,button,api){
       }).join('');
       api.open('Macros',`<p class="sheet-help">${shortDate(parseDay(key))}</p><dl class="fd-macro-details">${rows}</dl>`);
       return;
-    }
-    case 'food-facts':{
-      const values=sumNutrition(diary(api.state,key).entries), targets=nutritionDay(api.state,key);
-      const known=nutrients.slice(essentials.length).filter(([id])=>Number.isFinite(values[id])||Number.isFinite(targets[id]));
-      api.open('Otros nutrientes',`<p class="sheet-help">${shortDate(parseDay(key))}</p>${known.length?`<dl class="food-facts">${known.map(([id,label,u])=>`<div><dt>${label}</dt><dd>${unit(values[id],u)}${Number.isFinite(targets[id])?`<small>Meta de ${unit(targets[id],u)}</small>`:''}</dd></div>`).join('')}</dl>`:'<p class="form-help">Todavía no hay datos de estos nutrientes.</p>'}`);return;
     }
     case 'food-add':openDirectory(api,key,button.dataset.mealTime);return;
     case 'food-gaps':showNutritionGaps(api,key,button.dataset.nutrient);return;
