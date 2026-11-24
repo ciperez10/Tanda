@@ -1,12 +1,12 @@
 import {newLifts,referenceMet} from './lift-catalog.js';
-import {weekCalendar} from './week-calendar.js';
+import {calendarState,weekCalendar} from './week-calendar.js';
 import {todayRecommendation,pendingWork} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
 import {exerciseHistory,sessionGains,restContext} from './trends.js';
 import {historyPage} from './daily-history.js';
 import { cardioDetails } from './cardio.js';
 import { exerciseMedia } from './exercises.js';
-import { exerciseDef, exerciseEnergy, TYPES, TRACKING, addDays, clock, currentWeight, dayKey, duration, fromKg, fullDate, grouped, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
+import { exerciseDef, exerciseEnergy, TYPES, TRACKING, clock, currentWeight, dayKey, duration, fromKg, fullDate, grouped, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
 import { foodPage } from './food.js';
 import { habitsPage } from './habits.js';
 import { brandMark, btn, calendarDate, emptyState, esc, ib, ic, pageHeading, photo, touchToggle } from './ui.js';
@@ -33,40 +33,38 @@ export function itemList(items, active) {
     ${block.map(x=>{const e=exerciseDef(x); ++index;
       return `<button class="exercise-row" data-act="${active?'jump-exercise':'preview'}" data-id="${x.id}"><span class="row-n">${index}</span>${exerciseMedia(x)}<span class="row-title"><strong>${esc(e.name)}</strong><small>${planSummary(x,active)}</small></span>${ic(active?'right':'edit',17)}</button>`;}).join('')}</div>`).join('');
 }
-function trainingCalendar(history,key,start,today){
+function trainingCalendar(history,dates){
   const trained=new Set(history.map(w=>w.day));
-  return weekCalendar({key,start,today,label:'Calendario de entrenamientos',classes:'training-calendar',
-    actions:['train-prev','train-today','train-next','train-day'],status:day=>({
+  return weekCalendar({...dates,classes:'training-calendar',status:day=>({
       ring:trained.has(day)?'train-checked':'fd-ring-empty',check:trained.has(day),
-      label:trained.has(day)?'entrenamiento registrado':day<=today?'sin entrenamiento registrado':''
+      label:trained.has(day)?'entrenamiento registrado':day<=dates.today?'sin entrenamiento registrado':''
     })});
 }
 function home(s,ui) {
   const a=s.active, plan=a||s.routine, c=counts(plan.items);
-  const today=dayKey(new Date()), key=ui.trainDay||today, date=parseDay(key);
-  const start=ui.trainStart?parseDay(ui.trainStart):addDays(date,-5);
+  const dates=calendarState(ui,'entrenar'), {key,today}=dates;
   const sessions=s.history.filter(w=>w.day===key);
-  const top=pageHeading('Entrenar',{label:calendarDate(date),actions:key!==today?btn('ex-library','Ejercicios','grid'):''});
-  const calendar=trainingCalendar(s.history,key,start,today);
+  const top=pageHeading('Entrenar',{label:calendarDate(parseDay(key))})+trainingCalendar(s.history,dates);
   const records=sessions.map(w=>`<button type="button" class="training-record" data-act="record" data-id="${esc(w.id)}">
     <span class="record-icon">${ic(w.kind==='cardio'?'timer':'train',18)}</span><span><strong>${esc(w.name)}</strong><small>${duration(w.ms)}</small></span>${ic('right',15)}</button>`).join('');
-  const history=`<section class="panel training-history"><div class="panel-title"><h2>Entrenamientos por día</h2>
-    ${btn('go-activity','Actividad','history','button small')}</div>${calendar}
+  const history=`<section class="panel training-history"><div class="panel-title"><h2>Entrenamientos del día</h2>
+    ${btn('go-activity','Actividad','history','button small',`data-day="${key}"`)}</div>
     ${records?'<div class="training-records">'+records+'</div>':'<p class="training-no-records">Sin entrenamientos guardados para este día.</p>'}
-    ${key!==today?btn('train-today','Ver rutina de hoy','calendar','button wide'):''}</section>`;
+    ${key!==today?`<div class="training-day-actions">${btn('train-today','Ver rutina de hoy','calendar')}${btn('ex-library','Ejercicios','grid')}</div>`:''}</section>`;
   if(key!==today)return top+`<div class="narrow">${history}</div>`;
   const muscles=[...new Set(plan.items.flatMap(x=>muscleGroups(exerciseDef(x).muscle)))].filter(group=>group!=='Sin clasificar');
   return `${top}
-    <div class="training-layout"><section class="routine-hero"><div class="hero-top"><span class="hero-tag">${a?(a.ended?'Por guardar':'Sesión en curso'):'Rutina actual'}</span>
+    <div class="training-layout">
+      <div class="training-quick" role="group" aria-label="Accesos rápidos">
+      ${btn('ex-library','Ejercicios','grid','button')}
+      ${btn('cardio-open','Registrar cardio','timer','button')}
+      ${btn('profile-measures','Registrar peso','target','button',`data-day="${today}"`)}</div>
+      <section class="routine-hero"><div class="hero-top"><span class="hero-tag">${a?(a.ended?'Por guardar':'Sesión en curso'):'Rutina actual'}</span>
       ${btn('routines','Mis rutinas','layers','hero-change')}</div><div class="hero-content"><h2>${esc(plan.name)}</h2>
       <div class="hero-meta"><span>${ic('train',17)}${c.count} ${plural(c.count,'ejercicio','ejercicios')}</span><i></i><span>${ic('layers',17)}${c.sets} ${plural(c.sets,'serie','series')}</span></div>
       ${a||c.count?btn(a?'resume':'start',a?(a.ended?'Revisar resumen':'Continuar sesión'):'Iniciar entrenamiento','play','button primary hero-cta')
         :btn('catalog','Añadir primer ejercicio','plus','button primary hero-cta','data-context="routine"')}
       ${a?btn('discard','Cancelar entrenamiento','close','text-danger session-cancel hero-cancel',`data-id="${esc(a.id)}"`):''}</div></section>
-      <div class="training-quick" role="group" aria-label="Accesos rápidos">
-      ${btn('ex-library','Ejercicios','grid','button')}
-      ${btn('cardio-open','Registrar cardio','timer','button')}
-      ${btn('profile-measures','Registrar peso','target','button',`data-day="${today}"`)}</div>
       <section class="panel routine-list"><div class="panel-title"><h2>Ejercicios de la rutina</h2>${!a?.ended && c.count?btn('catalog','Añadir','plus','button small',`data-context="${a?'active':'routine'}"`):''}</div>
       ${c.count?itemList(plan.items,!!a):'<p class="empty compact">Tu rutina está vacía. Añade ejercicios para empezar a entrenar.</p>'}
       ${muscles.length?`<div class="routine-muscles"><h3>Grupos musculares</h3><ul>${muscles.map(group=>'<li>'+esc(group)+'</li>').join('')}</ul></div>`:''}

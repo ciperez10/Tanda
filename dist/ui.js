@@ -46,7 +46,9 @@ export const photo = (code, n = 1) => `./assets/exercises/${Object.hasOwn(openEx
 export const thumb = (code, alt = '') => `<img class="thumb" src="${photo(code)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
 export const touchToggle=(attrs,checked,label,icon,cls)=>`<label class="touch-toggle ${cls}"><input type="checkbox" switch ${attrs} ${checked?'checked':''} aria-label="${esc(label)}"><span aria-hidden="true">${ic(icon)}${cls==='day-check'?' '+esc(label):''}</span></label>`;
 export const cap = s => s.charAt(0).toLocaleUpperCase('es') + s.slice(1);
-export const calendarDate = date => cap(new Intl.DateTimeFormat('es-DO',{weekday:'long',day:'numeric',month:'long'}).format(date));
+const shortCalendar = new Intl.DateTimeFormat('es-DO',{weekday:'long',day:'numeric',month:'long'});
+const fullCalendar = new Intl.DateTimeFormat('es-DO',{dateStyle:'full'});
+export const calendarDate = (date,withYear=false) => cap((withYear?fullCalendar:shortCalendar).format(date));
 
 export function pageHeading(title, {label='', icon='calendar', actions='', before='', className=''} = {}) {
   return `<header class="page-head ${className}"><div class="page-heading">${before}

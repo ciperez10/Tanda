@@ -1,7 +1,9 @@
-import {dayKey,dayNumber,parseDay,addDays,num,currentWeight,fromKg,inKg,weightText} from './model.js';
+import {dayKey,dayNumber,parseDay,addDays,num,currentWeight,decimal,inKg,uid,weightText} from './model.js';
 import {weightChart} from './trends.js';
 import {calibrate} from './adaptive.js';
-import {esc} from './ui.js';
+import {photoBlob} from './db.js';
+import {displayWeight,weightTrend} from './weight.js';
+import {btn,calendarDate,esc,ic} from './ui.js';
 
 const positive = n => Number.isFinite(n) && n > 0;
 const activities = {'1.4':'Principalmente sentado', '1.6':'Habitualmente de pie o caminando', '1.8':'Trabajo físico frecuente'};
@@ -157,7 +159,7 @@ function bmiCard(bmi,p,kg,measured){
     <ul class="bmi-legend">${bands.map(([label,range],i)=>`<li class="bmi-band-${i} ${i===index?'is-current':''}"><i></i><span>${label}</span><small>${range}</small></li>`).join('')}</ul>`:''}
     <details class="credits"><summary>Cómo interpretar el IMC</summary><p>Se calcula dividiendo el peso en kilos por la estatura en metros al cuadrado. Orienta sobre el peso en relación con la estatura. La masa muscular también influye en el resultado. <a href="https://www.cdc.gov/bmi/adult-calculator/bmi-categories.html" target="_blank" rel="noopener">Rangos de IMC para adultos (CDC)</a></p></details></section>`;
 }
-function measures(api,key) {
+function measures(api,key,message='') {
   const s=api.state, p=profileAt(s,key), measured=s.weights?.[key], kg=currentWeight(s,key);
   const unit=s.settings.unit;
   const bmi=bodyMassIndex(kg,p?.heightCm), mean=weightAverage(s.weights,key), t=nutritionDay(s,key);
@@ -165,22 +167,36 @@ function measures(api,key) {
   const next=proposal?calculatedDay(s,key,proposal):null;
   const row=(label,value)=>`<p class="calc-row"><span>${label}</span><b>${value}</b></p>`;
   const energy=n=>Number.isFinite(n)?num(n,0)+' kcal':'Pendiente';
-  const weight=n=>num(fromKg(n,unit),2)+' '+unit;
-  const weighings=Object.entries(s.weights||{}).filter(([date,n])=>date<=key&&positive(n)).sort(([a],[b])=>b.localeCompare(a)).slice(0,8);
-  api.open('Peso e IMC',`<div class="plan-flow"><p class="plan-muted">${dateText(key)}</p>
-    ${kg!=null?`<p class="weight-reading"><strong>${weight(kg)}</strong><small>${measured!=null?'Pesaje del día':'Último peso disponible'}</small></p>`:''}
-    ${key<=today()?`<form><label class="form-line">Pesaje del día (${unit})<input type="number" required min="0.1" step="any" name="weighing" value="${weightText(measured,unit)}"></label><button type="button" class="button primary wide" data-act="profile-weigh" data-day="${key}" data-unit="${unit}">Guardar pesaje</button></form>`:''}
-    ${weighings.length?`<details class="credits"><summary>Pesajes recientes</summary>${weighings.map(([date,n])=>row(dateText(date),weight(n))).join('')}</details>`:''}
+  const weight=n=>displayWeight(n,unit), photo=s.weightPhotos?.[key];
+  const ranges=[['7','7 días'],['30','30 días'],['all','Todo']];
+  const range=api.ui.weightRange||'30';
+  const start=range==='all'?'':dayKey(addDays(parseDay(key),1-Number(range)));
+  api.open('Peso y progreso',`<div class="weight-sheet">
+    ${key<=today()?`<form id="weight-form" class="panel weight-entry">
+      <div class="panel-title"><div><h3>${measured!=null?'Editar pesaje':'Registrar peso'}</h3><p>${calendarDate(parseDay(key),true)}</p></div>${ic('target',22)}</div>
+      <label class="field-label">Peso (${unit})<input inputmode="decimal" required name="weighing" autocomplete="off" value="${weightText(measured,unit)}"></label>
+      <div class="weight-entry-media">${photo?`<img class="weight-entry-thumb" data-photo="${esc(photo)}" alt="Foto adjunta al pesaje">`:''}
+        <label class="button weight-photo-picker">${ic('camera',18)} <span data-weigh-photo>${photo?'Cambiar foto':'Añadir foto (opcional)'}</span>
+        <input type="file" name="weightPhoto" accept="image/*" aria-label="Foto del pesaje"></label></div>
+      ${photo?'<label class="weight-remove-photo"><input type="checkbox" name="removePhoto">Quitar foto al guardar</label>':''}
+      <button type="submit" class="button primary wide" data-act="profile-weigh" data-day="${key}" data-unit="${unit}">${ic('check')} Guardar pesaje</button>
+      ${message?`<p class="weight-saved" role="status">${esc(message)}</p>`:''}
+    </form>`:''}
+    <div class="segmented weight-ranges" role="group" aria-label="Periodo del peso">
+      ${ranges.map(([value,label])=>btn('profile-weight-range',label,'',range===value?'on':'',`data-day="${key}" data-value="${value}" aria-pressed="${range===value}"`)).join('')}</div>
+    ${weightTrend(s,{start,end:key})}
+    ${btn('weight-history','Ver pesajes y fotos','history','button wide',`data-day="${key}"`)}
+    <details class="credits weight-context"><summary>IMC y datos de tu plan</summary>
     ${bmiCard(bmi,p,kg,measured)}
     ${row('Media de los últimos 7 días',mean.count?weight(mean.kg)+' · '+mean.count+' de 7 días':'Sin pesajes')}
-    ${weightChart(s,key,p?.goalKg)}<h3>Cómo se calcula tu día</h3>
+    <h3>Cómo se calcula tu día</h3>
     ${row('Reposo estimado',energy(t.rest))}${row('Sin entrenar, con actividad cotidiana',energy(t.maintenance))}
     ${t.rest!=null?`<details class="credits"><summary>Datos usados para el gasto</summary><p>Mifflin–St Jeor · ${num(kg,2)} kg · ${num(p.heightCm,1)} cm · ${num(p.age)} años · ecuación ${p.sex==='male'?'masculina':'femenina'}.</p>${t.maintenance!=null?`<p>Actividad cotidiana seleccionada · ${activities[p.activity]} · factor ×${num(Number(p.activity),1)}. Para el total de 24 horas se suman las calorías activas registradas.</p>`:''}</details>`:''}
     ${p?.overrides?.kcal?row('Base fijada por ti',energy(t.base)):row(t.deficit<0?'Superávit estimado':'Déficit estimado',energy(Number.isFinite(t.deficit)?Math.abs(t.deficit):null))+row('Meta antes del ejercicio',energy(t.base))}
     ${row('Entrenamiento registrado',energy(t.knownBurn)+(t.burned==null?' · parcial':''))}${row('Meta del día',energy(t.kcal))}
     <p class="plan-muted">${esc(t.reason||'La actividad cotidiana y el gasto del ejercicio son estimaciones. Los pasos se muestran por separado.')}</p>
     ${next && next.base!=null && (p.weightKg!==measured || p.goalKg!==proposal.goalKg)?`<p>Con tu pesaje de hoy, la base estimada sería <b>${energy(next.base)}</b> al día${proposal.goalKg===measured?' para mantener este peso':' hasta la fecha objetivo actual'}.</p><button class="plan-primary" data-act="profile-apply-weight" data-day="${key}">Usar este peso en mi plan</button>`:next?.reason && next.base==null?`<p>${esc(next.reason)}</p>`:''}
-    <button class="button wide" data-act="profile-open">Editar perfil y consultar fuentes</button></div>`);
+    <button class="button wide" data-act="profile-open">Editar perfil y consultar fuentes</button></details></div>`);
 }
 function profileForm(p, next=false) {
   const input=(key,label,attrs='')=>`<label class="form-line">${label}<input name="${key}" type="number" step="any" ${attrs} value="${esc(p[key]??'')}"></label>`;
@@ -199,18 +215,37 @@ function profileForm(p, next=false) {
   <p>Como reparto orientativo usamos 50 % de carbohidratos, 20 % de proteína y 30 % de grasa. La meta de agua bebida y el límite de azúcar total son personales. <a href="https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables/reference-values-macronutrients.html" target="_blank" rel="noopener">Rangos de referencia</a></p></details></form>`;
 }
 export async function profileAction(act,button,api) {
-  if(['profile-measures','profile-weigh','profile-apply-weight'].includes(act)) {
+  if(['profile-measures','profile-weigh','profile-apply-weight','profile-weight-range'].includes(act)) {
     const key=button.dataset.day||today();
+    if(act==='profile-weight-range'&&['7','30','all'].includes(button.dataset.value))api.ui.weightRange=button.dataset.value;
     if(act==='profile-weigh'){
       if(key>today()||!button.form.reportValidity())return true;
-      const {unit}=button.dataset, input=button.form.elements.weighing;
-      const value=input.value, kg=inKg(input.valueAsNumber,unit);
-      if(!positive(kg))return true;
-      await api.change(s=>{
+      const {unit}=button.dataset, form=button.form, input=form.elements.weighing;
+      const value=decimal(input.value);
+      if(!positive(value)){input.focus();api.toast('Escribe un peso mayor que cero.');return true;}
+      const kg=inKg(value,unit), file=form.elements.weightPhoto.files?.[0], remove=form.elements.removePhoto?.checked;
+      let bytes;
+      if(file){
+        try{const photo=await photoBlob(file);bytes=await photo.arrayBuffer();}
+        catch{api.toast('No se pudo abrir la foto. Elige otra imagen.');return true;}
+      }
+      await api.change((s,photos)=>{
         s.weights??={};
-        if(weightText(s.weights[key],unit)!==value)s.weights[key]=kg;
+        if(decimal(weightText(s.weights[key],unit))!==value)s.weights[key]=kg;
+        if(bytes||remove){
+          s.weightPhotos??={};
+          const old=s.weightPhotos[key];
+          if(bytes){
+            const id='weight-'+uid();
+            photos.put(bytes,id);
+            s.weightPhotos[key]=id;
+          }else delete s.weightPhotos[key];
+          if(old)photos.delete(old);
+        }
       });
       api.render();
+      if(form.isConnected&&form.closest('dialog')?.open)measures(api,key,bytes?'Peso y foto guardados.':'Peso guardado.');
+      return true;
     }
     if(act==='profile-apply-weight' && key===today()){
       await persist(api,(p,s)=>{

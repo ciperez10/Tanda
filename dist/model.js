@@ -50,6 +50,10 @@ export function trackingMode(item) {
 export const uid = () => crypto.randomUUID();
 export const num = (n, digits = 1) => new Intl.NumberFormat('es-DO', { maximumFractionDigits: digits }).format(n);
 export const plural = (n, one, many) => n === 1 ? one : many;
+export function decimal(raw) {
+  const val=String(raw).trim().replace(',','.');
+  return /^\d+(?:\.\d*)?$/.test(val) && Number.isFinite(Number(val)) ? Number(val) : null;
+}
 const LB = 0.45359237;
 export const inKg = (value, unit) => unit === 'lbs' ? value * LB : value;
 export const fromKg = (value, unit) => unit === 'lbs' ? value / LB : value;

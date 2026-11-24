@@ -1,4 +1,4 @@
-import { syncExerciseCatalog, CATALOG, ROUTINES, TYPES, addDays, clock, dayKey, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, trackingMode, uid } from './model.js';
+import { syncExerciseCatalog, CATALOG, ROUTINES, TYPES, addDays, clock, dayKey, decimal, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, trackingMode, uid } from './model.js';
 import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } from './db.js';
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
@@ -17,9 +17,12 @@ import { stepsAction } from './steps.js';
 import { btn, esc, ib, photo } from './ui.js';
 import { release } from './version.js';
 import { backupPanel, backupStatusText, createBackups } from './backups.js';
+import { navigateCalendar, selectCalendarDay } from './week-calendar.js';
+import { validHistoryPeriod, validHistoryView } from './daily-history.js';
+import { progressPhotos } from './weight.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
-const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', flash: '' };
+const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', historyPeriod:'week', flash: '' };
 let state, modal, trigger, edits = Promise.resolve(), photoJob, toastTimer, flashTimer;
 let lastDay = ui.day, channel;
 try { channel = new BroadcastChannel('tanda-journal'); } catch {}
@@ -93,10 +96,13 @@ function tick() {
     document.body.classList.toggle('resting',!dock.hidden);
   } else document.body.classList.remove('resting');
   const today=dayKey(new Date());
-  if (today!==lastDay) { if(ui.day===lastDay) ui.day=today; lastDay=today; if(state) render(); }
+  if (today!==lastDay) {
+    if(ui.day===lastDay){ui.day=today;delete ui.habitStart;}
+    lastDay=today;if(state)render();
+  }
 }
 async function attachPhotos() {
-  const imgs=[...app.querySelectorAll('img[data-photo]')];
+  const imgs=[...app.querySelectorAll('img[data-photo]'),...(modal?sheet.querySelectorAll('img[data-photo]'):[])];
   const ids=new Set(imgs.map(el=>el.dataset.photo));
   for (const [id,url] of photoURLs) if (!ids.has(id)) { URL.revokeObjectURL(url); photoURLs.delete(id); }
   for (const img of imgs) {
@@ -139,6 +145,7 @@ function repaintSheet() {
   const routine=sheet.querySelector('#routine-editor');
   if(routine)updateRoutineFields(routine);
   respectHaptics(sheet);
+  attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
 function openSheet(d) {
   if (!sheet.open) trigger=document.activeElement;
@@ -202,10 +209,6 @@ async function editRow(id,set,fn) {
     const row=x.sets.find(t=>t.id===set); if(row) fn(a,x,row);
   });
 }
-const decimal = raw => {
-  const val=String(raw).trim().replace(',','.');
-  return /^\d+(?:\.\d*)?$/.test(val) && Number.isFinite(Number(val)) ? Number(val) : null;
-};
 function redrawDone() { closeSheet(false); render(); }
 function notifyFlash(id) {
   ui.flash=id;
@@ -299,6 +302,19 @@ async function saveRoutineEditor(form) {
 const featureAPI = {get state(){return state;},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
 async function handle(button) {
   const {act,id,set,value,context,day,to}=button.dataset;
+  const calendar=navigateCalendar(ui,act,day);
+  if(calendar){
+    if(act==='history-day')ui.historyPeriod='day';
+    if(calendar==='historial')ui.historyWeightLimit=8;
+    const focused=document.activeElement===button;
+    render();
+    if(focused){
+      const root=app.querySelector('[data-calendar-view="'+calendar+'"]');
+      const control=button.classList.contains('fd-date')?root?.querySelector('.fd-date.selected'):root?.querySelector('[data-act="'+act+'"]');
+      control?.focus({preventScroll:true});
+    }
+    return;
+  }
   const ctx=context || modal?.context || 'routine';
   const item=planFor(state,ctx)?.items.find(x=>x.id===id);
   if(act.startsWith('food-'))return foodAction(act,button,featureAPI);
@@ -628,42 +644,38 @@ async function handle(button) {
       else { closeSheet(false); render(); toast('Esa sesión ya se cerró.'); }
       return;
     }
-    case 'review-week': ui.reviewOffset=Math.max(0,(ui.reviewOffset||0)+Number(value));render();return;
-    case 'review-focus': ui.reviewFocus=value;render();return;
-    case 'go-activity': ui.historyTab='activity';moveTo('historial');return;
-    case 'activity-range':
-      ui.activityDays=Number(value);render();app.querySelector('.activity-ranges .on')?.focus({preventScroll:true});return;
-    case 'history-tab': ui.historyTab=value;render();app.querySelector('.history-heading .on')?.focus({preventScroll:true});return;
+    case 'review-focus': ui.reviewFocus=value;ui.historyWeekOpen=true;render();app.querySelector('.history-week-detail .on')?.focus({preventScroll:true});return;
+    case 'go-activity':
+      if(day)selectCalendarDay(ui,'historial',day);
+      ui.historyTab='activity';ui.historyPeriod=day&&day!==dayKey(new Date())?'day':'week';moveTo('historial');return;
+    case 'history-period':
+      if(validHistoryPeriod(value)){
+        ui.historyPeriod=value;ui.historyPage=0;ui.historyWeightLimit=8;ui.historyWeekOpen=false;
+        render();app.querySelector('.history-period .on')?.focus({preventScroll:true});
+      }
+      return;
+    case 'history-tab':
+      if(validHistoryView(value)){ui.historyTab=value;render();app.querySelector('.view-tabs .on')?.focus({preventScroll:true});}
+      return;
     case 'history-page': ui.historyPage=Math.max(0,Number(button.dataset.page)||0);render();return;
+    case 'history-weight-more': ui.historyWeightLimit=(ui.historyWeightLimit||8)+8;render();return;
+    case 'weight-history':
+      if(day)selectCalendarDay(ui,'historial',day);
+      ui.historyTab='weight';ui.historyPeriod='month';ui.historyWeightLimit=8;moveTo('historial');return;
     case 'history-food-day':
-      ui.foodDay=day;ui.foodStart=dayKey(addDays(parseDay(day),-5));moveTo('comida');return;
-    case 'history-habit-day': ui.habitStart=null;ui.day=day;moveTo('habitos');return;
+      selectCalendarDay(ui,'comida',day);moveTo('comida');return;
+    case 'history-habit-day': selectCalendarDay(ui,'habitos',day);moveTo('habitos');return;
     case 'history-photo': {
-      const record=state.history.find(w=>w.id===id);
-      if(!record?.hasPhoto)return;
+      const record=progressPhotos(state).find(w=>w.id===id);
+      if(!record)return;
       const blob=await readPhoto(id);
       if(!button.isConnected)return;
-      if(!blob){toast('No se encontró la foto de esta sesión.');return;}
+      if(!blob){toast('No se encontró la foto de progreso.');return;}
       const photoUrl=URL.createObjectURL(blob);
       const title=parseDay(record.day).toLocaleDateString('es-DO',{dateStyle:'long'});
       openSheet({kind:'custom',title,photoUrl,html:`<figure class="history-photo-view"><img src="${esc(photoUrl)}" alt="Foto de progreso de ${esc(record.name)}"><figcaption>${esc(record.name)}</figcaption></figure>`});return;
     }
     case 'record': moveTo('registro/'+id);return;
-    case 'train-day': case 'train-prev': case 'train-next': case 'train-today': {
-      const selected=parseDay(ui.trainDay||dayKey(new Date()));
-      const start=ui.trainStart?parseDay(ui.trainStart):addDays(selected,-5);
-      const offset=act==='train-prev'?-7:act==='train-next'?7:0;
-      ui.trainDay=act==='train-today'?undefined:act==='train-day'?day:dayKey(addDays(selected,offset));
-      ui.trainStart=act==='train-today'?undefined:dayKey(addDays(start,offset));
-      render();return;
-    }
-    case 'today': ui.habitStart=null;ui.day=dayKey(new Date());render();return;
-    case 'prev-week':
-    case 'next-week': {
-      const shift=act==='prev-week'?-7:7, start=ui.habitStart?parseDay(ui.habitStart):addDays(parseDay(ui.day),-5);
-      ui.habitStart=dayKey(addDays(start,shift));ui.day=dayKey(addDays(parseDay(ui.day),shift));render();return;
-    }
-    case 'select-day': ui.habitStart??=dayKey(addDays(parseDay(ui.day),-5));ui.day=day;render();return;
     case 'habit-new': openSheet({kind:'habit-editor',day:ui.day});return;
     case 'habit-edit': openSheet({kind:'habit-editor',id,day:day||ui.day});return;
     case 'habit-detail': openSheet({kind:'habit-detail',id,day:day||ui.day});return;
@@ -675,7 +687,7 @@ async function handle(button) {
 }
 document.addEventListener('click',e=>{
   const button=e.target.closest('button[data-act]');
-  if(button?.form&&button.type==='submit'&&button.dataset.act.startsWith('food-'))return;
+  if(button?.form&&button.type==='submit'&&(button.dataset.act.startsWith('food-')||button.dataset.act==='profile-weigh'))return;
   if(button&&!button.disabled&&state) handle(button).catch(saveError);
 });
 async function storeFile(input) {
@@ -710,6 +722,20 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.dataset.field==='calendar-date'){
+    const view=n.dataset.view;
+    if(selectCalendarDay(ui,view,n.value)){
+      if(view==='historial'){ui.historyPeriod='day';ui.historyWeightLimit=8;}
+      render();
+      app.querySelector('[data-calendar-view="'+view+'"] .fd-date.selected')?.focus({preventScroll:true});
+    }
+    return;
+  }
+  if(n.name==='weightPhoto'&&n.form?.id==='weight-form'){
+    const label=n.form.querySelector('[data-weigh-photo]');
+    label.textContent=n.files.length?'Foto lista para guardar':n.form.querySelector('[name="removePhoto"]')?'Cambiar foto':'Añadir foto (opcional)';
+    return;
+  }
   if(n.id==='backup-import'){
     const file=n.files?.[0];
     n.value='';
@@ -726,7 +752,6 @@ document.addEventListener('change',e=>{
   if(n.dataset.field==='photo'){
     photoJob=storeFile(n).catch(saveError).finally(()=>{photoJob=null;});return;
   }
-  if(n.dataset.field==='calendar-date' && /^\d{4}-\d\d-\d\d$/.test(n.value)){ui.habitStart=null;ui.day=n.value;render();return;}
   const form=n.closest('#habit-form');if(!form)return;
   if(n.name==='habit-color')form.querySelector('.habit-preview').style.setProperty('--hc',colors[n.value]);
   if(n.name==='habit-icon')form.querySelector('#preview-icon').textContent=n.value;
@@ -778,10 +803,10 @@ document.addEventListener('submit',e=>{
   if(form.id==='routine-editor')saveRoutineEditor(form).catch(saveError);
   if(form.id==='habit-form')submitHabit(form).catch(saveError);
   if(form.id==='settings-form')submitSettings(form).catch(saveError);
-  const foodSubmit=form.querySelector('button[type="submit"][data-act^="food-"]');
-  if(foodSubmit&&!foodSubmit.disabled&&state){
-    foodSubmit.disabled=true;
-    handle(foodSubmit).catch(saveError).finally(()=>{foodSubmit.disabled=false;});
+  const submit=form.querySelector('button[type="submit"][data-act^="food-"],button[type="submit"][data-act="profile-weigh"]');
+  if(submit&&!submit.disabled&&state){
+    submit.disabled=true;
+    handle(submit).catch(saveError).finally(()=>{submit.disabled=false;});
   }
 });
 async function refresh() {

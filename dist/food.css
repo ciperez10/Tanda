@@ -25,30 +25,6 @@
 .fd-streak { font-variant-numeric: tabular-nums; }
 .fd-streak .ico { width: 17px; color: var(--accent); }
 
-.week-calendar { --fd-ink: var(--text); --fd-sub: var(--muted); }
-.fd-calendar { margin: 12px 0; }
-.fd-week, .fd-week > div { display: flex; align-items: center; }
-.fd-week { justify-content: space-between; gap: 8px; color: var(--fd-sub); font-size: .875rem; font-weight: 600; }
-.fd-week > div { gap: 2px; }
-.fd-week > span { min-width: 0; }
-.fd-week button { margin: 0; min-width: 39px; min-height: 44px; padding: 3px 6px; border: 0; background: transparent; color: var(--fd-ink); }
-.fd-week .ico { width: 15px; }
-.fd-dates { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: 5px; margin-top: 3px; }
-.fd-date { display: grid; place-items: center; gap: 4px; border-radius: 15px; padding: 6px 1px; color: var(--fd-ink); }
-.fd-date small { font-size: .79rem; color: var(--fd-sub); }
-.fd-date b { font-size: .95rem; font-weight: 650; }
-.fd-date.selected { background: var(--accent-surface); outline: 1px solid var(--accent); outline-offset: -1px; }
-.fd-date.selected small { font-weight: 700; color: var(--fd-ink); }
-.fd-date.future:not(.selected) { opacity: .65; }
-.fd-ring { display: inline-grid; place-items: center; flex: none; width: 34px; height: 34px; border: 2px solid #83818a; border-radius: 50%; }
-.fd-ring-green { border-color: #45a56a; }
-.fd-ring-yellow { border-color: #d9a800; }
-.fd-ring-red { border-color: #d55b63; }
-.fd-ring-empty { border: 2px dashed #a8a5af; }
-.fd-ring.fd-ring-partial { border-style: dashed; border-color: #7891b3; }
-.week-calendar .habit-recorded { border-color: var(--accent); }
-.training-calendar .train-checked { position: relative; border-color: var(--accent); }
-.train-checked i { position: absolute; right: -4px; bottom: -3px; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--accent); color: #171717; }
 .fd-legend { padding: 0; margin: 0; list-style: none; }
 .fd-legend li { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
 .fd-legend small, .food-facts dd small { display: block; color: var(--muted); font-size: .875rem; }
@@ -216,14 +192,10 @@
   .food-picker-tools .button { flex-direction: row; gap: 5px; }
 }
 @media (max-width: 380px) {
-  .fd-dates { gap: 2px; }
-  .food-layout .fd-ring { width: 31px; height: 31px; }
   .calorie-grid > div { padding-left: 6px; }
   .food-meal-picker label span { font-size: .8125rem; }
 }
 @media (max-width: 680px) {
-  .food-layout .fd-calendar { margin-block: 8px; }
-  .food-layout .fd-date { padding-block: 5px; }
   .calorie-overview { gap: 8px; }
 }
 @media (max-width: 325px) {

@@ -1,4 +1,4 @@
-import {weekCalendar} from './week-calendar.js';
+import {calendarState,weekCalendar} from './week-calendar.js';
 import {decodeBarcode} from './barcode.js';
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
@@ -56,7 +56,7 @@ function nutrientAmount(entry,id) {
   const scaled=entry.qty*n;
   return Number.isFinite(scaled)?scaled:null;
 }
-function nutritionReading(entries,id) {
+export function nutritionReading(entries,id) {
   let value=0, missing=0;
   for(const entry of entries){
     const n=nutrientAmount(entry,id);
@@ -180,9 +180,8 @@ function energyBalance(day,consumed,goal,sessions){
     }).join('')}</details>`:''}</details>`;
 }
 export function foodPage(s,ui){
-  const today=dayKey(new Date()), key=ui.foodDay||today, d=parseDay(key);
-  const start=ui.foodStart?parseDay(ui.foodStart):addDays(d,-5);
-  const calendar=weekCalendar({key,start,today,label:'Calendario de comidas',actions:['food-prev','food-today','food-next','food-day'],status:k=>{
+  const dates=calendarState(ui,'comida'), {key,today}=dates;
+  const calendar=weekCalendar({...dates,status:k=>{
     const record=diary(s,k), h=record.entries.length&&!record.complete?'partial':foodRing(record.entries,nutritionDay(s,k).kcal);
     return {ring:'fd-ring-'+h,label:ringInfo[h][1]};
   }});
@@ -192,7 +191,7 @@ export function foodPage(s,ui){
   const sessions=(s.history||[]).filter(w=>w.day===key);
   const steps=stepsDay(s,key);
   const actions=ib('food-legend','info','Colores del calendario')+btn('food-streak',num(streak,0),'fire','fd-pill fd-streak',`aria-label="Racha de comida de ${streak} días"`);
-  return `<div class="food-layout">${pageHeading('Comida',{label:calendarDate(d),actions})}
+  return `<div class="food-layout">${pageHeading('Comida',{label:calendarDate(parseDay(key)),actions})}
   ${calendar}
   ${calorieOverview(readings.kcal,goal,sessions,key)}
   <div class="fd-overview-grid">${waterCard(day,goal,key,today)}${macroOverview(readings,goal,key,missing)}</div>
@@ -200,11 +199,11 @@ export function foodPage(s,ui){
     <div class="fd-meal-grid">${dayGroups(day)}</div></section>
   <div class="fd-more">
     ${energyBalance(day,readings.kcal.missing||!day.entries.length?null:readings.kcal.value,goal,sessions)}
-    <details class="fd-card fd-balance"><summary>Nutrientes, pasos y peso</summary>
+    ${btn('profile-measures','Peso y progreso','target','button',`data-day="${key}"`)}
+    <details class="fd-card fd-balance"><summary>Nutrientes y pasos</summary>
       <div class="fd-extra-actions">
       ${btn('food-facts','Todos los nutrientes','layers','button')}
-      ${btn('steps-open',steps==null?'Registrar pasos':num(steps,0)+' pasos','train','button',`data-day="${key}"`)}
-      ${btn('profile-measures','Peso e IMC','list','button',`data-day="${key}"`)}</div>
+      ${btn('steps-open',steps==null?'Registrar pasos':num(steps,0)+' pasos','train','button',`data-day="${key}"`)}</div>
       ${goal.reason?`<p class="form-help">${esc(goal.reason)}</p>`:''}
     </details>
   </div>
@@ -415,12 +414,6 @@ export async function foodAction(act,button,api){
   const key=api.ui.foodDay||dayKey(new Date()),db=library(api.state);
   const kind=button.dataset.kind==='meals'?'meals':'foods';
   switch(act){
-    case 'food-day': case 'food-prev': case 'food-next': case 'food-today':{
-      const start=api.ui.foodStart?parseDay(api.ui.foodStart):addDays(parseDay(key),-5), offset=act==='food-prev'?-7:7;
-      api.ui.foodDay=act==='food-day'?button.dataset.day:act==='food-today'?dayKey(new Date()):dayKey(addDays(parseDay(key),offset));
-      api.ui.foodStart=dayKey(act==='food-today'?addDays(new Date(),-5):act==='food-day'?start:addDays(start,offset));
-      api.render();return;
-    }
     case 'food-complete':{
       const complete=button.checked;
       await changeFood(api,lib=>{const d=makeDay(lib,key);if(key<=dayKey(new Date())&&d.entries.length)d.complete=complete;});

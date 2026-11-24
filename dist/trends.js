@@ -107,35 +107,66 @@ export function weeklyReview(state,end,focus){
   }
   return nutrition+'<h2>Mejor serie por ejercicio</h2>'+performance;
 }
-export function sessionGains(state,workout){
-  const results=[];
-  const items=workout.items||[];
-  const past={...state,history:state.history.filter(w=>w.id!==workout.id && w.ended<=workout.ended)};
-  for(const [i,item] of items.entries()){
+function comparableSets(workout){
+  const rows=new Map();
+  for(const item of workout.items||[]){
     if(trackingMode(item)!=='load-reps')continue;
-    const mode=item.loadMode||'standard';
-    const matches=x=>x.code===item.code && trackingMode(x)==='load-reps' && (x.loadMode||'standard')===mode;
-    if(items.slice(0,i).some(matches))continue;
-    const now=items.filter(matches).flatMap(x=>x.sets.filter(t=>t.done && recorded(t)));
-    const previous=exerciseHistory(past,item.code,mode,'load-reps').filter(r=>r.sets.some(recorded)).at(-1);
-    const old=previous?.sets.filter(recorded);
-    if(!now.length || now.length!==old?.length)continue;
-    const total=sets=>sets.reduce((n,t)=>n+t.reps,0);
-    const delta=total(now)-total(old);
-    let gain='';
-    if(delta>0 && now.every((t,j)=>Math.abs(t.kg-old[j].kg)<1e-5)){
-      gain='+'+delta+' '+plural(delta,'repetición','repeticiones')+' con la misma carga';
-    }else if(mode==='assist' && now.every((t,j)=>t.kg<=old[j].kg && t.reps>=old[j].reps) && now.some((t,j)=>t.kg<old[j].kg)){
-      const loads=sets=>[...new Set(sets.map(t=>loadLabel(t.kg,item.unit)))].join(' / ');
-      gain='Menos asistencia · '+loads(old)+' → '+loads(now);
-    }
-    if(!gain)continue;
-    const list=sets=>sets.map(t=>t.reps).join('/');
-    const reserve=sets=>sets.map(t=>t.rir===4?'4+':t.rir).join('/');
-    const hasReserve=[...now,...old].every(t=>Number.isInteger(t.rir));
-    results.push('<div class="lift-card"><strong>'+esc(item.definition?.name||item.code)+'</strong><p>'+gain+'</p><small>'+shortDate(parseDay(previous.day))+' · '+list(old)+' → '+list(now)+' rep.</small>'+(hasReserve?'<p>En reserva · '+reserve(old)+' → '+reserve(now)+'</p>':'')+'</div>');
+    const sets=(item.sets||[]).filter(set=>set.done!==false&&recorded(set)&&Number.isInteger(set.reps)&&set.reps>0);
+    if(!sets.length)continue;
+    const mode=item.loadMode||'standard', key=item.code+'|'+mode;
+    const row=rows.get(key)||{item,mode,sets:[]};
+    row.sets.push(...sets);
+    rows.set(key,row);
   }
-  return results.length?'<section><h3>Avances de esta sesión</h3>'+results.join('')+'</section>':'';
+  return rows;
+}
+
+function gainText(item,mode,now,old){
+  const total=sets=>sets.reduce((n,set)=>n+set.reps,0);
+  const equivalent=(a,b)=>Math.abs(a-b)<1e-5;
+  const delta=total(now)-total(old);
+  if(delta>0&&now.every((set,i)=>equivalent(set.kg,old[i].kg)))
+    return '+'+delta+' '+plural(delta,'repetición','repeticiones')+' con la misma carga';
+  const sameReps=now.every((set,i)=>set.reps>=old[i].reps);
+  const harderLoad=(set,i)=>!equivalent(set.kg,old[i].kg)&&harder(set.kg,old[i].kg,mode);
+  if(!sameReps||!now.some(harderLoad)||!now.every((set,i)=>equivalent(set.kg,old[i].kg)||harderLoad(set,i)))return '';
+  const loads=sets=>[...new Set(sets.map(set=>loadLabel(set.kg,item.unit)))].join(' / ');
+  return (mode==='assist'?'Menos asistencia':'Más carga')+' · '+loads(old)+' → '+loads(now);
+}
+
+export function strengthChanges(history,start,end){
+  const previous=new Map(), bySession=new Map(), improvements=[];
+  let comparisons=0;
+  const sessions=history.filter(w=>w.day<=end&&w.kind!=='cardio')
+    .slice().sort((a,b)=>a.day.localeCompare(b.day)||(a.ended??0)-(b.ended??0));
+  for(const workout of sessions){
+    for(const [key,{item,mode,sets}] of comparableSets(workout)){
+      const old=previous.get(key);
+      previous.set(key,{day:workout.day,sets});
+      if(workout.day<start||old?.sets.length!==sets.length)continue;
+      comparisons++;
+      const text=gainText(item,mode,sets,old.sets);
+      if(!text)continue;
+      const improvement={workoutId:workout.id,day:workout.day,previousDay:old.day,exercise:item.definition?.name||item.code,
+        text,previous:old.sets,current:sets};
+      improvements.push(improvement);
+      const session=bySession.get(workout.id)||[];
+      session.push(improvement);
+      bySession.set(workout.id,session);
+    }
+  }
+  return {comparisons,improvements,bySession};
+}
+
+export function sessionGains(state,workout){
+  const day=workout.day||dayKey(new Date(workout.ended));
+  const past=state.history.filter(w=>w.id!==workout.id&&w.ended<=workout.ended);
+  const rows=strengthChanges([...past,{...workout,day}],day,day).bySession.get(workout.id)||[];
+  const list=sets=>sets.map(t=>t.reps).join('/');
+  const reserve=sets=>sets.map(t=>t.rir===4?'4+':t.rir).join('/');
+  return rows.length?`<section><h3>Avances de esta sesión</h3>${rows.map(({exercise,text,previousDay,previous,current})=>
+    `<div class="lift-card"><strong>${esc(exercise)}</strong><p>${esc(text)}</p><small>${shortDate(parseDay(previousDay))} · ${list(previous)} → ${list(current)} rep.</small>
+    ${[...previous,...current].every(set=>Number.isInteger(set.rir))?`<p>En reserva · ${reserve(previous)} → ${reserve(current)}</p>`:''}</div>`).join('')}</section>`:'';
 }
 const setLabel=(t,unit)=>t.kg>0?loadLabel(t.kg,unit)+' × '+t.reps:t.reps+' rep.';
 export function latestPerformance(state,item){

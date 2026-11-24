@@ -16,7 +16,7 @@ En **Entrenar**, toca un ejercicio para editar sus series, el descanso y las not
 
 Usa **Iniciar serie** al comenzar el movimiento y **Completar serie** al terminar para medir el tiempo activo. También puedes marcar las series de repeticiones o carga directamente. **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie. **Más** permite reemplazar, reordenar o agrupar ejercicios. En una superserie, Tanda pasa al compañero pendiente antes del descanso.
 
-**Terminar** abre el resumen de las series completadas. Puedes revisar el tiempo activo por ejercicio, anotar las calorías activas de tu reloj o añadir una foto antes de **Guardar entrenamiento**. El dato del reloj sustituye la estimación para esa sesión. El volumen suma la carga externa × las repeticiones de las series que registran ambos datos. **Cancelar entrenamiento** descarta la sesión actual y deja la rutina lista para volver a iniciar, incluso si hay un cronómetro activo. En **Historial → Actividad** puedes revisar las sesiones y las series por músculo y equipo de los últimos 7, 14, 28 o 90 días.
+**Terminar** abre el resumen de las series completadas. Puedes revisar el tiempo activo por ejercicio, anotar las calorías activas de tu reloj o añadir una foto antes de **Guardar entrenamiento**. El dato del reloj sustituye la estimación para esa sesión. El volumen suma la carga externa × las repeticiones de las series que registran ambos datos. **Cancelar entrenamiento** descarta la sesión actual y deja la rutina lista para volver a iniciar, incluso si hay un cronómetro activo. En **Historial → Ejercicio** puedes revisar las sesiones y las series por músculo y equipo para el periodo elegido.
 
 En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
 
@@ -30,11 +30,17 @@ En **Agua**, toca **+250 ml** o **+500 ml** para sumar un vaso o una botella. **
 
 Para registrar gramos, indica cuánto pesa una ración o el peso final de toda la receta. Al crear un alimento puedes fotografiar su tabla nutricional. Revisa la imagen, las líneas reconocidas y las unidades antes de usar los valores seleccionados. El lector y su modelo de español están incluidos en la descarga sin conexión.
 
-Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre el día. **Peso e IMC** muestra los pesajes, la media semanal y el objetivo en una gráfica de cuatro semanas. La media de consumo usa los días confirmados con calorías conocidas. El resumen también indica los días parciales y de gimnasio.
+Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre el día. La media de consumo usa los días confirmados con calorías conocidas.
 
 En **Configurar mi plan**, completa tu perfil, elige el peso objetivo y ajusta el ritmo o la fecha. La vista previa muestra el plazo y la meta calórica estimados. En **Mis objetivos** puedes ajustar las metas de energía, nutrientes y agua. Las sesiones guardadas aportan sus calorías activas conocidas al día en que entrenaste.
 
-Debajo de las comidas puedes abrir el balance energético y **Nutrientes, pasos y peso**. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
+Debajo de las comidas puedes abrir el balance energético, **Peso y progreso** y **Nutrientes y pasos**. Puedes anotar los pasos de una fecha o importar en el dispositivo una exportación XML o ZIP de Salud de Apple. Elige una sola fuente para evitar sumar registros coincidentes de dos dispositivos. [Exportar datos desde Salud](https://support.apple.com/es-es/guide/iphone/iph5ede58c3d/ios)
+
+## Historial y peso
+
+El calendario está arriba en las cuatro pestañas. En **Historial** toca una fecha para ver ese día o elige **Semana**, **Mes** o **Todo**. El resumen reúne el ejercicio, la comida, el balance, los hábitos y los cambios de peso. El balance de un diario parcial es provisional. El balance de un periodo suma los días con diario completo, calorías registradas y gasto estimable. Los avances comparan series normales del mismo ejercicio entre sesiones.
+
+En **Entrenar → Registrar peso** añade tu peso y, si quieres, adjunta una foto al guardar. En **Historial → Peso** puedes consultar cuánto cambió tu peso, desde qué pesaje se hizo la comparación y la gráfica del periodo. Toca un pesaje para editarlo o su foto para verla en grande.
 
 ## Control de hábitos
 
@@ -46,7 +52,7 @@ La confirmación visual respeta el ajuste de movimiento reducido. En iPhone con 
 
 ## Copias de seguridad
 
-Abre Tanda con conexión desde el dispositivo que tiene tus registros. En **Ajustes → Gestionar copias** puedes comprobar la fecha de la última copia o tocar **Guardar copia ahora**. Se copian los entrenamientos, las rutinas, los hábitos, las comidas, el agua, el perfil, las medidas y los archivos del diario. Los cambios hechos sin conexión quedan pendientes hasta que Tanda pueda conectarse.
+Abre Tanda con conexión desde el dispositivo que tiene tus registros. En **Ajustes → Gestionar copias** puedes comprobar la fecha de la última copia o tocar **Guardar copia ahora**. Se copian los entrenamientos, las rutinas, los hábitos, las comidas, el agua, el perfil, los pesajes y sus fotos. Los cambios hechos sin conexión quedan pendientes hasta que Tanda pueda conectarse.
 
 Si en otro navegador o dispositivo abres un diario vacío con la misma cuenta de ChatGPT, Tanda baja la última copia. Cuando hay cambios distintos en dos dispositivos, puedes elegir qué diario usar. Las copias guardadas aparecen por fecha en **Gestionar copias**.
 

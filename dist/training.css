@@ -73,14 +73,17 @@
   padding: 18px;
 }
 
-.training-history .training-calendar {
-  margin: 12px 0 0;
-}
-
 .training-no-records {
   color: var(--muted);
   font-size: .875rem;
   padding-top: 10px;
+}
+
+.training-day-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
 }
 
 .training-records {
@@ -486,14 +489,6 @@
 .activity-view {
   display: grid;
   gap: 14px;
-}
-
-.activity-heading {
-  flex-wrap: wrap;
-}
-
-.activity-ranges button {
-  min-height: 44px;
 }
 
 .activity-metrics,

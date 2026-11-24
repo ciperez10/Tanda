@@ -1,7 +1,6 @@
-import {addDays, clock, dayKey, duration, exerciseDef, fromKg, num, parseDay, plural, shortDate, trackingMode} from './model.js';
+import {addDays, clock, dayKey, dayNumber, duration, exerciseDef, fromKg, num, parseDay, plural, trackingMode} from './model.js';
 import {esc, ic} from './ui.js';
 
-const ranges = [7, 14, 28, 90];
 const normalize = text => text.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const regions = [
   ['Pecho', /pecho|pectoral/],
@@ -64,9 +63,8 @@ function seriesBreakdown(title, rows, max, note = '') {
     <progress aria-hidden="true" value="${n}" max="${max}"></progress></li>`).join('')}</ul>${note ? `<p class="form-help">${note}</p>` : ''}` : '<p class="form-help">Sin series registradas en este periodo.</p>'}</section>`;
 }
 
-export function activityPage(state, span = 7) {
-  const today = dayKey(new Date());
-  const s = activitySummary(state.history, today, span);
+export function activityPage(state,{start,end}) {
+  const s = activitySummary(state.history,end,Math.max(0,dayNumber(end)-dayNumber(start)+1));
   const unit = state.settings.unit;
   const metrics = [
     ['train', 'Sesiones', num(s.sessions, 0)],
@@ -77,8 +75,7 @@ export function activityPage(state, span = 7) {
     ['target', 'Volumen', num(fromKg(s.kg, unit), 1) + ' ' + unit]
   ];
   return `<section class="activity-view" aria-label="Actividad de entrenamiento">
-    <div class="panel-title activity-heading"><div><h2>Tu actividad</h2><p class="form-help">${shortDate(parseDay(s.start))} – ${shortDate(parseDay(today))}</p></div>
-    <div class="segmented activity-ranges" aria-label="Periodo">${ranges.map(n => `<button data-act="activity-range" data-value="${n}" class="${span === n ? 'on' : ''}" aria-pressed="${span === n}">${n} días</button>`).join('')}</div></div>
+    <h2>Tu actividad</h2>
     ${s.sessions ? `<dl class="activity-metrics">${metrics.map(([icon, label, value]) => `<div class="panel"><dt>${ic(icon, 16)} ${label}</dt><dd>${value}</dd></div>`).join('')}</dl>
     ${s.pending ? `<p class="form-help">${s.pending} ${plural(s.pending, 'sesión con calorías pendientes', 'sesiones con calorías pendientes')}.</p>` : ''}
     <div class="activity-groups">${seriesBreakdown('Grupos musculares', s.muscle, s.sets, 'Una serie puede contar para varios grupos.')}${seriesBreakdown('Equipo utilizado', s.equipment, s.sets)}</div>`
