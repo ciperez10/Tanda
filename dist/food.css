@@ -174,6 +174,7 @@
 .food-search-row { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 7px; position: sticky; top: var(--sheet-header,0); z-index: 2; padding: 4px 0; background: var(--sheet); }
 .food-search-row .search-field { position: static; min-height: 46px; }
 .food-search-row .icon-btn { width: 46px; height: 46px; }
+.food-scan-button { min-height: 46px; }
 .food-picker-tools { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; margin: 7px 0 10px; }
 .food-picker-tools .button { flex-direction: column; min-height: 55px; gap: 3px; padding: 5px 4px; font-size: .875rem; text-align: center; }
 .food-picker-tools .button:first-child .ico { color: var(--accent); }
@@ -182,11 +183,18 @@
 .food-inputs, .food-facts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px 12px; }
 .food-inputs .field-label { margin: 5px 0; }
 #food-editor h3, #food-entry-nutrients h3 { margin-top: 12px; }
-#food-editor #label-tools h3 { margin-top: 0; }
 #food-entry-nutrients h3 + .sheet-help { margin: 4px 0 8px; }
 #food-editor details, #food-portion details { margin-block: 10px; }
 #food-editor [type="submit"], #food-portion [type="submit"], #food-quick-form [type="submit"], #food-entry-nutrients [type="submit"] { margin-top: 12px; }
 .food-label-tools summary .ico { margin-right: 3px; }
+.food-scan-options { display: grid; gap: 10px; }
+.food-scan-card { border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--panel); padding: 13px; }
+.food-scan-card h3 { display: flex; align-items: center; gap: 7px; }
+.food-scan-card h3 .ico { color: var(--accent); }
+.food-scan-card .food-commands { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 6px; }
+.food-scan-card .progress-photo { min-height: 44px; margin: 0; }
+.food-scan-card .progress-photo span { gap: 6px; padding: 7px; font-size: .875rem; line-height: 1.2; }
+.food-scan-card .field-label { margin-top: 9px; }
 .food-facts { margin: 12px 0; }
 .food-facts div { border-bottom: 1px solid var(--line); padding: 6px 0; }
 .food-facts dt { font-size: .875rem; color: var(--muted); }

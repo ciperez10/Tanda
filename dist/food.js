@@ -1,20 +1,21 @@
 import {calendarState,weekCalendar} from './week-calendar.js';
-import {decodeBarcode} from './barcode.js';
+import {decodeBarcode,isGTIN,lookupProductName,maxQRLength,productCode,sameBarcode} from './barcode.js';
 import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
 import {stepsDay} from './steps.js';
 import {btn, ib, esc, ic, pageHeading, touchToggle} from './ui.js';
 import {nutritionDay} from './profile.js';
 import {dayBalanceReading,energyDifference,estimatedExpenditure} from './day-energy.js';
-import {labelControls,scanLabelIntoForm} from './label-ocr.js';
+import {labelControls,prepareFoodPhoto,scanLabelIntoForm} from './label-ocr.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
 export {gramsPerServing};
 
 export const nutrients = [
   ['kcal','Calorías','kcal'], ['protein','Proteína','g'], ['carbs','Carbohidratos','g'],
   ['fat','Grasa total','g'], ['saturated','Grasa saturada','g'], ['trans','Grasas trans','g'],
-  ['cholesterol','Colesterol','mg'], ['sodium','Sodio','mg'], ['sugar','Azúcar','g'],
-  ['fiber','Fibra','g'], ['vitA','Vitamina A','µg RAE'], ['vitC','Vitamina C','mg'],
-  ['calcium','Calcio','mg'], ['iron','Hierro','mg']
+  ['cholesterol','Colesterol','mg'], ['sodium','Sodio','mg'], ['sugar','Azúcar total','g'],
+  ['addedSugar','Azúcares añadidos','g'], ['fiber','Fibra','g'], ['vitA','Vitamina A','µg RAE'],
+  ['vitC','Vitamina C','mg'], ['vitD','Vitamina D','µg'], ['calcium','Calcio','mg'], ['iron','Hierro','mg'],
+  ['potassium','Potasio','mg']
 ];
 const essentials = nutrients.slice(0,4);
 const macros = essentials.slice(1);
@@ -206,14 +207,16 @@ function nutritionFields(definitions,values={},requireEnergy=false){
   return `<div class="food-inputs">${definitions.map(([id,label,u])=>field(id,label+' ('+u+')',values?.[id]??'',
     'inputmode="decimal" '+(id==='kcal'&&requireEnergy?'required':''))).join('')}</div>`;
 }
-function foodForm(barcode='',f={}){
+function foodForm(f={},showLabel=false){
   return `<form id="food-editor" data-id="${esc(f.id||'')}">
-   <details class="credits food-label-tools"><summary>${ic('camera',16)} Leer etiqueta con una foto</summary>${labelControls()}</details>
+   <details class="credits food-label-tools" ${showLabel?'open':''}><summary>${ic('camera',16)} Leer tabla nutricional</summary>${labelControls()}</details>
    ${field('name','Nombre del alimento',f.name||'','maxlength="100" required')}
+   ${!f.id&&isGTIN(f.barcode)?btn('food-lookup-name','Buscar nombre en Open Food Facts','search','button small')+'<p class="form-help" role="status" data-product-name-status></p>':''}
    ${basisFields(f)}
    <h3>Valores para esa cantidad</h3>${nutritionFields(essentials,f.nutrients,true)}
    <details class="credits"><summary>Más nutrientes</summary>${nutritionFields(nutrients.slice(4),f.nutrients)}</details>
-   <details class="credits" ${barcode?'open':''}><summary>Datos del envase</summary>${field('pack','Número de raciones en el envase',f.pack??'','inputmode="decimal"')}${field('barcode','Código de barras',f.barcode||barcode,'inputmode="numeric" maxlength="32"')}</details>
+   <details class="credits"><summary>Datos del envase</summary>${field('pack','Número de raciones en el envase',f.pack??'','inputmode="decimal"')}${field('barcode','Código de barras',f.barcode||'','inputmode="numeric" maxlength="32"')}
+   ${f.qr?field('qr','Código QR asociado',f.qr,`maxlength="${maxQRLength}"`):''}</details>
    ${submit('save',f.id?'Guardar alimento':'Guardar y elegir porción')}</form>`;
 }
 function quickFoodForm(time){
@@ -236,7 +239,7 @@ function recentFoods(s,key){
 function libraryRows(items,kind,recent){
   const order=new Map([...recent.keys()].map((id,i)=>[id,i]));
   return [...items].sort((a,b)=>(order.get(a.id)??Infinity)-(order.get(b.id)??Infinity)||a.name.localeCompare(b.name,'es'))
-    .map(f=>`<div class="food-library-line" data-food-search="${esc(f.name+' '+(f.barcode||''))}">
+    .map(f=>`<div class="food-library-line" data-food-search="${esc([f.name,f.barcode,f.qr].filter(Boolean).join(' '))}">
       <button type="button" class="food-row" data-act="food-portion" data-id="${esc(f.id)}" data-kind="${kind}"><span><strong>${esc(f.name)}</strong><small>${esc(f.serving||'1 ración')} · ${unit(f.nutrients?.kcal,'kcal')}</small></span>${ic('plus',18)}</button>
       ${ib('food-edit-source','edit','Editar '+f.name,`data-kind="${kind}" data-id="${esc(f.id)}"`)}
       </div>`).join('');
@@ -249,7 +252,7 @@ function openDirectory(api,key,time){
   api.open('Añadir comida',`<div class="food-picker">
     <fieldset class="food-meal-picker"><legend>Registrar en <small>${day}</small></legend><div>${options}</div></fieldset>
     <div class="food-search-row"><label class="search-field">${ic('search')}<input type="search" id="food-search" placeholder="Buscar alimento" aria-label="Buscar en mi biblioteca"></label>
-    ${ib('food-scan','camera','Escanear código de barras')}</div>
+    ${btn('food-scan','Escanear','camera','button small food-scan-button')}</div>
     <div class="food-commands food-picker-tools">
       ${action('new','Crear alimento','plus')}${action('quick','Registro rápido','play')}${action('recipe','Combinación','layers')}
     </div>
@@ -382,26 +385,64 @@ async function scanImage(file){
     });
     await decoderLoading;
   }
-  const url=URL.createObjectURL(file);
-  try{
-    const image=new Image();image.src=url;await image.decode();
-    const scale=Math.min(1,2400/Math.max(image.naturalWidth,image.naturalHeight));
-    const canvas=document.createElement('canvas');
-    const w=canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
-    const h=canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
-    const ctx=canvas.getContext('2d');
-    ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);ctx.drawImage(image,0,0,w,h);
-    const rgba=ctx.getImageData(0,0,w,h).data,gray=new Uint8ClampedArray(w*h);
-    for(let i=0;i<gray.length;i++)gray[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])/4;
-    return decodeBarcode(window.ZXing,gray,w,h);
-  }finally{URL.revokeObjectURL(url);}
+  const canvas=await prepareFoodPhoto(file,2400,1), {width,height}=canvas;
+  const rgba=canvas.getContext('2d').getImageData(0,0,width,height).data;
+  const gray=new Uint8ClampedArray(width*height);
+  for(let i=0;i<gray.length;i++)gray[i]=(rgba[i*4]+2*rgba[i*4+1]+rgba[i*4+2])/4;
+  return decodeBarcode(window.ZXing,gray,width,height);
 }
-function lookup(code,api,key){
-  const barcode=code.trim();
-  if(!/^\d{6,32}$/.test(barcode)){api.toast('Introduce el código numérico del envase.');return;}
-  const food=library(api.state).foods.find(f=>f.barcode===barcode);
+function openScanner(api){
+  api.open('Escanear alimento',`<div class="food-scan-options">
+    <section class="food-scan-card"><h3>${ic('list',18)} Tabla nutricional</h3>
+      <p class="form-help">Lee la porción, las calorías y los nutrientes de la etiqueta.</p>
+      <div class="food-commands">${btn('food-scan-label','Tomar foto','camera','button small','data-source="camera"')}
+      ${btn('food-scan-label','Elegir imagen','photo','button small','data-source="library"')}</div></section>
+    <section class="food-scan-card"><h3>${ic('grid',18)} Código de barras o QR</h3>
+      <p class="form-help">Encuadra el código completo para buscar un alimento en tu biblioteca.</p>
+      <div class="food-commands"><label class="progress-photo"><span>${ic('camera',18)} Foto del código</span><input id="food-scan-file" type="file" accept="image/*" capture="environment"></label>
+      <label class="progress-photo"><span>${ic('photo',18)} Imagen del código</span><input id="food-scan-gallery" type="file" accept="image/*"></label></div>
+      <p id="food-scan-result" role="status" class="form-help"></p>
+      <form id="food-code">${field('code','Número del código o enlace QR','','autocapitalize="off" autocomplete="off" spellcheck="false" maxlength="'+maxQRLength+'" required')}
+      ${submit('lookup','Buscar producto')}</form></section></div>`);
+  const camera=document.getElementById('food-scan-file'), gallery=document.getElementById('food-scan-gallery');
+  const status=document.getElementById('food-scan-result'), code=document.querySelector('#food-code [name="code"]');
+  const search=code.form.querySelector('[type="submit"]');
+  camera.onchange=gallery.onchange=async event=>{
+    const picker=event.currentTarget, file=picker.files[0];
+    if(!file)return;
+    code.value='';delete code.dataset.scanned;
+    camera.disabled=gallery.disabled=search.disabled=true;status.textContent='Leyendo código…';
+    try{
+      const id=productCode(await scanImage(file),true);
+      if(!id)throw new Error('Código ilegible');
+      if(!status.isConnected)return;
+      code.value=code.dataset.scanned=id.barcode||id.qr;
+      status.textContent=id.barcode?'Código de producto leído. Toca Buscar producto.':'QR leído. Puedes vincularlo al alimento para encontrarlo en el próximo escaneo.';
+    }catch{status.textContent='No se pudo leer. Prueba otra imagen o escribe el número del envase.';}
+    finally{picker.value='';camera.disabled=gallery.disabled=search.disabled=false;}
+  };
+}
+function lookup(field,api,key){
+  const id=productCode(field.value,field.value===field.dataset.scanned);
+  if(!id){api.toast('Escanea el código o introduce el número o enlace del envase.');return;}
+  const food=library(api.state).foods.find(f=>sameBarcode(f.barcode,id.barcode)||(id.qr&&f.qr===id.qr));
   if(food){api.open(food.name,portion(food,'foods',api.ui.mealTime,null,recentFoods(api.state,key).get(food.id)));return;}
-  api.open('Alimento nuevo',`<p class="sheet-help">El código ${esc(barcode)} aún no está en tu biblioteca. Añade los valores de la etiqueta.</p>`+foodForm(barcode));
+  const message=id.barcode?'Código '+id.barcode+' listo para guardar con el alimento.':'QR listo para guardar con el alimento.';
+  api.open('Alimento nuevo',`<p class="sheet-help">${esc(message)}</p>`+foodForm(id,true));
+}
+async function fillProductName(button){
+  const form=button.form, {barcode,name}=form.elements, code=barcode.value.trim(), before=name.value;
+  const status=form.querySelector('[data-product-name-status]');
+  button.disabled=true;status.textContent='Buscando en Open Food Facts…';
+  try{
+    const result=await lookupProductName(code);
+    if(!form.isConnected)return;
+    if(result&&barcode.value.trim()===code&&name.value===before){
+      name.value=result;
+      status.textContent='Nombre encontrado. Confírmalo con el envase y lee la tabla nutricional.';
+    }else status.textContent=result?'Nombre en el catálogo: '+result:'No hay un nombre para ese código. Puedes escribirlo y leer la tabla.';
+  }catch{status.textContent='El catálogo no está disponible. Puedes escribir el nombre y leer la tabla.';}
+  finally{button.disabled=false;}
 }
 export async function foodAction(act,button,api){
   const key=api.ui.foodDay||dayKey(new Date()),db=library(api.state);
@@ -450,6 +491,13 @@ export async function foodAction(act,button,api){
       api.close();api.toast(found?'Valores del diario guardados.':'Este alimento ya no está en el diario.');return;
     }
     case 'food-label':scanLabelIntoForm(button,nutrients);return;
+    case 'food-scan-label':{
+      const source=button.dataset.source==='camera'?'camera':'library';
+      api.open('Alimento nuevo',foodForm({},true));
+      scanLabelIntoForm(document.querySelector(`#food-editor [data-act="food-label"][data-source="${source}"]`),nutrients);
+      return;
+    }
+    case 'food-lookup-name':await fillProductName(button);return;
     case 'food-new':api.open('Nuevo alimento',foodForm());return;
     case 'food-quick':api.open('Registro rápido',quickFoodForm(api.ui.mealTime));return;
     case 'food-quick-save':{
@@ -471,19 +519,19 @@ export async function foodAction(act,button,api){
       return;
     }
     case 'food-edit-source':{
-      const f=db[kind].find(x=>x.id===button.dataset.id);if(f)api.open(kind==='meals'?'Editar combinación':'Editar alimento',kind==='meals'?recipe(db,f):foodForm('',f));return;
+      const f=db[kind].find(x=>x.id===button.dataset.id);if(f)api.open(kind==='meals'?'Editar combinación':'Editar alimento',kind==='meals'?recipe(db,f):foodForm(f));return;
     }
     case 'food-save':{
       const data=readForm('food-editor');if(!data)return;
       const editId=document.getElementById('food-editor').dataset.id, old=db.foods.find(f=>f.id===editId);
       const basis=readBasis(data,old||{});
-      const name=data.get('name').trim(), barcode=data.get('barcode').trim(), pack=numberValue(data.get('pack'));
-      if(!name||!basis||(pack!==null&&!validate(pack,true))||(barcode&&!/^\d{6,32}$/.test(barcode))){api.toast('Revisa el nombre, la cantidad de referencia y los datos del envase.');return;}
+      const name=data.get('name').trim(), barcode=data.get('barcode').trim(), qr=String(data.get('qr')??'').trim(), pack=numberValue(data.get('pack'));
+      if(!name||!basis||(pack!==null&&!validate(pack,true))||(barcode&&!/^\d{6,32}$/.test(barcode))||(qr&&productCode(qr,true)?.qr!==qr)){api.toast('Revisa el nombre, la cantidad de referencia y los datos del envase.');return;}
       const values=readNutrients(data,nutrients,true,api);if(!values)return;
-      const food={...old,...basis,id:editId||uid(),name,barcode,pack,nutrients:values};
+      const food={...old,...basis,id:editId||uid(),name,barcode,qr,pack,nutrients:values};
       let duplicate=false;
       await changeFood(api,lib=>{
-        duplicate=!!barcode&&lib.foods.some(f=>f.id!==food.id&&f.barcode===barcode);
+        duplicate=lib.foods.some(f=>f.id!==food.id&&(sameBarcode(f.barcode,barcode)||(qr&&f.qr===qr)));
         if(!duplicate){if(editId)lib.foods=lib.foods.map(f=>f.id===editId?food:f);else lib.foods.push(food);}
       });
       if(duplicate){api.toast('Ya hay un alimento con ese código. Búscalo en tu biblioteca.');return;}
@@ -530,19 +578,8 @@ export async function foodAction(act,button,api){
       const meal={id:editId||uid(),measureUnit,measureAmount,grams:measureUnit==='grams'?measureAmount:null,name,yield:yieldCount,serving,parts:parts.map(({id,name,qty})=>({id,name,qty})),nutrients:values};
       await changeFood(api,lib=>{if(editId)lib.meals=lib.meals.map(m=>m.id===editId?meal:m);else lib.meals.push(meal);});api.render();api.open(name,portion(meal,'meals',api.ui.mealTime));return;
     }
-    case 'food-scan':{
-      api.open('Escanear alimento',`<p class="sheet-help">Fotografía el código de barras completo y enfocado. Se buscará en tus alimentos guardados.</p><label class="progress-photo"><span>${ic('camera')} Fotografiar código</span><input id="food-scan-file" type="file" accept="image/*" capture="environment"></label><label class="progress-photo"><span>${ic('photo')} Elegir foto guardada</span><input id="food-scan-gallery" type="file" accept="image/*"></label><p id="food-scan-result" role="status" class="form-help"></p><form id="food-code">${field('code','Escribir código de barras','','inputmode="numeric" required')}${submit('lookup','Buscar código')}</form>`);
-      const input=document.getElementById('food-scan-file'),result=document.getElementById('food-scan-result');
-      const gallery=document.getElementById('food-scan-gallery'),digits=document.querySelector('#food-code [name="code"]');
-      input.onchange=gallery.onchange=async event=>{
-        const picker=event.currentTarget,file=picker.files[0];
-        if(!file)return;digits.value='';input.disabled=gallery.disabled=true;result.textContent='Leyendo código…';
-        try{const code=await scanImage(file);if(result.isConnected){digits.value=code;result.textContent='Compara estos números con el envase y toca Buscar código.';}}
-        catch{result.textContent='No se pudo leer. Prueba otra foto o escribe los números del código.';}
-        picker.value='';input.disabled=gallery.disabled=false;
-      };return;
-    }
-    case 'food-lookup':{const data=readForm('food-code');if(data)lookup(data.get('code'),api,key);return;}
+    case 'food-scan':openScanner(api);return;
+    case 'food-lookup':if(readForm('food-code'))lookup(button.form.elements.code,api,key);return;
     case 'food-water':case 'food-water-total':openWater(api,key,act==='food-water-total');return;
     case 'food-water-add':case 'food-water-undo':{
       const {day,id}=button.dataset, ml=Number(button.dataset.ml);

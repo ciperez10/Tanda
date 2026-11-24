@@ -32,11 +32,13 @@ En **Registrar cardio**, elige **Caminadora** para anotar los minutos, la distan
 
 En **Comida**, toca una fecha para consultar las calorías registradas, las del ejercicio y cuánto queda de tus metas de calorías y macros. **Completar macros** abre los alimentos del día a los que les faltan datos. Los valores que añadas se guardan en ese registro del diario.
 
-Con **Añadir comida**, elige Desayuno, Almuerzo, Cena o Merienda y busca en tu biblioteca. Tanda sugiere la última porción cuando la medida sigue disponible y recalcula sus calorías y macros a medida que cambias la cantidad. También puedes escanear un código guardado, crear un alimento, registrar una combinación o usar **Registro rápido** para introducir las calorías de una comida directamente en el diario.
+Con **Añadir comida**, elige Desayuno, Almuerzo, Cena o Merienda y busca en tu biblioteca. Tanda sugiere la última porción cuando la medida sigue disponible y recalcula sus calorías y macros a medida que cambias la cantidad. Usa **Escanear** para leer un código de barras, un QR o la tabla nutricional del producto. También puedes crear un alimento, registrar una combinación o usar **Registro rápido**.
 
 En **Agua**, toca **+250 ml** o **+500 ml** para sumar un vaso o una botella. **Otra cantidad** añade los mililitros que escribas, **Deshacer** revierte la última suma y **Editar total** corrige lo registrado para esa fecha. Toca la meta de agua para abrir su ajuste.
 
-Para registrar gramos, indica cuánto pesa una ración o el peso final de toda la receta. Al crear un alimento puedes fotografiar su tabla nutricional. Revisa la imagen, las líneas reconocidas y las unidades antes de usar los valores seleccionados. El lector y su modelo de español están incluidos en la descarga sin conexión.
+En **Escanear → Tabla nutricional**, toma una foto o elige una de tu galería. Revisa las cantidades y la medida de la porción antes de usar los valores seleccionados. El lector de español e inglés está incluido en la descarga sin conexión. Si el código es nuevo, puedes guardarlo junto con los valores de la foto. Cuando el envase tiene un código de producto válido, **Buscar nombre en Open Food Facts** consulta el nombre con conexión. [Open Food Facts](https://world.openfoodfacts.org/)
+
+Puedes vincular a un alimento los QR con enlaces de la marca. Si el QR incluye un GTIN, Tanda lo usa para buscar el producto en tu biblioteca, igual que con el código de barras.
 
 Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre el día. La media de consumo usa los días confirmados con calorías conocidas.
 
@@ -77,3 +79,4 @@ La carpeta `dist` contiene la aplicación web y se puede servir desde un alojami
 - El peso muerto rumano incluye fotogramas de una demostración de Capt. Matthew Holfinger, USMC. [DVIDS](https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift)
 - La sentadilla goblet muestra dos posiciones ilustradas. [Exercise data by RepDB (repdb.co)](https://repdb.co/)
 - La tipografía Barlow Condensed se distribuye con [su licencia OFL](dist/assets/barlow-license.txt).
+- El lector nutricional usa Tesseract y modelos `tessdata_fast`. [Licencia de los modelos](dist/assets/label-ocr/LICENSE-modelo.txt) · [Modelo de inglés](https://github.com/tesseract-ocr/tessdata_fast/blob/87416418657359cb625c412a48b6e1d6d41c29bd/eng.traineddata)

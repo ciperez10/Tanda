@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "64d9f7a5c60cdb";
+const CACHE = PREFIX + "5e2ba57e09725b";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;
@@ -111,6 +111,7 @@ const FILES = [
   "./assets/label-ocr/LICENSE-core.txt",
   "./assets/label-ocr/LICENSE-js.txt",
   "./assets/label-ocr/LICENSE-modelo.txt",
+  "./assets/label-ocr/eng.traineddata",
   "./assets/label-ocr/spa.traineddata",
   "./assets/label-ocr/tesseract-core-lstm.wasm.js",
   "./assets/label-ocr/tesseract.min.js",
