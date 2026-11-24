@@ -4,7 +4,7 @@ import { addDays, dayKey, finishSession, fromKg, grouped, inKg, initialState, mo
 import { addRule, due, habitStreak, markedDays, newHabit, succeeded, toggleHabit } from './dist/habits.js';
 import { foodRing } from './dist/food.js';
 import { bodyMassIndex, nutritionDay, weightAverage } from './dist/profile.js';
-import { reviewWeeks, exerciseHistory, exerciseProgress } from './dist/trends.js';
+import { reviewWeeks, exerciseHistory, strengthGoalDay } from './dist/trends.js';
 import { gramsPerServing } from './dist/food.js';
 
 test('la revisión incluye solo días confirmados en la media y cada fecha de gimnasio una vez',()=>{
@@ -29,8 +29,8 @@ test('la meta de fuerza exige peso y repeticiones en la misma serie',()=>{
   const w=(day,sets)=>({day,ended:Date.parse(day),items:[{code:'a',sets}]});
   s.history=[w('2026-11-23',[{kg:20,reps:10}]),w('2026-11-22',[{kg:30,reps:5},{kg:10,reps:10}])];
   assert.deepEqual(exerciseHistory(s,'a').map(r=>r.volume),[250,200]);
-  assert.match(exerciseProgress(s,'a'),/Alcanzada/);
-  s.history.shift();assert.match(exerciseProgress(s,'a'),/Pendiente/);
+  assert.equal(strengthGoalDay(s,'a'),'2026-11-23');
+  s.history.shift();assert.equal(strengthGoalDay(s,'a'),null);
 });
 
 test('IMC y media semanal solo usan medidas disponibles al día seleccionado',()=>{

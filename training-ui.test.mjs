@@ -8,7 +8,7 @@ import {release} from './dist/version.js';
 import {page} from './dist/views.js';
 import {adjustedTime,editRecordedWorkout} from './dist/record-editor.js';
 
-const ui = {offline:'ready', frame:1};
+const ui = {offline:'ready'};
 
 test('Ajustes abre durante una sesión y muestra la versión y la opción de cancelación', () => {
   const state = initialState();
@@ -18,6 +18,28 @@ test('Ajustes abre durante una sesión y muestra la versión y la opción de can
   assert.ok(html.includes('Versión ' + release.version));
   assert.match(html, /Lista sin conexión/);
   assert.ok(html.includes('data-act="discard" data-id="' + state.active.id + '"'));
+});
+
+test('las estadísticas tienen dos pestañas y las preferencias se abren desde los ajustes del ejercicio',()=>{
+  const state=initialState();
+  const item=state.routine.items[0], code=item.code;
+  state.strengthGoals={[code]:{kg:25,reps:10}};
+  for(const tab of ['summary','history']){
+    const stats=sheetContent(state,{kind:'exercise-stats',code,tab,period:'month'},ui);
+    const values=[...stats.matchAll(/data-act="exercise-stats-tab" data-value="([^"]+)"/g)].map(match=>match[1]);
+    assert.deepEqual(values,['summary','history']);
+    assert.doesNotMatch(stats,/Guía|Objetivo y equipo|Meta de fuerza|strength-save|exercise-preferences/);
+  }
+  const routine=sheetContent(state,{kind:'preview',context:'routine',id:item.id},ui);
+  assert.doesNotMatch(routine,/<summary>.*[Tt]écnica/);
+  startSession(state);
+  const settings=sheetContent(state,{kind:'more',context:'active',id:state.active.items[0].id},ui);
+  assert.match(settings,/data-act="exercise-preferences"/);
+  assert.doesNotMatch(settings,/<summary>.*[Tt]écnica/);
+  const preferences=sheetContent(state,{kind:'exercise-preferences',code},ui);
+  assert.match(preferences,/name="loadMode"/);
+  assert.match(preferences,/data-act="strength-save"/);
+  assert.match(preferences,/Meta pendiente/);
 });
 
 test('la revisión de configuración compara valores y conserva conflictos reales de las series', () => {

@@ -10,9 +10,9 @@ Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda
 
 ## Registrar una sesión
 
-En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés y filtrar por músculo y equipo. Las fichas de Free Exercise DB conservan sus nombres e instrucciones originales. Sus fotos se descargan al consultarlas y Tanda guarda las últimas que se abrieron.
+En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés y filtrar por músculo y equipo. Las fotos del catálogo se descargan al consultarlas y Tanda guarda las últimas que se abrieron.
 
-En **Entrenar**, toca un ejercicio para moverlo con **Subir** o **Bajar** y editar sus series y notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Durante el entrenamiento, toca **Cambiar ejercicio** para elegir otro o añadir uno. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs. **Última sesión** muestra la fecha y la última serie registrada para ese ejercicio.
+En **Entrenar**, toca un ejercicio para moverlo con **Subir** o **Bajar** y editar sus series y notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Durante el entrenamiento, toca **Cambiar ejercicio** para elegir otro o añadir uno. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs. **Última sesión** muestra la fecha, el número de series y la última serie registrada. Cuando hay una sugerencia, puedes aplicarla a la rutina o usarla para las series pendientes del entrenamiento en curso.
 
 La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Las series de carga o repeticiones también se pueden marcar directamente. En **Ajustes**, **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie.
 
@@ -24,7 +24,7 @@ Para hacer varias tandas dentro de una sola serie, abre **Series por bloques** d
 
 Abre una sesión guardada en **Historial** y toca **Editar entrenamiento** para corregir la duración total o añadir ejercicios que ya hiciste. Puedes indicar cuánto descansaste o usar las pausas de la rutina. Tanda reparte el tiempo activo estimado entre las series y actualiza las calorías calculadas. Las calorías que anotaste se conservan.
 
-En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En **Ejercicios**, toca el icono de gráfica para abrir las estadísticas. Filtra por periodo o cambia entre peso, volumen, repeticiones y las demás estadísticas disponibles. **Historial** muestra las series de cada sesión. **Objetivo y equipo** permite fijar una meta de carga y repeticiones.
+En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En **Ejercicios**, toca el icono de gráfica para abrir **Estadísticas** e **Historial**. Filtra por periodo o cambia entre peso, volumen, repeticiones y las demás estadísticas disponibles. Puedes fijar una meta de carga y repeticiones en **Preferencias de entrenamiento**, dentro de **Ajustes** del ejercicio durante la sesión o en **Más** al configurar la rutina.
 
 En **Registrar cardio**, elige **Caminadora** para anotar los minutos, la distancia en kilómetros, las calorías activas y la inclinación en porcentaje o la elevación acumulada en metros. Las calorías que introduzcas se suman al día de la sesión.
 

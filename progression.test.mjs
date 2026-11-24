@@ -53,9 +53,13 @@ test('la última sesión resume la última serie y muestra solo sugerencias apli
   const html=sessionGuidance(state(three(20),[set(10,6,'warm'),...three(20)]),active);
   assert.match(html,/Última sesión/);
   assert.match(html,/<dt>Series<\/dt><dd>4<\/dd>/);
-  assert.match(html,/<dt>Última serie<\/dt><dd>20 kg × 12<\/dd>/);
-  assert.match(html,/Sugerido hoy<strong>21 kg × 8<\/strong>/);
-  assert.doesNotMatch(html,/Calentamiento|Por qué se sugiere/);
+  assert.match(html,/<dt>Última serie<\/dt><dd>20 kg × 12 rep\.<\/dd>/);
+  assert.match(html,/Sugerencia para hoy<\/h4>\s*<strong>21 kg × 8 rep\.<\/strong>\s*<small>3 series pendientes/);
+  assert.doesNotMatch(html,/Calentamiento|Ver motivo/);
+  const routine=sessionGuidance(state(three(20),three(20)),active,'routine');
+  assert.match(routine,/Sugerencia para la rutina[\s\S]*3 series normales/);
+  assert.match(routine,/data-act="apply-recommendation"/);
+  assert.doesNotMatch(routine,/data-act="exercise-progress"/);
   assert.equal(sessionGuidance({history:[]},active),'');
   const varied=sessionGuidance(state([], [set(20),set(22)]),active);
   assert.match(varied,/22 kg × 12/);

@@ -1,6 +1,6 @@
-import {newLifts,referenceMet} from './lift-catalog.js';
+import {referenceMet} from './lift-catalog.js';
 import {calendarState,weekCalendar} from './week-calendar.js';
-import {todayRecommendation,pendingWork} from './progression.js';
+import {exerciseRecommendation,todayRecommendation,pendingWork} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
 import {exerciseHistory,sessionGains} from './trends.js';
 import {historyPage} from './daily-history.js';
@@ -9,7 +9,7 @@ import { exerciseMedia } from './exercises.js';
 import { exerciseDef, exerciseEnergy, TYPES, TRACKING, clock, currentWeight, dayKey, duration, fromKg, fullDate, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
 import { foodPage } from './food.js';
 import { habitsPage } from './habits.js';
-import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, photo, touchToggle } from './ui.js';
+import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, touchToggle } from './ui.js';
 import {muscleGroups,setResult} from './training.js';
 import {hasBlocks} from './series-blocks.js';
 import {openOrderButton,orderGroups,roundRestControl} from './routine-order.js';
@@ -74,12 +74,6 @@ function home(s,ui) {
       ${btn('save-template',plan.templateId?'Guardar una copia':'Guardar como rutina','save','button small routine-save')}</section>`:''}
       ${records?history:''}</div>`;
 }
-export function movement(item, frame) {
-  const e=exerciseDef(item);
-  if(e.media||e.custom||e.openCatalog&&!e.photoCount) return `<div class="movement-photo">${exerciseMedia(item,true)}</div>`;
-  if(Object.hasOwn(newLifts,item.code)||e.openCatalog&&e.photoCount===1)return `<div class="movement-photo"><img src="${photo(item.code)}" alt="${esc(e.name)}"></div>`;
-  return `<div class="movement-photo"><img src="${photo(item.code,frame)}" alt="${esc(e.name)}, posición ${frame} de 2"><button class="frame-button" data-act="frame" data-code="${esc(item.code)}" data-frame="${frame}" data-name="${esc(e.name)}" aria-label="Ver la otra posición de ${esc(e.name)}">${ic('replace',15)} <span>Posición ${frame}/2</span></button></div>`;
-}
 export function sessionExerciseList(workout) {
   const groups=orderGroups(workout.items);
   return `<div class="session-switch-actions">${btn('catalog','Añadir ejercicio','plus','button small','data-context="active"')}
@@ -93,18 +87,36 @@ export function sessionExerciseList(workout) {
         ${completed?ic('check',17):current?'':ic('right',16)}</button>`;
     }).join('')}</div>`).join('')}</div>`;
 }
-export function sessionGuidance(state,item) {
+function recapResult(item,set,mode){
+  if(trackingMode(item)!=='load-reps')return setResult(item,set,false);
+  const reps=num(set.reps,0)+' rep.';
+  if(mode==='assist'){
+    const load=set.kg===0?'Sin asistencia':Number.isFinite(set.kg)?num(fromKg(set.kg,item.unit),2)+' '+item.unit+' de asistencia':'Asistencia pendiente';
+    return load+' · '+reps;
+  }
+  if(set.kg===0&&(mode==='added'||/peso corporal/i.test(exerciseDef(item)?.gear||'')))return 'Peso corporal · '+reps;
+  return setResult(item,set,false)+' rep.';
+}
+
+export function sessionGuidance(state,item,context='active') {
   const mode=modeFor(state,item), tracking=trackingMode(item), history=exerciseHistory(state,item.code,mode,tracking);
   const last=history.at(-1);
   if(!last)return '';
-  const rec=tracking==='load-reps'&&pendingWork(item).length?todayRecommendation(state,item,history):null;
-  const final=setResult(item,last.sets.at(-1),false);
-  const recommendation=rec?.applicable?`<div class="session-last-target"><span>Sugerido hoy<strong>${esc(setResult(item,rec,false))}</strong></span>
-    ${btn('use-for-today','Usar para hoy','','button small',`data-id="${esc(item.id)}"`)}</div>`:'';
-  return `<section class="panel session-last" aria-labelledby="session-last-title">
-    <header><div><h3 id="session-last-title">Última sesión</h3><small>${shortDate(parseDay(last.day))}</small></div>
-      ${ib('exercise-progress','chart','Ver estadísticas del ejercicio',`data-code="${esc(item.code)}" data-tracking="${tracking}" data-load-mode="${mode}" data-unit="${item.unit}"`)}</header>
-    <dl class="session-last-values"><div><dt>Series</dt><dd>${last.sets.length}</dd></div><div><dt>Última serie</dt><dd>${esc(final)}</dd></div></dl>
+  const routine=context==='routine', pending=routine?0:pendingWork(item).length;
+  const titleId=routine?'routine-last-title':'session-last-title';
+  const rec=routine?exerciseRecommendation(state,item,history):pending?todayRecommendation(state,item,history):null;
+  const seriesCount=routine?rec?.sets:pending;
+  const recommendation=rec?.applicable?`<div class="session-last-target"><div>
+      <h4>${routine?'Sugerencia para la rutina':'Sugerencia para hoy'}</h4>
+      <strong>${esc(recapResult(item,rec,mode))}</strong>
+      <small>${seriesCount} ${routine?plural(seriesCount,'serie normal','series normales'):plural(seriesCount,'serie pendiente','series pendientes')}</small>
+    </div>${btn(routine?'apply-recommendation':'use-for-today',routine?'Aplicar a mi rutina':'Usar para hoy','check','button primary small',`data-id="${esc(item.id)}"`)}
+    ${routine?`<details class="session-last-reason"><summary>Ver motivo</summary><p>${esc(rec.reason)}</p></details>`:''}</div>`:'';
+  return `<section class="panel session-last" aria-labelledby="${titleId}">
+    <header><div class="session-last-heading"><span class="session-last-icon">${ic('history',18)}</span>
+      <div><h3 id="${titleId}">Última sesión</h3><time datetime="${esc(last.day)}">${shortDate(parseDay(last.day))}</time></div></div>
+      ${routine?'':ib('exercise-progress','chart','Ver estadísticas del ejercicio',`data-code="${esc(item.code)}" data-tracking="${tracking}" data-load-mode="${esc(mode)}" data-unit="${esc(item.unit)}"`)}</header>
+    <dl class="session-last-values"><div><dt>Series</dt><dd>${last.sets.length}</dd></div><div><dt>Última serie</dt><dd>${esc(recapResult(item,last.sets.at(-1),mode))}</dd></div></dl>
     ${recommendation}</section>`;
 }
 function setsPanel(state,item,running,next,group,flash) {

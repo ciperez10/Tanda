@@ -3,7 +3,6 @@ import {btn,esc,ic} from './ui.js';
 import {progressChart} from './progress-chart.js';
 import {addDays,dayKey,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode} from './model.js';
 import {markedDays} from './habits.js';
-import {setResult} from './training.js';
 import {hasBlocks,normalSeries} from './series-blocks.js';
 
 // Weekly windows end on the selected date, so future entries never affect a review.
@@ -170,21 +169,16 @@ export function sessionGains(state,workout){
     `<div class="lift-card"><strong>${esc(exercise)}</strong><p>${esc(text)}</p><small>${shortDate(parseDay(previousDay))} · ${list(previous)} → ${list(current)} rep.</small>
     ${[...previous,...current].every(set=>Number.isInteger(set.rir))?`<p>En reserva · ${reserve(previous)} → ${reserve(current)}</p>`:''}</div>`).join('')}</section>`:'';
 }
-const setLabel=(t,unit)=>t.kg>0?loadLabel(t.kg,unit)+' × '+t.reps:t.reps+' rep.';
-export function latestPerformance(state,item){
-  const mode=modeFor(state,item),tracking=trackingMode(item),rows=exerciseHistory(state,item.code,mode,tracking), row=rows.at(-1);
-  if(!row)return '<p class="form-help">Todavía no hay series guardadas para este ejercicio.</p>';
-  if(tracking!=='load-reps')return '<p>Última sesión · '+row.sets.map(set=>setResult(item,set)).join(' / ')+'</p>';
-  const best=bestSet(row.sets,mode), reps=row.sets.reduce((n,t)=>n+t.reps,0);
-  const sameLoad=best && rows.at(-2)?.sets.filter(t=>recorded(t)&&Math.abs(best.kg-t.kg)<.00001);
-  const difference=sameLoad?.length?best.reps-Math.max(...sameLoad.map(t=>t.reps)):0;
-  return '<div class="lift-heading"><h3>Última sesión</h3><small>'+shortDate(parseDay(row.day))+'</small></div>'+
-    (best?'<small>Mejor serie normal</small><strong class="lift-number">'+setLabel(best,item.unit)+'</strong>':'')+
-    '<p>'+row.sets.length+' '+plural(row.sets.length,'serie','series')+' · '+reps+' repeticiones totales</p>'+
-    (difference?'<div class="lift-delta">'+(difference>0?'+':'')+difference+' '+plural(Math.abs(difference),'repetición','repeticiones')+' a igual carga frente a la sesión anterior</div>':'');
+export function strengthGoalDay(state,code){
+  const goal=state.strengthGoals?.[code];
+  if(!goal)return null;
+  const mode=state.strengthTraining?.[code]?.loadMode||'standard';
+  return exerciseHistory(state,code,mode,'load-reps').find(row=>row.sets.some(set=>
+    recorded(set)&&(mode==='assist'?set.kg<=goal.kg+1e-8:set.kg+1e-8>=goal.kg)&&set.reps>=goal.reps))?.day??null;
 }
+
 const statPeriods=[['week','7 días',7],['month','30 días',30],['quarter','90 días',90],['all','Todo el historial',0]];
-const statTabs=[['summary','Estadísticas'],['history','Historial'],['guide','Guía']];
+const statTabs=[['summary','Estadísticas'],['history','Historial']];
 const maxOf=values=>values.length?Math.max(...values):null;
 const minOf=values=>values.length?Math.min(...values):null;
 const sumOf=values=>values.length?values.reduce((sum,value)=>sum+value,0):null;
@@ -260,7 +254,6 @@ export function exerciseProgress(state,code,view={}){
   const header='<div class="segmented lift-tabs" role="group" aria-label="Vista del ejercicio">'+statTabs.map(([id,title])=>
     btn('exercise-stats-tab',title,'',id===tab?'on':'',`data-value="${id}" aria-pressed="${id===tab}"`)).join('')+'</div>';
   const variant=options.length>1?liftSelect('variant','Tipo de registro',options,selected):'';
-  if(tab==='guide')return header+(view.guide||'');
   const today=view.today||rows.at(-1)?.day||dayKey(new Date()), period=statPeriods.find(([id])=>id===(view.period||'all'))||statPeriods[3];
   const start=period[2]?dayKey(addDays(parseDay(today),1-period[2])):'';
   const visible=rows.filter(row=>row.day>=start&&row.day<=today);
@@ -291,12 +284,6 @@ export function exerciseProgress(state,code,view={}){
     const winner=bestMetric(rows,row);
     return winner?`<div><dt>${row[1]}</dt><dd><b>${statFormat(winner.stats[row[0]],row[2],unit)}</b><time datetime="${winner.day}">${shortDate(parseDay(winner.day))}</time></dd></div>`:'';
   }).join('');
-  const goal=state.strengthGoals?.[code];
-  const goalRows=goal?exerciseHistory(state,code,state.strengthTraining?.[code]?.loadMode||'standard','load-reps'):[];
-  const achieved=goalRows.find(r=>r.sets.some(t=>recorded(t)&&
-    (state.strengthTraining?.[code]?.loadMode==='assist'?t.kg<=goal.kg+1e-8:t.kg+1e-8>=goal.kg)&&t.reps>=goal.reps));
-  const goalCard=goal?`<section class="lift-card lift-goal"><h3>Meta de fuerza</h3>
-    <strong>${loadLabel(goal.kg,unit)} × ${goal.reps} rep.</strong><small>${achieved?'Alcanzada el '+shortDate(parseDay(achieved.day)):'Pendiente'}</small></section>`:'';
   return `${header}${variant}<div class="lift-flow">
     <section class="lift-card lift-stat-chart"><h3>${ic('chart',19)} Progreso</h3>
       <div class="lift-filter-row">${liftSelect('metric','Estadística',metrics,metric[0])}${periodSelect}</div>
@@ -308,7 +295,7 @@ export function exerciseProgress(state,code,view={}){
       ${key==='oneRep'?'<small>Estimación con series normales de hasta 10 repeticiones.</small>':key==='volume'||key==='setVolume'?'<small>Volumen = peso × repeticiones de trabajo.</small>':''}
     </section>
     ${recordCards?`<section class="lift-card lift-personal"><div class="lift-heading"><h3>${ic('medal',19)} Récords personales</h3><small>Todo el historial</small></div>
-      <dl class="lift-record-grid">${recordCards}</dl></section>`:''}${goalCard}</div>`;
+      <dl class="lift-record-grid">${recordCards}</dl></section>`:''}</div>`;
 }
 
 export function workoutPersonalRecords(state,workout){

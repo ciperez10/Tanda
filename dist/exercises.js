@@ -1,10 +1,10 @@
-import {referenceMet,activeRate,activeMinutes,technique} from './lift-catalog.js';
+import {referenceMet,activeRate,activeMinutes} from './lift-catalog.js';
 import {currentWeight,dayKey,num} from './model.js';
 import {CATALOG, exerciseDef, syncExerciseCatalog, tidyGroups, uid} from './model.js';
 import {readPhoto, photoBlob} from './db.js';
 import {btn,esc,ib,ic,thumb,photo} from './ui.js';
 import {muscleGroups} from './training.js';
-import {openAliases, openInstructions} from './open-exercises.js';
+import {openAliases} from './open-exercises.js';
 
 const urls = new Map();
 async function hydrate() {
@@ -133,26 +133,21 @@ export function filterCatalog(root, more=false) {
   catalog.querySelector('[data-act="catalog-more"]').hidden=end>=matched.length;
 }
 
-export function exerciseInstructions(code) {
-  if(technique[code])return `<p class="form-help">${esc(technique[code])}</p>`;
-  const instructions=openInstructions[code];
-  return instructions?.length ? `<ol class="exercise-instructions" lang="en">${instructions.map(step=>`<li>${esc(step)}</li>`).join('')}</ol>` : '';
-}
-
 function library(api){
   syncExerciseCatalog(api.state);
   api.open('Mis ejercicios',btn('ex-new','Crear ejercicio','plus','button exercise-library-create')+exerciseCatalog('edit'));
 }
 function editor(code,api){
   const creating=!CATALOG[code],e=CATALOG[code]||{name:'',gear:'',muscle:''};
-  const instructions=exerciseInstructions(code);
-  const image=e.media||e.openCatalog&&!e.photoCount?exerciseMedia({code,definition:e},true):`<img src="${photo(code)}" alt="${esc(e.name)}">`;
-  api.open(creating?'Crear ejercicio':'Editar ejercicio',`<div id="ex-fields">${(instructions||e.openCatalog)?`<div class="movement-photo">${image}</div>${instructions?`<details class="credits" ${e.openCatalog?'':'open'}><summary>${e.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${instructions}</details>`:''}`:''}<label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
+  const image=creating||e.custom&&!e.media?'':e.media||e.openCatalog&&!e.photoCount?exerciseMedia({code,definition:e},true):`<img src="${photo(code)}" alt="${esc(e.name)}">`;
+  const attrs=`data-code="${esc(code)}"`;
+  api.open(creating?'Crear ejercicio':'Editar ejercicio',`<div id="ex-fields">${image?`<div class="movement-photo">${image}</div>`:''}<label class="field-label">Nombre<input name="name" maxlength="100" value="${esc(e.name)}" required></label>
     <label class="field-label">Equipo<input name="gear" maxlength="70" value="${esc(e.gear)}"></label><label class="field-label">Grupo muscular<input name="muscle" maxlength="70" value="${esc(e.muscle)}"></label>
     ${(e.cardio||e.timed)?'':'<label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="'+(e.reps??10)+'"></label>'}<label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
     ${energyInfo(code,e,api.state)}<label class="field-label">Foto o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
     ${e.media?`<label><input type="checkbox" name="original"> ${e.custom?'Quitar archivo':'Recuperar imágenes originales'}</label>`:''}
-    ${creating?'':btn('exercise-progress','Progreso y meta de fuerza','history','button wide',`data-code="${code}"`)}${btn('ex-save','Guardar ficha','check','button primary wide',`data-code="${code}"`)}${creating?'':btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',`data-code="${code}"`)}</div>`);
+    ${creating?'':`<div class="exercise-actions">${btn('exercise-progress','Estadísticas','chart','button small',attrs)}${btn('exercise-preferences','Preferencias','gear','button small',attrs)}</div>`}
+    ${btn('ex-save','Guardar ficha','check','button primary wide',attrs)}${creating?'':btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',attrs)}</div>`);
 }
 function pruneMedia(s,store,id){
   if(!id)return;
