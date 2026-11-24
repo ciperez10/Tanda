@@ -3,6 +3,8 @@ export const exampleBlocks=[{reps:3,rest:10},{reps:4,rest:10},{reps:5,rest:6},{r
 export const hasBlocks=set=>Array.isArray(set?.blocks)&&set.blocks.length>1;
 export const blockReps=blocks=>blocks.reduce((sum,block)=>sum+block.reps,0);
 export const normalSeries=set=>(set.type==null||set.type==='normal')&&!hasBlocks(set);
+export const hasReserve=set=>normalSeries(set)&&Number.isInteger(set.rir)&&set.rir>=0&&set.rir<=4;
+export const matchesPlannedSeries=(item,count)=>!Number.isSafeInteger(item.plannedNormalSets)||item.plannedNormalSets===count;
 
 export function normalizeBlocks(rows){
   if(!Array.isArray(rows)||rows.length<2)return null;

@@ -1,17 +1,17 @@
 import {referenceMet} from './lift-catalog.js';
 import {calendarState,weekCalendar} from './week-calendar.js';
-import {exerciseRecommendation,hasReserve,latestWorkSet,pendingFinalReserve,recommendationChanges,recommendationKey,todayRecommendation} from './progression.js';
+import {exerciseRecommendation,latestWorkSet,pendingFinalReserve,recommendationChanges,recommendationHistory,recommendationKey,todayRecommendation} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
-import {exerciseHistory,sessionGains} from './trends.js';
+import {sessionGains} from './trends.js';
 import {historyPage} from './daily-history.js';
 import { cardioDetails } from './cardio.js';
 import { exerciseMedia } from './exercises.js';
-import { exerciseDef, exerciseEnergy, TYPES, TRACKING, clock, currentWeight, dayKey, duration, fromKg, fullDate, isBodyweightExercise, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
+import { exerciseDef, exerciseEnergy, exercisePosition, TYPES, TRACKING, clock, currentWeight, dayKey, duration, fromKg, fullDate, isBodyweightExercise, num, parseDay, plural, runningSeries, shortDate, totals, trackingMode, weightText } from './model.js';
 import { foodPage } from './food.js';
 import { habitsPage } from './habits.js';
 import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, touchToggle } from './ui.js';
 import {muscleGroups,reserveChoices,setResult} from './training.js';
-import {hasBlocks} from './series-blocks.js';
+import {hasBlocks,hasReserve} from './series-blocks.js';
 import {openOrderButton,orderGroups,roundRestControl} from './routine-order.js';
 import {backupBadge} from './backups.js';
 
@@ -125,7 +125,7 @@ function sessionEffort(active,item,work){
 }
 
 export function sessionGuidance(state,item,context='active',quickReserve=null) {
-  const mode=modeFor(state,item), tracking=trackingMode(item), history=exerciseHistory(state,item.code,mode,tracking);
+  const mode=modeFor(state,item), tracking=trackingMode(item), history=recommendationHistory(state,item);
   const last=history.at(-1), routine=context==='routine';
   const work=!routine&&TRACKING[tracking].reps?latestWorkSet(item):null;
   const recent=!routine?sessionEffort(state.active,item,work):null;
@@ -172,7 +172,7 @@ function setsPanel(state,item,running,next,group,flash) {
       ${tracking.time?`<span class="set-time">${s.done?setResult(item,s):s===running?.set?'En curso':s.targetSeconds?clock(s.targetSeconds*1000):'Libre'}</span>`:''}
       ${(tracking.time&&!s.done&&s!==running?.set)||(blocks&&s===running?.set)?'<span></span>':touchToggle(`data-act="toggle-set" ${a}`,s.done,label,'check','set-check')}</div>
       ${blocks?`<small class="series-block-caption">${s.blocks.map(block=>block.reps).join(' + ')} rep.</small>`:''}
-      ${s.done&&s.rir!=null?`<small class="reserve-caption">${s.rir===4?'4+':s.rir} en reserva</small>`:''}`;
+      ${s.done&&hasReserve(s)?`<small class="reserve-caption">${s.rir===4?'4+':s.rir} en reserva</small>`:''}`;
     }).join('')}
     <footer class="series-extras">${btn('add-set','Añadir serie','plus','button small',attrs)}
       ${btn('more','Ajustes','gear','button small',attrs+' data-context="active" aria-label="Ajustes del ejercicio"')}</footer></section>`;
@@ -274,7 +274,8 @@ function workoutGuidance(state,workout){
     const next=exerciseRecommendation(state,item,{workout});
     if(!next)return [];
     const line=recommendationLine(item,next.targets,item.loadMode||'standard');
-    return `<details class="record-coach-exercise"><summary><span><strong>${esc(exerciseDef(item).name)}</strong>
+    const {index,count}=exercisePosition(item,workout.items), name=exerciseDef(item).name;
+    return `<details class="record-coach-exercise"><summary><span><strong>${esc(count>1?`${name} (${index+1})`:name)}</strong>
       <small>${esc(next.title)}${line?' · '+esc(line):''}</small></span>${ic('down',16)}</summary><p>${esc(next.reason)}</p></details>`;
   });
   if(!advice.length)return '';

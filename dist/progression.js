@@ -1,14 +1,13 @@
 import {harder,modeFor,nextLoad,sameLoad} from './loads.js';
-import {dayKey,dayNumber,isBodyweightExercise,recordedSetSeconds,runningSeries,TRACKING,trackingMode} from './model.js';
+import {dayKey,dayNumber,exercisePosition,isBodyweightExercise,recordedSetSeconds,runningSeries,TRACKING,trackingMode} from './model.js';
 import {exerciseHistory,sameTrainingSetup,trainingSetup} from './trends.js';
-import {hasBlocks,normalSeries as normal} from './series-blocks.js';
+import {hasBlocks,hasReserve,matchesPlannedSeries,normalSeries as normal} from './series-blocks.js';
 
 // Working ranges and checks for Tanda's double progression.
 // https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/
 // https://doi.org/10.7717/peerj.14142
 const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
 const referenceDays = 28;
-export const hasReserve = set => Number.isInteger(set.rir) && set.rir>=0 && set.rir<=4;
 const nearLimit = sets => sets.some(set=>hasReserve(set)&&set.rir<2);
 const target = (set,withLoad) => withLoad?{kg:set.kg,reps:set.reps}:{reps:set.reps};
 const guidance = (title,reason,targets=[]) => ({title,reason,targets});
@@ -20,11 +19,36 @@ function repRange(state,code){
   return Object.hasOwn(ranges,focus)?ranges[focus]:ranges.general;
 }
 
+function exercisePlan(state,item,workout){
+  return workout?.items??(state.active?.items?.includes(item)?state.active.items:state.routine?.items)??[item];
+}
+
+export function recommendationHistory(state,item,workout){
+  const mode=workout?item.loadMode||'standard':modeFor(state,item);
+  const position=exercisePosition(item,exercisePlan(state,item,workout));
+  return exerciseHistory(state,item.code,mode,trackingMode(item),position);
+}
+
+function plannedSeriesForRecord(state,item,workout,setup,mode){
+  const matches=plan=>workout.templateId?
+    (plan.templateId??plan.id)===workout.templateId:!!workout.name&&plan.name===workout.name;
+  const saved=state.savedRoutines?.filter(matches)??[];
+  const plan=state.routine&&matches(state.routine)?state.routine:saved.length===1?saved[0]:null;
+  if(!plan)return null;
+  const position=exercisePosition(item,workout.items);
+  const match=plan.items.find(row=>{
+    if(row.code!==item.code||trackingMode(row)!==trackingMode(item)||modeFor(state,row)!==mode)return false;
+    const slot=exercisePosition(row,plan.items);
+    return slot.index===position.index&&slot.count===position.count;
+  });
+  return match&&sameTrainingSetup(setup,trainingSetup(match,plan.items),{upcoming:true})?match.sets.filter(normal).length:null;
+}
+
 export function exerciseRecommendation(state,item,{history,workout,day=workout?.day??dayKey(new Date())}={}) {
   const tracking=trackingMode(item), withLoad=TRACKING[tracking].load;
   if(tracking==='load')return null;
   const {code}=item, mode=workout?item.loadMode||'standard':modeFor(state,item);
-  const rows=history??exerciseHistory(state,code,mode,tracking);
+  const rows=history??recommendationHistory(state,item,workout);
   const last=workout?rows.find(row=>row.id===workout.id):rows.findLast(row=>row.day<=day);
   if(!last)return null;
   if(tracking==='time'){
@@ -46,12 +70,16 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
   const preference=state.strengthTraining?.[code]||{}, goal=state.strengthGoals?.[code];
   const [floor,ceiling]=repRange(state,code);
   const recent=last.sets.filter(normal);
-  const plan=workout?.items??(state.active?.items?.includes(item)?state.active.items:state.routine?.items)??[item];
-  if(!sameTrainingSetup(last.setup,trainingSetup(item,plan))){
+  const plan=exercisePlan(state,item,workout);
+  if(!sameTrainingSetup(last.setup,trainingSetup(item,plan),{upcoming:true})){
     return guidance('Mantén tu plan','Registra una sesión con este equipo, recorrido y descanso para tener una referencia.');
   }
-  if(recent.length!==planned.length){
-    return guidance('Mantén tus series',`La última sesión tiene ${recent.length} series normales. Tu plan tiene ${planned.length}.`);
+  if(!matchesPlannedSeries(last,recent.length)){
+    return guidance('Revisa las series',`La sesión tiene ${recent.length} series normales registradas y ${last.plannedNormalSets} previstas.`);
+  }
+  const expected=workout?(plannedSeriesForRecord(state,item,workout,last.setup,mode)??last.plannedNormalSets):planned.length;
+  if(expected!=null&&recent.length!==expected){
+    return guidance('Mantén tus series',`La última sesión tiene ${recent.length} series normales. Tu plan tiene ${expected}.`);
   }
   const valid=set=>Number.isSafeInteger(set.reps)&&set.reps>0&&(!withLoad||validLoad(set));
   if(!recent.every(valid)){
@@ -75,19 +103,20 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
       const reps=hasReserve(set)?Math.max(1,set.reps-Math.max(0,2-set.rir)):set.reps;
       return {...target(set,withLoad),reps};
     });
-    return guidance('Deja 2 rep. en reserva','Alguna serie quedó cerca del límite. Termina cada serie cuando todavía puedas hacer unas 2 repeticiones con buena técnica.',easier);
+    return guidance('Deja 2 rep. en reserva','Alguna serie quedó cerca del límite. Termina cada serie cuando todavía puedas hacer unas 2 repeticiones con buena técnica.',expected==null?[]:easier);
   }
-  const repeat=reason=>guidance(withLoad&&kg!==0?'Repite la carga':'Repite las series',reason,targets);
+  const repeat=reason=>guidance(withLoad&&kg!==0?'Repite la carga':'Repite las series',reason,expected==null?[]:targets);
   const lastSet=recent.at(-1), firstReps=recent[0].reps;
   const drop=firstReps-lastSet.reps;
   if(!mixed&&drop>=Math.max(2,firstReps/4)&&!hasReserve(lastSet)){
     return repeat(`Las repeticiones bajaron de ${firstReps} a ${lastSet.reps}. Deja tiempo para recuperarte ${item.group?'tras cada ronda':'entre series'} y anota la reserva al final.`);
   }
+  if(expected==null)return repeat('Confirma las series previstas en la preparación para comparar este registro.');
   const earliest=dayNumber(last.day)-referenceDays;
   const previous=rows.findLast(row=>{
     if(row.day>=last.day||dayNumber(row.day)<earliest||!sameTrainingSetup(row.setup,last.setup))return false;
     const sets=row.sets.filter(normal);
-    return sets.length===recent.length&&sets.every(valid)&&(!withLoad||sameLoads(sets,recent));
+    return sets.length===recent.length&&matchesPlannedSeries(row,sets.length)&&sets.every(valid)&&(!withLoad||sameLoads(sets,recent));
   });
   const before=previous?.sets.filter(normal);
   if(before&&recent.some((set,index)=>set.reps<before[index].reps)){

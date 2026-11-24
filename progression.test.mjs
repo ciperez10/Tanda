@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {exerciseRecommendation} from './dist/progression.js';
-import {addDays,dayKey,inKg} from './dist/model.js';
+import {exerciseRecommendation,recommendationHistory} from './dist/progression.js';
+import {addDays,dayKey,finishSession,inKg,initialState,makeExercise,makeSet,startSession} from './dist/model.js';
 
 const set=(kg,reps=12,type='normal',done=true)=>({kg,reps,type,done});
 const item={id:'planned',code:'goblet',sets:[set(0,12,'normal',false),set(0,12,'normal',false),set(0,12,'normal',false)]};
@@ -54,6 +54,64 @@ test('una sesión parcial y una distribución de cargas distinta conservan el pl
   const varied=exerciseRecommendation(state([], [set(20),set(22),set(22)]),plan);
   assert.equal(varied.title,'Mantén la distribución');
   assert.deepEqual(varied.targets,[]);
+});
+
+test('guardar dos sesiones parciales conserva el objetivo y bloquea una subida desde el historial',()=>{
+  const s=initialState(), lift=makeExercise('pulldown','kg');
+  lift.sets=Array.from({length:3},()=>makeSet(8,20));
+  s.routine={name:'Fuerza',items:[lift]};
+  s.strengthTraining={pulldown:{focus:'strength',incrementKg:1}};
+  for(const day of ['2026-11-19','2026-11-24']){
+    const now=Date.parse(day+'T12:00:00');
+    startSession(s,now);
+    const a=s.active;
+    Object.assign(a.items[0].sets[0],{done:true,rir:2});
+    a.ended=now+60000;
+    finishSession(s,a.id);
+  }
+  const [workout]=s.history;
+  assert.equal(workout.items[0].sets.length,1);
+  assert.equal(workout.items[0].plannedNormalSets,3);
+  assert.equal(exerciseRecommendation(s,workout.items[0],{workout}).title,'Revisa las series');
+  assert.deepEqual(exerciseRecommendation(s,s.routine.items[0],{day:'2026-11-26'}).targets,[]);
+  for(const w of s.history)delete w.items[0].plannedNormalSets;
+  assert.equal(exerciseRecommendation(s,workout.items[0],{workout}).title,'Mantén tus series');
+  s.routine.name='Otra preparación';
+  assert.deepEqual(exerciseRecommendation(s,workout.items[0],{workout}).targets,[]);
+});
+
+test('dos apariciones del mismo ejercicio comparan sus propias series y conservan su posición al guardar',async()=>{
+  const {exerciseProgress}=await import('./dist/trends.js');
+  const s=initialState();
+  const exercises=[20,30].map(kg=>({...makeExercise('pulldown','kg'),sets:Array.from({length:3},()=>makeSet(8,kg))}));
+  s.routine={name:'Dos jalones',items:exercises};
+  s.strengthTraining={pulldown:{focus:'strength',incrementKg:1}};
+  for(const day of ['2026-11-19','2026-11-24']){
+    const now=Date.parse(day+'T12:00:00');
+    startSession(s,now);
+    const a=s.active;
+    for(const item of a.items)for(const set of item.sets)Object.assign(set,{done:true,rir:2});
+    a.ended=now+60000;
+    finishSession(s,a.id);
+  }
+  const [workout]=s.history;
+  assert.deepEqual(workout.items.map(item=>item.position),[{index:0,count:2},{index:1,count:2}]);
+  // A complete record from before this metadata also retains its position by order.
+  for(const item of s.history[1].items)delete item.position;
+  const next=items=>items.map(item=>weights(exerciseRecommendation(s,item,{day:'2026-11-26'}))[0]);
+  assert.deepEqual(next(s.routine.items),[21,31]);
+  assert.deepEqual(workout.items.map(item=>weights(exerciseRecommendation(s,item,{workout}))[0]),[21,31]);
+  const comparison=exerciseProgress(s,'pulldown',{today:'2026-11-24'});
+  assert.match(comparison,/Aparición 1 de 2[\s\S]*Misma carga y total de repeticiones/);
+  assert.match(comparison,/Aparición 2 de 2[\s\S]*Misma carga y total de repeticiones/);
+
+  const now=Date.parse('2026-11-25T12:00:00');
+  startSession(s,now);
+  for(const set of s.active.items[1].sets)Object.assign(set,{done:true,rir:2});
+  s.active.ended=now+60000;
+  finishSession(s,s.active.id);
+  assert.deepEqual(s.history[0].items.map(item=>item.position),[{index:1,count:2}]);
+  assert.deepEqual(s.routine.items.map(item=>recommendationHistory(s,item).at(-1).day),['2026-11-24','2026-11-25']);
 });
 
 test('la marca de una repetición se puede medir con series de fuerza de varias reps',()=>{
@@ -147,7 +205,7 @@ test('al repetir el jueves, la primera sesión solo permite añadir una repetici
 });
 
 test('una caída marcada al final de la superserie pide descanso y reserva antes de sumar repeticiones',()=>{
-  const dips={...item,code:'dips',group:'pair',sets:[{...set(0,6),rir:3},set(0,6),set(0,5),set(0,3)]};
+  const dips={...item,code:'dips',group:'pair',plannedNormalSets:4,sets:[{...set(0,6),rir:3},set(0,6),set(0,5),set(0,3)]};
   const pullup={...item,code:'pullup',group:'pair',sets:[set(0,3),set(0,3),set(0,2),set(0,2)]};
   const workout={id:'dips-session',day:'2026-11-24',items:[pullup,dips]};
   const s={history:[workout]};
@@ -254,7 +312,21 @@ test('las pausas medidas coincidentes tienen prioridad sobre el descanso program
   assert.equal(exerciseRecommendation(s,plan).title,'Repite la carga');
   assert.doesNotMatch(exerciseProgress(s,'goblet'),/Descanso medido/);
   s.history[0].timeEdit={restOverrideMs:120000};
-  assert.equal(exerciseRecommendation(s,plan).title,'Prueba más carga');
+  assert.equal(exerciseRecommendation(s,plan).title,'Repite la carga');
+});
+
+test('editar la duración total conserva las pausas que separan dos sesiones de fuerza',async()=>{
+  const {editRecordedWorkout}=await import('./dist/record-editor.js');
+  const {exerciseHistory}=await import('./dist/trends.js');
+  const s=state(timedSeries(20,[240,240]),timedSeries(20,[90,90]));
+  for(const workout of s.history)workout.items[0].rest=90;
+  const [latest]=s.history;
+  latest.started=latest.ended-15*60000;
+  const plan={...item,rest:90};
+  assert.equal(exerciseRecommendation(s,plan).title,'Repite la carga');
+  editRecordedWorkout(latest,[],16*60000,null,82);
+  assert.deepEqual(exerciseHistory(s,'goblet').map(row=>row.setup.pauses),[[240,240],[90,90]]);
+  assert.equal(exerciseRecommendation(s,plan).title,'Repite la carga');
 });
 
 test('el descanso real de una superserie empieza cuando termina toda la ronda',async()=>{
@@ -384,7 +456,7 @@ test('la revisión desde un entrenamiento anterior usa solo lo registrado hasta 
   s.strengthTraining={goblet:{incrementKg:1}};
   s.history=[20,23,24].map(day=>{
     const w=row('2026-11-'+day,three(day===24?40:20,12,2));
-    w.id=String(day);w.name='Fuerza';w.started=w.ended-30000;w.items[0]={...makeExercise('goblet','kg'),sets:w.items[0].sets};
+    w.id=String(day);w.name='Fuerza';w.started=w.ended-30000;w.items[0]={...makeExercise('goblet','kg'),sets:w.items[0].sets,plannedNormalSets:3};
     return w;
   });
   const [old,now]=s.history;

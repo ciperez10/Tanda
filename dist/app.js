@@ -16,13 +16,14 @@ import { stepsAction } from './steps.js';
 import { btn, esc, ib } from './ui.js';
 import { release } from './version.js';
 import { backupBadge, backupPanel, backupStatusText, createBackups } from './backups.js';
+import {planContent,sameData} from './backup-merge.js';
 import { navigateCalendar, selectCalendarDay } from './week-calendar.js';
 import { validHistoryPeriod, validHistoryView } from './daily-history.js';
 import { progressPhotos, weightComparison } from './weight.js';
 import { changeBlockRows, readBlockEditor, updateBlockEditor, updateBlockTotal } from './block-editor.js';
-import { canConfigureSeries, hasBlocks } from './series-blocks.js';
+import { canConfigureSeries, hasBlocks, normalSeries } from './series-blocks.js';
 import {exerciseOrder} from './routine-order.js';
-import {editRecordedWorkout,recordedWorkout,recordEditDraft,recordEditTime,updateRecordTimePreview} from './record-editor.js';
+import {correctRecordedExercise,editRecordedWorkout,recordedWorkout,recordDraftItems,recordEditDraft,recordEditTime,updateRecordTimePreview} from './record-editor.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const ui = { day: dayKey(new Date()), offline: 'pending', historyTab: 'sessions', historyPeriod:'week', flash: '' };
@@ -245,6 +246,14 @@ async function editRow(id,set,fn) {
     const row=x.sets.find(t=>t.id===set); if(row) fn(a,x,row);
   });
 }
+
+function hasPreparedChanges(state){
+  const plan=state.routine;
+  const original=state.savedRoutines?.find(row=>row.id===plan.templateId);
+  if(!original)return plan.items.length>0||plan.name!=='Mi rutina';
+  const settings=source=>planContent({items:source.items}).items.map(({minutes,definition,loadMode,unit,...item})=>item);
+  return plan.name!==original.name||!sameData(settings(plan),settings(original));
+}
 function redrawDone() { closeSheet(false); render(); }
 function notifyFlash(id) {
   ui.flash=id;
@@ -375,13 +384,20 @@ async function saveBlockEditor(form,clear=false){
     toast(clear?'Series normales guardadas.':'Series por bloques guardadas.');
   }finally{submit.disabled=false;}
 }
-function addRecordedExercise(form){
+function saveRecordedExerciseDraft(form){
   const d=modal;
   if(d?.kind!=='record-exercise')return;
   const config=readRoutineEditor(form);
   if(!config){toast('Revisa los valores de las series realizadas.');return;}
-  d.returnTo.added.push({...d.exercise,...config});
-  openSheet(d.returnTo);
+  const draft=d.returnTo;
+  if(d.editing){
+    const updated=correctRecordedExercise(d.exercise,config);
+    if(d.original){
+      if(sameData(updated,d.original))draft.edits.delete(updated.id);
+      else draft.edits.set(updated.id,{original:d.original,updated});
+    }else draft.added=draft.added.map(row=>row.id===updated.id?updated:row);
+  }else draft.added.push({...d.exercise,...config});
+  openSheet(draft);
 }
 async function saveRecordEditor(form){
   const d=modal, submit=form.querySelector('button[type="submit"]');
@@ -391,19 +407,28 @@ async function saveRecordEditor(form){
   if(restMs!=null&&(!Number.isSafeInteger(restMs)||restMs<0||restMs>=totalMs)){
     toast('El descanso debe ser menor que la duración total.');return;
   }
-  let saved=false;
+  const totalChanged=d.total!==d.initialTotal, restChanged=d.rest!==d.initialRest;
+  let saved=false, conflict=false;
   submit.disabled=true;
   try{
     await change(s=>{
       const workout=recordedWorkout(s,d.id);
       if(!workout)return;
-      if(d.added.length||workout.ms!==totalMs||(workout.timeEdit?.restOverrideMs??null)!==restMs){
+      const currentRest=workout.timeEdit?.restOverrideMs??null;
+      if(totalChanged&&d.originalMs!==workout.ms&&totalMs!==workout.ms||
+        restChanged&&d.originalRestMs!==currentRest&&restMs!==currentRest||
+        [...d.edits].some(([id,edit])=>!sameData(edit.original,workout.items.find(row=>row.id===id)))){
+        conflict=true;return;
+      }
+      const elapsed=totalChanged?totalMs:workout.ms, rest=restChanged?restMs:currentRest;
+      if(d.added.length||d.edits.size||workout.ms!==elapsed||currentRest!==rest){
         const kg=workout.bodyKg??currentWeight(s,workout.day)??s.settings.bodyKg;
-        editRecordedWorkout(workout,structuredClone(d.added),totalMs,restMs,kg);
+        editRecordedWorkout(workout,structuredClone(d.added),elapsed,rest,kg,structuredClone(d.edits));
       }
       saved=true;
     });
     if(modal!==d)return;
+    if(conflict){toast('Se guardó otro cambio en este entrenamiento. Abre el editor de nuevo para revisarlo.');return;}
     if(!saved){toast('Este entrenamiento ya no está en el historial.');return;}
     redrawDone();toast('Entrenamiento actualizado.');
   }finally{submit.disabled=false;}
@@ -444,6 +469,17 @@ async function handle(button) {
         openSheet({kind:'catalog',context:'record',returnTo:modal});
       }
       return;
+    case 'record-edit-exercise': {
+      const draft=modal;
+      if(draft?.kind!=='record-editor')return;
+      const record=recordedWorkout(state,draft.id);
+      const exercise=record&&recordDraftItems(record,draft).find(row=>row.id===id);
+      if(!exercise)return;
+      recordEditTime(button.form,draft);
+      const original=draft.edits.get(id)?.original??record.items.find(row=>row.id===id);
+      openSheet({kind:'record-exercise',exercise,editing:true,original,returnTo:draft});
+      return;
+    }
     case 'record-remove-added':
       if(modal?.kind==='record-editor'){
         recordEditTime(button.form,modal);
@@ -623,7 +659,10 @@ async function handle(button) {
         const items=cleanPlan(template.items).filter(x=>CATALOG[x.code]&&!s.exerciseEdits?.[x.code]?.hidden);
         if(!items.length)return;
         for(const x of items)x.definition={...CATALOG[x.code],...s.exerciseEdits?.[x.code]};
-        tidyGroups(items);s.routine={name:template.name,templateId:id,items};startSession(s);
+        tidyGroups(items);
+        const plan={name:template.name,templateId:id,items};
+        if(!hasPreparedChanges(s))s.routine=plan;
+        startSession(s,undefined,plan);
       });
       if(state.active){closeSheet(false);moveTo('sesion');}else toast('Los ejercicios de esta rutina se eliminaron del catálogo.');return;
     }
@@ -651,24 +690,34 @@ async function handle(button) {
     case 'prepare-template': {
       const name=button.form.elements.templateName.value.trim();if(!name){toast('Escribe un nombre.');return;}
       if(state.active){toast('Termina primero la sesión en curso.');return;}
+      const previous=state.routine;
+      const sameRoutine=id&&previous.templateId===id;
       const prepare=async()=>{
         let ok=false;
         await change(s=>{
-          if(s.active)return;
+          if(s.active||!sameData(s.routine,previous))return;
           const original=id&&s.savedRoutines?.find(x=>x.id===id);
           if(id&&!original)return;
-          s.routine=original?{name,templateId:original.id,items:cleanPlan(original.items)}:{name,items:[]};
+          if(sameRoutine)s.routine.name=name;
+          else s.routine=original?{name,templateId:original.id,items:cleanPlan(original.items)}:{name,items:[]};
           ok=true;
         });
-        redrawDone();if(ok&&!state.routine.items.length)openSheet({kind:'catalog',context:'routine'});
+        if(!ok){toast('La preparación cambió. Vuelve a abrir la rutina.');return;}
+        redrawDone();if(!state.routine.items.length)openSheet({kind:'catalog',context:'routine'});
       };
-      if(!state.routine.templateId&&state.routine.items.length)confirm('Cambiar la rutina preparada','Se sustituirá la preparación actual. Puedes cancelar y guardarla primero.','Cambiar',prepare);
+      if(!sameRoutine&&hasPreparedChanges(state))confirm('Cambiar la rutina preparada','Se sustituirá la preparación actual. Puedes cancelar y guardarla primero.','Cambiar',prepare);
       else await prepare();return;
     }
     case 'delete-template': {
       const r=state.savedRoutines?.find(r=>r.id===id);if(!r)return;
       confirm('Eliminar rutina','Se eliminará «'+r.name+'» de Mis rutinas. Las sesiones guardadas y en curso conservan sus ejercicios.','Eliminar',async()=>{
-        await change(s=>{s.savedRoutines=s.savedRoutines.filter(r=>r.id!==id);if(s.routine.templateId===id)s.routine={name:'Mi rutina',items:[]};});
+        await change(s=>{
+          if(s.routine.templateId===id){
+            if(hasPreparedChanges(s))delete s.routine.templateId;
+            else s.routine={name:'Mi rutina',items:[]};
+          }
+          s.savedRoutines=s.savedRoutines.filter(r=>r.id!==id);
+        });
         render();openSheet({kind:'routines'});
       });return;
     }
@@ -819,7 +868,12 @@ async function handle(button) {
     case 'block-add':case 'block-remove': changeBlockRows(button);return;
     case 'block-clear': await saveBlockEditor(button.form,true);return;
     case 'set-type': openSheet({kind:'set-type',context:'active',id,set});return;
-    case 'apply-type': if(TYPES[value]) await editRow(modal.id,modal.set,(_,x,t)=>{t.type=value;});redrawDone();return;
+    case 'apply-type':
+      if(TYPES[value])await editRow(modal.id,modal.set,(a,x,t)=>{
+        if(t.type!==value&&(!normalSeries(t)||value!=='normal'))undoReserve(a,x,t);
+        t.type=value;
+      });
+      redrawDone();return;
     case 'delete-set':
       await editRow(modal.id,modal.set,(a,x,t)=>{x.sets=x.sets.filter(s=>s.id!==t.id);if(a.restSet===t.id){a.restEnd=null;a.restSet=null;}});redrawDone();return;
     case 'add-set':
@@ -1160,7 +1214,7 @@ document.addEventListener('submit',e=>{
   e.preventDefault();
   const form=e.target;
   if(form.id==='routine-editor')saveRoutineEditor(form).catch(saveError);
-  if(form.id==='saved-exercise-editor')addRecordedExercise(form);
+  if(form.id==='saved-exercise-editor')saveRecordedExerciseDraft(form);
   if(form.id==='record-editor')saveRecordEditor(form).catch(saveError);
   if(form.id==='block-editor')saveBlockEditor(form).catch(saveError);
   if(form.id==='habit-form')submitHabit(form).catch(saveError);

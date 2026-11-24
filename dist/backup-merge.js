@@ -10,7 +10,7 @@ export function sameData(a,b) {
     .every(key=>sameData(valueAt(a,key),valueAt(b,key)));
 }
 
-function planContent(plan) {
+export function planContent(plan) {
   if(!plan)return plan;
   const {id, items, ...details}=plan;
   return {...details,items:items.map(({id,sets,...item})=>({...item,sets:sets.map(({id,...set})=>set)}))};

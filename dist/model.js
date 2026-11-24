@@ -1,6 +1,6 @@
 import {newLifts,photographedExercises,activeRate,activeMinutes} from './lift-catalog.js';
 import {openExercises} from './open-exercises.js';
-import {blockReps,canConfigureSeries,hasBlocks,normalizeBlocks} from './series-blocks.js';
+import {blockReps,canConfigureSeries,hasBlocks,normalSeries,normalizeBlocks} from './series-blocks.js';
 const ORIGINAL = {
   ...newLifts,
   goblet:   { name: 'Sentadilla goblet', gear: 'Mancuerna', muscle: 'Cuádriceps', reps: 10 },
@@ -85,9 +85,16 @@ export function initialState() {
   };
 }
 export function cleanPlan(items) {
-  const copy = structuredClone(items).map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,blockRun,blockMs,...s}) => ({ ...s, id: uid(), done: false })) }));
+  const copy = structuredClone(items).map(({position,plannedNormalSets,...item}) => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,blockRun,blockMs,...s}) => ({ ...s, id: uid(), done: false })) }));
   tidyGroups(copy);
   return copy;
+}
+
+export function exercisePosition(item,items){
+  const position=item.position;
+  if(Number.isSafeInteger(position?.index)&&Number.isSafeInteger(position?.count)&&position.index>=0&&position.index<position.count)return position;
+  const matches=items.filter(row=>row.code===item.code);
+  return {index:Math.max(0,matches.indexOf(item)),count:Math.max(1,matches.length)};
 }
 
 export function configureBlocks(item, rows, count){
@@ -106,12 +113,13 @@ export function configureBlocks(item, rows, count){
   }
   return true;
 }
-export function startSession(state, now = Date.now()) {
-  if (state.active || !state.routine.items.length) return;
-  const items = cleanPlan(state.routine.items);
+export function startSession(state, now = Date.now(), plan = state.routine) {
+  if (state.active || !plan.items.length) return;
+  const items = cleanPlan(plan.items);
   for(const item of items)item.loadMode=state.strengthTraining?.[item.code]?.loadMode||'standard';
   state.active = {
-    id: uid(), templateId:state.routine.templateId, name: state.routine.name, items, selected: items[0].id,
+    id: uid(), templateId:plan.templateId, name:plan.name, items, selected:items[0].id,
+    ...(plan!==state.routine?{preservePreparation:true}:{}),
     started: now, ended: null, restEnd: null, restSet: null, hasPhoto: false
   };
 }
@@ -148,12 +156,22 @@ export function finishSession(state, id) {
   const record = {
     id: a.id, name: a.name.trim() || 'Mi entrenamiento', started: a.started, ended: a.ended,
     day: dayKey(new Date(a.ended)), bodyKg: currentWeight(state,dayKey(new Date(a.ended))), ...metrics, hasPhoto: a.hasPhoto,
-    items: a.items.map(item => ({ ...item, sets: item.sets.filter(s => s.done) })).filter(item => item.sets.length)
+    ...(a.templateId?{templateId:a.templateId}:{}),
+    items: a.items.map(item => ({...item, position:exercisePosition(item,a.items),
+      plannedNormalSets:item.sets.filter(normalSeries).length,
+      sets:item.sets.filter(set=>set.done)})).filter(item=>item.sets.length)
   };
   if (Number.isFinite(a.manualKcal) && a.manualKcal >= 0) record.kcalSource = 'manual';
   state.history.unshift(record);
   const gym = state.habits.find(h => h.id === 'gym');
   if (gym) gym.omitted = (gym.omitted || []).filter(d => d !== record.day);
+  state.active=null;
+  if(a.preservePreparation)return;
+  if(a.templateId){
+    const template=state.savedRoutines?.find(r=>r.id===a.templateId);
+    if(template)state.routine={name:template.name,templateId:template.id,items:cleanPlan(template.items)};
+    return;
+  }
   const next = cleanPlan(!a.todayOverrides?a.items:a.items.map(item=>({...item,sets:item.sets.map(set=>{
     const original=a.todayOverrides[set.id];
     if(!original)return set;
@@ -161,11 +179,7 @@ export function finishSession(state, id) {
   })}))).filter(x => !state.exerciseEdits?.[x.code]?.hidden);
   for (const x of next) x.definition = {...ORIGINAL[x.code], ...state.exerciseEdits?.[x.code]};
   tidyGroups(next);
-  if(a.templateId){
-    const template=state.savedRoutines?.find(r=>r.id===a.templateId);
-    state.routine=template?{name:template.name,templateId:template.id,items:cleanPlan(template.items)}:{name:'Mi rutina',items:[]};
-  }else state.routine = { name: record.name, items: next };
-  state.active = null;
+  state.routine = { name: record.name, items: next };
 }
 export function grouped(items) {
   const result = [];

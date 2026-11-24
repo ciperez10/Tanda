@@ -6,7 +6,7 @@ import {routineSnapshot} from './dist/routine-editor.js';
 import {exampleBlocks} from './dist/series-blocks.js';
 import {release} from './dist/version.js';
 import {page} from './dist/views.js';
-import {adjustedTime,editRecordedWorkout} from './dist/record-editor.js';
+import {adjustedTime,correctRecordedExercise,editRecordedWorkout} from './dist/record-editor.js';
 
 const ui = {offline:'ready'};
 
@@ -210,4 +210,41 @@ test('corregir una sesión reparte el tiempo activo, añade sus series y recalcu
   assert.equal(workout.activeKcal,217);
   assert.deepEqual(workout.items.map(item=>item.estimatedMinutes),[12.5,12.5,1]);
   assert.equal(adjustedTime(workout.items,1000,null).minutes,null);
+});
+
+test('editar duración y series conserva el tiempo cronometrado y usa los segundos corregidos',()=>{
+  const plank=makeExercise('plank','kg'), curl=makeExercise('curl','kg');
+  Object.assign(plank.sets[0],{done:true,began:1000,finished:31000});
+  curl.sets=curl.sets.slice(0,1);
+  Object.assign(curl.sets[0],{done:true,kg:10});
+  const record={items:[plank,curl],day:'2026-11-24',started:1000,ended:360000,ms:359000};
+  editRecordedWorkout(record,[],360000,120000,80);
+  assert.equal(exerciseEnergy(plank,80).minutes,.5);
+  assert.equal(curl.estimatedMinutes,3.5);
+  const original=structuredClone(plank);
+  const config={tracking:'time',equipment:null,rangeOfMotion:null,
+    sets:[{id:plank.sets[0].id,done:true,type:'normal',reps:null,kg:0,recordedSeconds:45}]};
+  const corrected=correctRecordedExercise(plank,config);
+  assert.deepEqual(plank,original);
+  const edits=new Map([[plank.id,{original,updated:corrected}]]);
+  editRecordedWorkout(record,[],360000,120000,80,edits);
+  assert.equal(exerciseEnergy(record.items[0],80).minutes,.75);
+  assert.equal(record.items[0].sets[0].finished,31000);
+  assert.equal(record.items[1].estimatedMinutes,3.25);
+});
+
+test('iniciar y terminar una rutina de la biblioteca no sustituye una preparación distinta',()=>{
+  const state=initialState(), before=structuredClone(state.routine);
+  const lift=makeExercise('pulldown','kg');
+  const library={name:'Biblioteca',templateId:'saved',items:[lift]};
+  startSession(state,Date.parse('2026-11-24T12:00:00'),library);
+  const a=state.active;
+  assert.equal(a.name,'Biblioteca');
+  assert.deepEqual(state.routine,before);
+  Object.assign(a.items[0].sets[0],{kg:20,reps:8,done:true});
+  a.ended=a.started+60000;
+  finishSession(state,a.id);
+  assert.deepEqual(state.routine,before);
+  assert.equal(state.history[0].templateId,'saved');
+  assert.equal(state.history[0].items[0].sets.length,1);
 });

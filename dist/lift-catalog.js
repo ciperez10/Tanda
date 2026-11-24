@@ -175,10 +175,14 @@ export function activeRate(code,personalRate,kg){
   const met=referenceMet(code);
   return met && Number.isFinite(kg) && kg>0?(met-1)*3.5*kg/200:null;
 }
+export function recordedActiveMs(set){
+  if(set.recordedSeconds>0)return set.recordedSeconds*1000;
+  if(hasBlocks(set))return set.blockMs;
+  return Number.isFinite(set.began)&&Number.isFinite(set.finished)?set.finished-set.began:null;
+}
 export function activeMinutes(item){
   if('estimatedMinutes' in item)return item.estimatedMinutes;
   if(item.minutes>0)return item.minutes;
-  const times=item.sets.filter(set=>set.done).map(set=>set.recordedSeconds>0?set.recordedSeconds*1000:hasBlocks(set)?set.blockMs:
-    Number.isFinite(set.began)&&Number.isFinite(set.finished)?set.finished-set.began:null);
+  const times=item.sets.filter(set=>set.done).map(recordedActiveMs);
   return times.length&&times.every(ms=>Number.isFinite(ms)&&ms>0)?times.reduce((sum,ms)=>sum+ms,0)/60000:null;
 }

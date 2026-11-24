@@ -75,7 +75,7 @@ export function sheetContent(s,d,ui) {
     }
     case 'record-exercise': {
       const exercise=d.exercise;
-      return sheetHeader(exerciseDef(exercise).name)+routineEditor(exercise,{recorded:true});
+      return sheetHeader(exerciseDef(exercise).name)+routineEditor(exercise,{recorded:true,editing:d.editing});
     }
     case 'preview': {
       if(!item) return '';
