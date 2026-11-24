@@ -12,15 +12,17 @@ Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda
 
 En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés y filtrar por músculo y equipo. Las fichas de Free Exercise DB conservan sus nombres e instrucciones originales. Sus fotos se descargan al consultarlas y Tanda guarda las últimas que se abrieron.
 
-En **Entrenar**, toca un ejercicio para editar sus series, el descanso y las notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Toca **Iniciar entrenamiento** y usa la tira de imágenes para cambiar de ejercicio. **Añadir ejercicio** queda junto a la tira para sumar ejercicios a la sesión en curso. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs.
+En **Entrenar**, toca un ejercicio para moverlo con **Subir** o **Bajar** y editar sus series y notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Toca **Iniciar entrenamiento** y usa la tira de imágenes para cambiar de ejercicio. **Añadir ejercicio** queda junto a la tira para sumar ejercicios a la sesión en curso. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs.
 
 La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Usa el cronómetro para medir el tiempo activo. También puedes marcar las series de repeticiones o carga directamente. **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie.
 
-Abre **Orden y superseries** desde la lista de ejercicios o durante un entrenamiento. Las flechas mueven un ejercicio o una superserie completa. Con **Crear superserie**, marca los ejercicios que harás seguidos. Tanda los muestra juntos y, al registrar una serie, pasa al siguiente ejercicio del grupo. El descanso empieza al terminar la ronda.
+Abre **Orden y superseries** desde la lista de ejercicios o durante un entrenamiento. Las flechas mueven un ejercicio o una superserie completa. Con **Crear superserie**, marca los ejercicios que harás seguidos. Toca el tiempo que aparece en la cabecera de la superserie para ajustar su descanso. Tanda pasa directo al siguiente ejercicio del grupo y cronometra el descanso al terminar la ronda.
 
 Para hacer varias tandas dentro de una sola serie, abre **Series por bloques** desde la configuración del ejercicio o durante la sesión. Elige cuántas series preparar y escribe las repeticiones y la pausa en segundos de cada bloque. Usa **Iniciar bloque** y **Completar bloque** para cronometrar la pausa, o marca la serie completa si ya la hiciste.
 
 **Terminar** abre el resumen de las series completadas. Puedes revisar el tiempo activo por ejercicio, anotar las calorías activas de tu reloj o añadir una foto antes de **Guardar entrenamiento**. El dato del reloj sustituye la estimación para esa sesión. El volumen suma la carga externa × las repeticiones de las series que registran ambos datos. **Cancelar entrenamiento** descarta la sesión actual y deja la rutina lista para volver a iniciar, incluso si hay un cronómetro activo. En **Historial → Ejercicio** puedes revisar las sesiones y las series por músculo y equipo para el periodo elegido.
+
+Abre una sesión guardada en **Historial** y toca **Editar entrenamiento** para corregir la duración total o añadir ejercicios que ya hiciste. Puedes indicar cuánto descansaste o usar las pausas de la rutina. Tanda reparte el tiempo activo estimado entre las series y actualiza las calorías calculadas. Las calorías que anotaste se conservan.
 
 En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
 

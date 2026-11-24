@@ -84,7 +84,9 @@ export function initialState() {
   };
 }
 export function cleanPlan(items) {
-  return items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,blockRun,blockMs,...s}) => ({ ...s, id: uid(), done: false })) }));
+  const copy = items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,blockRun,blockMs,...s}) => ({ ...s, id: uid(), done: false })) }));
+  tidyGroups(copy);
+  return copy;
 }
 
 export function configureBlocks(item, rows, count){
@@ -151,12 +153,11 @@ export function finishSession(state, id) {
   state.history.unshift(record);
   const gym = state.habits.find(h => h.id === 'gym');
   if (gym) gym.omitted = (gym.omitted || []).filter(d => d !== record.day);
-  const nextItems=a.items.filter(x => !state.exerciseEdits?.[x.code]?.hidden);
-  const next = cleanPlan(!a.todayOverrides?nextItems:nextItems.map(item=>({...item,sets:item.sets.map(set=>{
+  const next = cleanPlan(!a.todayOverrides?a.items:a.items.map(item=>({...item,sets:item.sets.map(set=>{
     const original=a.todayOverrides[set.id];
     if(!original)return set;
     return {...set,kg:set.kg===original.appliedKg?original.kg:set.kg,reps:!hasBlocks(set)&&set.reps===original.appliedReps?original.reps:set.reps};
-  })})));
+  })}))).filter(x => !state.exerciseEdits?.[x.code]?.hidden);
   for (const x of next) x.definition = {...ORIGINAL[x.code], ...state.exerciseEdits?.[x.code]};
   tidyGroups(next);
   if(a.templateId){
@@ -174,21 +175,47 @@ export function grouped(items) {
   }
   return result;
 }
-export function tidyGroups(items) {
-  const counts = new Map();
-  for (const x of items) counts.set(x.group, (counts.get(x.group) || 0) + 1);
-  for (const x of items) if (x.group && counts.get(x.group) < 2) x.group = null;
+const validRest = seconds => Number.isInteger(seconds) && seconds >= 0 && seconds <= 3600;
+const initialRest = item => validRest(item?.rest) ? item.rest : 90;
+export function roundRest(members) {
+  // Older routines used the last exercise's timer to finish a round.
+  return members.find(item => validRest(item.roundRest))?.roundRest ?? initialRest(members.at(-1));
 }
-export function setGroup(plan, anchorId, ids) {
+export function tidyGroups(items) {
+  const groups = new Map();
+  for (const item of items) {
+    if (!item.group) { delete item.roundRest; continue; }
+    if (!groups.has(item.group)) groups.set(item.group, []);
+    groups.get(item.group).push(item);
+  }
+  for (const members of groups.values()) {
+    if (members.length < 2) {
+      members[0].group = null;
+      delete members[0].roundRest;
+      continue;
+    }
+    const seconds = roundRest(members);
+    for (const member of members) member.roundRest = seconds;
+  }
+}
+export function setGroup(plan, anchorId, ids, seconds) {
   const chosen = plan.items.filter(x => ids.includes(x.id));
   const anchor = plan.items.find(x => x.id === anchorId);
   if (chosen.length < 2 || chosen.length !== ids.length || anchorId && !anchor) return false;
   const old = anchor?.group;
   if (anchor && !old && !chosen.includes(anchor)) return false;
+  const rest = seconds === undefined
+    ? old ? roundRest(plan.items.filter(item => item.group === old)) : initialRest(chosen.at(-1))
+    : seconds;
+  if (!validRest(rest)) return false;
+  tidyGroups(plan.items);
   const group = old || uid();
   const first = plan.items.findIndex(x => chosen.includes(x));
   if (old) for (const x of plan.items) if (x.group === old) x.group = null;
-  for (const x of chosen) x.group = group;
+  for (const x of chosen) {
+    x.group = group;
+    x.roundRest = rest;
+  }
   const before = plan.items.slice(0, first);
   const after = plan.items.slice(first).filter(x => x.group !== group);
   plan.items = [...before, ...chosen, ...after];
@@ -211,6 +238,10 @@ export function moveBlock(plan, id, delta, withinGroup = false) {
   const index = withinGroup ? list.findIndex(item => item.id === id) : groupIndex;
   const target = index + delta;
   if (!list[target] || target === index) return false;
+  if (withinGroup) {
+    const seconds = roundRest(list);
+    for (const member of list) member.roundRest = seconds;
+  }
   [list[index], list[target]] = [list[target], list[index]];
   plan.items = blocks.flat();
   return true;
@@ -267,16 +298,18 @@ export function toggleSet(a, item, set, now = Date.now()) {
     return true;
   }
   set.finished=now;
-  if (item.group) {
-    const partners = a.items.filter(x => x.group === item.group);
+  let rest = item.rest;
+  const partners = item.group ? a.items.filter(x => x.group === item.group) : [];
+  if (partners.length > 1) {
     const at = partners.indexOf(item);
     const completed = item.sets.filter(s => s.done).length;
     const next = [...partners.slice(at + 1), ...partners.slice(0, at)].find(x => x.sets.some(s => !s.done) && x.sets.filter(s => s.done).length < completed);
     if (next) { a.selected = next.id; a.restEnd = null; a.restSet = null; return true; }
     const firstPending = partners.find(x => x.sets.some(s => !s.done));
     if (firstPending) a.selected = firstPending.id;
+    rest = roundRest(partners);
   }
-  a.restEnd = item.rest ? now + item.rest * 1000 : null;
+  a.restEnd = rest ? now + rest * 1000 : null;
   a.restSet = a.restEnd ? set.id : null;
   return true;
 }

@@ -22,6 +22,7 @@ export function muscleGroups(muscle) {
 
 export function setResult(item, set) {
   const mode = trackingMode(item);
+  if (mode === 'time' && set.recordedSeconds>0) return clock(set.recordedSeconds*1000);
   if (mode === 'time') return Number.isFinite(set.began) && Number.isFinite(set.finished)
     ? clock(set.finished - set.began) : 'Tiempo sin registrar';
   const blocks=hasBlocks(set)?' · '+blockDetails(set.blocks):'';

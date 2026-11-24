@@ -195,7 +195,9 @@ export async function exerciseAction(act,button,api){
     await api.change((s,store)=>{
       s.exerciseEdits??={};const old=s.exerciseEdits[code]?.media?.id;
       s.exerciseEdits[code]={hidden:true};
-      for(const p of [s.routine,...(s.savedRoutines||[])]){p.items=p.items.filter(x=>x.code!==code);tidyGroups(p.items);}
+      for(const p of [s.routine,...(s.savedRoutines||[])]){
+        tidyGroups(p.items);p.items=p.items.filter(x=>x.code!==code);tidyGroups(p.items);
+      }
       pruneMedia(s,store,old);
     });
     api.close();api.render();api.toast('Ejercicio eliminado del catálogo.');return;

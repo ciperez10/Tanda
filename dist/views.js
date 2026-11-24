@@ -12,7 +12,7 @@ import { habitsPage } from './habits.js';
 import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, photo, touchToggle } from './ui.js';
 import {muscleGroups,setResult} from './training.js';
 import {blockDetails,hasBlocks} from './series-blocks.js';
-import {openOrderButton,orderGroups} from './routine-order.js';
+import {exerciseOrder,openOrderButton,orderGroups,roundRestControl} from './routine-order.js';
 
 export function offlineText(status) {
   return {ready:'Lista sin conexión', pending:'Preparando modo sin conexión', error:'Modo sin conexión pendiente'}[status];
@@ -21,19 +21,19 @@ function nav(active, mobile) {
   return `<nav class="${mobile?'bottom-nav':'top-nav'}" aria-label="Secciones de Tanda">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['historial','history','Historial']].map(([id,icon,label])=>`<button type="button" data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
 }
 const counts = items => ({count:items.length, sets:items.reduce((n,x)=>n+x.sets.length,0)});
-function planSummary(item, active) {
+function planSummary(item, active, grouped) {
   const mode = trackingMode(item), n = item.sets.length;
   if (active) return item.sets.filter(set=>set.done).length + '/' + n + ' series completadas';
   const targets = new Set(item.sets.map(set=>mode==='time'?set.targetSeconds:TRACKING[mode].reps?set.reps:null));
   const target = targets.size===1 ? targets.values().next().value : null;
   return n+' '+plural(n,'serie','series')+(target?' × '+target+(mode==='time'?' s':' rep.'):'')
-    +(item.sets.some(hasBlocks)?' · por bloques':'')+(item.rest?' · '+clock(item.rest*1000)+' de descanso':'');
+    +(item.sets.some(hasBlocks)?' · por bloques':'')+(!grouped&&item.rest?' · '+clock(item.rest*1000)+' de descanso':'');
 }
-export function itemList(items, active) {
+export function itemList(items, active, editable=true) {
   let index=0;
-  return orderGroups(items).map(({items:block,label})=>`<div class="exercise-block ${label?'super':''}" ${label?`role="group" aria-label="${label}"`:''}>${label?`<div class="group-label">${ic('link',14)} ${label} · ${block.length} ejercicios</div>`:''}
+  return orderGroups(items).map(({items:block,label})=>`<div class="exercise-block ${label?'super':''}" ${label?`role="group" aria-label="${label}"`:''}>${label?`<div class="superset-heading"><span class="group-label">${ic('link',14)} ${label}</span>${roundRestControl(block,editable?(active?'active':'routine'):'')}</div>`:''}
     ${block.map(x=>{const e=exerciseDef(x); ++index;
-      return `<button class="exercise-row" data-act="${active?'jump-exercise':'preview'}" data-id="${x.id}"><span class="row-n">${index}</span>${exerciseMedia(x)}<span class="row-title"><strong>${esc(e.name)}</strong><small>${planSummary(x,active)}</small></span>${ic(active?'right':'edit',17)}</button>`;}).join('')}</div>`).join('');
+      return `<button class="exercise-row" data-act="${active?'jump-exercise':'preview'}" data-id="${x.id}"><span class="row-n">${index}</span>${exerciseMedia(x)}<span class="row-title"><strong>${esc(e.name)}</strong><small>${planSummary(x,active,!!label)}</small></span>${ic(active?'right':'edit',17)}</button>`;}).join('')}</div>`).join('');
 }
 function trainingCalendar(history,dates){
   const trained=new Set(history.map(w=>w.day));
@@ -69,7 +69,7 @@ function home(s,ui) {
       ${a?btn('discard','Cancelar entrenamiento','close','text-danger session-cancel hero-cancel',`data-id="${esc(a.id)}"`):''}</div></section>
       ${c.count?`<section class="panel routine-list"><div class="panel-title"><h2>Ejercicios de la rutina</h2>${!a?.ended?btn('catalog','Añadir','plus','button small',`data-context="${a?'active':'routine'}"`):''}</div>
       ${c.count>1&&!a?.ended?openOrderButton(a?'active':'routine'):''}
-      ${itemList(plan.items,!!a)}
+      ${itemList(plan.items,!!a,!a?.ended)}
       ${muscles.length?`<div class="routine-muscles"><h3>Grupos musculares</h3><ul>${muscles.map(group=>'<li>'+esc(group)+'</li>').join('')}</ul></div>`:''}
       ${btn('save-template',plan.templateId?'Guardar una copia':'Guardar como rutina','save','button small routine-save')}</section>`:''}
       ${records?history:''}</div>`;
@@ -80,9 +80,10 @@ export function movement(item, frame) {
   if(Object.hasOwn(newLifts,item.code)||e.openCatalog&&e.photoCount===1)return `<div class="movement-photo"><img src="${photo(item.code)}" alt="${esc(e.name)}"></div>`;
   return `<div class="movement-photo"><img src="${photo(item.code,frame)}" alt="${esc(e.name)}, posición ${frame} de 2"><button class="frame-button" data-act="frame" data-code="${esc(item.code)}" data-frame="${frame}" data-name="${esc(e.name)}" aria-label="Ver la otra posición de ${esc(e.name)}">${ic('replace',15)} <span>Posición ${frame}/2</span></button></div>`;
 }
-export function actions(item,ctx) {
+export function actions(item,ctx,group) {
   const attrs=`data-id="${item.id}" data-context="${ctx}"`;
-  return `<div class="exercise-actions">${btn('rest-config','Descanso '+clock(item.rest*1000),'timer','button small',attrs)}${btn('ex-time',item.minutes?num(item.minutes)+' min activos':'Tiempo activo','timer','button small',attrs)}${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>`;
+  const rest=group?roundRestControl(group.items,ctx):btn('rest-config','Descanso '+clock(item.rest*1000),'timer','button small',attrs);
+  return `<div class="exercise-actions">${rest}${btn('ex-time',item.minutes?num(item.minutes)+' min activos':'Tiempo activo','timer','button small',attrs)}${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>`;
 }
 function carousel(a,groups) {
   let index=0;
@@ -185,7 +186,7 @@ function session(s,ui) {
       ${btn('discard','Cancelar entrenamiento','close','text-danger session-cancel',workout)}
     </div>
     ${item?`<section class="panel session-current">
-      <div class="detail-date">Ejercicio ${a.items.indexOf(item)+1} de ${a.items.length}</div>
+      ${exerciseOrder(a.items,item,'active')}
       <h2>${esc(def.name)}</h2><p class="exercise-caption">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></section>
       <div class="session-exercise-tools" role="group" aria-label="Ejercicios de la sesión">${carousel(a,groups)}
         ${btn('catalog','Añadir ejercicio','plus','button small session-add-exercise','data-context="active"')}
@@ -193,7 +194,7 @@ function session(s,ui) {
         ${currentGroup?`<small class="session-superset-step">${ic('link',14)} ${currentGroup.label} · ${currentGroup.items.indexOf(item)+1} de ${currentGroup.items.length}</small>`:''}</div>
       <div class="session-grid">${setsPanel(s,item,running,next)}<section class="panel current-exercise"><h2 class="technique-title">Técnica y ajustes</h2>${movement(item,ui.frame)}<div class="exercise-info">
       ${item.notes?`<div class="session-notes"><h3>Mis notas</h3><p>${esc(item.notes)}</p></div>`:''}
-      ${actions(item,'active')}${trackingMode(item)==='load-reps'&&item.sets.some(set=>!hasBlocks(set))?`<details class="credits session-advice"><summary>Última sesión y objetivo</summary>${sessionGuidance(s,item)}
+      ${actions(item,'active',currentGroup)}${trackingMode(item)==='load-reps'&&item.sets.some(set=>!hasBlocks(set))?`<details class="credits session-advice"><summary>Última sesión y objetivo</summary>${sessionGuidance(s,item)}
         ${btn('exercise-progress','Configurar equipo','gear','button small',`data-code="${esc(item.code)}" data-equipment="1"`)}</details>`:''}</div></section></div>`:
     emptyState('train','Añade tu primer ejercicio','Elige un ejercicio para registrar tus series.',btn('catalog','Elegir ejercicio','plus','button primary','data-context="active"'))}
     ${sessionDock(a,item,running,next,finished)}`;
@@ -233,9 +234,19 @@ function recordPage(s,w) {
   const heading=pageHeading(w.name,{before:btn('nav','Historial','left','back-link','data-to="historial"')});
   const viewFood=btn('history-food-day','Ver día en Comida','meal','button small record-food-link',`data-day="${esc(w.day)}"`);
   if(w.kind==='cardio') return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${parseDay(w.day).toLocaleDateString('es-DO',{dateStyle:'long'})}</div>${cardioDetails(w)}${viewFood}${btn('delete-record','Eliminar entrenamiento','trash','text-danger wide',`data-id="${w.id}"`)}</section></div>`;
-  return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
-    <div class="summary-energy-actions">${btn('workout-energy',w.kcalSource==='manual'?'Editar calorías':'Anotar calorías activas','edit','button small',`data-id="${esc(w.id)}"`)}${viewFood}</div>
-    ${sessionGains(s,w)}<h2>Series completadas</h2><div class="record-exercises">${orderGroups(w.items).map(({items,label})=>`<div class="exercise-block ${label?'super':''}">${label?`<div class="group-label">${ic('link',14)} ${label}</div>`:''}${items.map(x=>`<button class="record-exercise" data-act="exercise-progress" data-code="${esc(x.code)}">${exerciseMedia(x)}<div><strong>${esc(exerciseDef(x).name)}</strong><small>${trackingMode(x)==='load-reps'?loadModes[x.loadMode||'standard']:TRACKING[trackingMode(x)].label}</small>${x.sets.map((t,i)=>`<small>${i+1}. ${hasBlocks(t)?'Por bloques':(TYPES[t.type]||TYPES.normal).name} · ${setResult(x,t)}</small>`).join('')}</div></button>`).join('')}</div>`).join('')}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
+  const kg=w.bodyKg??currentWeight(s,w.day)??s.settings.bodyKg;
+  const exercises=orderGroups(w.items).map(({items,label})=>`<div class="exercise-block ${label?'super':''}">
+    ${label?`<div class="group-label">${ic('link',14)} ${label}</div>`:''}${items.map(x=>{
+      const mode=trackingMode(x);
+      const energy=w.timeEdit?exerciseEnergy(x,kg):null;
+      return `<button class="record-exercise" data-act="exercise-progress" data-code="${esc(x.code)}">${exerciseMedia(x)}
+        <div><strong>${esc(exerciseDef(x).name)}</strong><small>${mode==='load-reps'?loadModes[x.loadMode||'standard']:TRACKING[mode].label}</small>
+        ${energy?.minutes>0?`<small>${num(energy.minutes,1)} min activos est.${energy.kcal==null?'':' · '+num(energy.kcal,1)+' kcal est.'}</small>`:''}
+        ${x.sets.map((t,i)=>`<small>${i+1}. ${hasBlocks(t)?'Por bloques':(TYPES[t.type]||TYPES.normal).name} · ${setResult(x,t)}</small>`).join('')}</div></button>`;
+    }).join('')}</div>`).join('');
+  return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':w.timeEdit?'Calorías activas estimadas con la duración ajustada.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
+    <div class="summary-energy-actions">${btn('record-edit','Editar entrenamiento','edit','button small',`data-id="${esc(w.id)}"`)}${btn('workout-energy',w.kcalSource==='manual'?'Editar calorías':'Anotar calorías activas','edit','button small',`data-id="${esc(w.id)}"`)}${viewFood}</div>
+    ${sessionGains(s,w)}<h2>Series completadas</h2><div class="record-exercises">${exercises}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
 }
 export function page(s,route,arg,ui) {
   const active=route==='comida'?'comida':route==='habitos'?'habitos':route==='historial'||route==='registro'?'historial':'entrenar';

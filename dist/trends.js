@@ -48,10 +48,10 @@ export function weightChart(state,key,target){
 export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard',tracking=code==='plank'?'time':'load-reps'){
   return state.history.slice().sort((a,b)=>a.ended-b.ended).flatMap(w=>{
     const usesLoad=TRACKING[tracking].load;
-    const sets=(w.items||[]).filter(x=>x.code===code && trackingMode(x)===tracking && (!usesLoad || (x.loadMode||'standard')===mode))
-      .flatMap(x=>x.sets.filter(t=>t.done!==false && (!TRACKING[tracking].reps || Number.isInteger(t.reps) && t.reps>0)));
+    const exercises=(w.items||[]).filter(x=>x.code===code && trackingMode(x)===tracking && (!usesLoad || (x.loadMode||'standard')===mode));
+    const sets=exercises.flatMap(x=>x.sets.filter(t=>t.done!==false && (!TRACKING[tracking].reps || Number.isInteger(t.reps) && t.reps>0)));
     const volume=tracking==='load-reps'?sets.reduce((n,t)=>n+externalVolume(t,mode),0):0;
-    return sets.length?[{day:w.day,ended:w.ended,sets,volume}]:[];
+    return sets.length?[{day:w.day,ended:w.ended,sets,volume,measuresRest:!w.timeEdit&&!exercises.some(item=>item.group)}]:[];
   });
 }
 const recorded=t=>normalSeries(t)&&Number.isFinite(t.kg)&&t.kg>=0;
@@ -61,14 +61,14 @@ export function measuredRest(sets,set){
   return ends.length?Math.round((set.began-Math.max(...ends))/1000):null;
 }
 export function restContext(state,item,set){
-  if(hasBlocks(set))return '';
+  if(item.group||hasBlocks(set))return '';
   const seconds=measuredRest(item.sets,set);
   if(seconds==null)return '';
   const label=n=>Math.floor(n/60)+':'+String(n%60).padStart(2,'0');
   const sameType=t=>!hasBlocks(t)&&(t.type||'normal')===(set.type||'normal');
   const index=item.sets.filter(sameType).indexOf(set);
   const prior=exerciseHistory(state,item.code,modeFor(state,item),trackingMode(item)).at(-1);
-  const previous=prior?.sets.filter(sameType)[index];
+  const previous=prior?.measuresRest?prior.sets.filter(sameType)[index]:null;
   const priorRest=previous && measuredRest(prior.sets,previous);
   const comparison=previous && Math.abs(previous.kg-set.kg)<1e-5 && priorRest!=null;
   return '<p class="form-help">Descanso medido · '+label(seconds)+(comparison?' ('+set.reps+' rep.) · Sesión anterior: '+label(priorRest)+' ('+previous.reps+' rep.)':'')+'</p>';
@@ -217,7 +217,7 @@ export function exerciseProgress(state,code){
     const best=bestSet(r.sets,mode);
     return '<details class="lift-session" '+(i===0?'open':'')+'><summary><strong>'+shortDate(parseDay(r.day))+'</strong><span>'+r.sets.length+' '+plural(r.sets.length,'serie','series')+(best?' · '+setLabel(best,unit):'')+'</span></summary><table><thead><tr><th>Serie</th><th>Carga</th><th>Rep.</th></tr></thead><tbody>'+r.sets.map((t,j)=>{
       const blocked=hasBlocks(t),type=blocked?'Por bloques':TYPES[t.type||'normal']?.name||'Serie';
-      const rest=measuredRest(r.sets,t);
+      const rest=r.measuresRest?measuredRest(r.sets,t):null;
       const firstDay=!blocked&&first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
       return '<tr><td>'+ (j+1)+(normalSeries(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(rest!=null?' · descanso '+rest+' s':'')+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
     }).join('')+'</tbody></table><p>'+(mode==='assist'?'Asistencia excluida del volumen externo':'Volumen registrado · '+loadLabel(r.volume,unit))+'</p></details>';

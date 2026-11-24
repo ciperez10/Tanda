@@ -22,6 +22,8 @@ import { validHistoryPeriod, validHistoryView } from './daily-history.js';
 import { progressPhotos, weightComparison } from './weight.js';
 import { changeBlockRows, readBlockEditor, updateBlockEditor, updateBlockTotal } from './block-editor.js';
 import { canConfigureSeries, hasBlocks, normalSeries } from './series-blocks.js';
+import {exerciseOrder} from './routine-order.js';
+import {editRecordedWorkout,recordedWorkout,recordEditDraft,recordEditTime,updateRecordTimePreview} from './record-editor.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', historyPeriod:'week', flash: '' };
@@ -155,10 +157,12 @@ function repaintSheet() {
   sheet.className=modal.kind==='habit-detail'?'detail-sheet':'';
   if (modal.kind==='habit-detail') sheet.style.setProperty('--detail-hc',colors[state.habits.find(h=>h.id===modal.id).color]);
   sheet.innerHTML=content;
-  const routine=sheet.querySelector('#routine-editor');
+  const routine=sheet.querySelector('.routine-exercise-editor');
   if(routine)updateRoutineFields(routine);
   const blockForm=sheet.querySelector('#block-editor');
   if(blockForm)updateBlockEditor(blockForm);
+  const recordForm=sheet.querySelector('#record-editor');
+  if(recordForm)updateRecordTimePreview(recordForm,recordedWorkout(state,modal.id),modal);
   respectHaptics(sheet);
   attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
@@ -261,7 +265,7 @@ async function chooseExercise(code,d) {
   await editPlan(d.context,d.replace?d.id:null,(p,old,s)=>{
     const x=makeExercise(code,old?.unit||s.settings.unit,s);
     if(old) {
-      Object.assign(x,{id:old.id,group:old.group,rest:old.rest});
+      Object.assign(x,{id:old.id,group:old.group,rest:old.rest,roundRest:old.roundRest});
       p.items[p.items.indexOf(old)]=x;
       if(old.sets.some(t=>t.id===p.restSet)) {p.restEnd=null;p.restSet=null;}
     } else p.items.push(x);
@@ -351,6 +355,39 @@ async function saveBlockEditor(form,clear=false){
     toast(clear?'Series normales guardadas.':'Series por bloques guardadas.');
   }finally{submit.disabled=false;}
 }
+function addRecordedExercise(form){
+  const d=modal;
+  if(d?.kind!=='record-exercise')return;
+  const config=readRoutineEditor(form);
+  if(!config){toast('Revisa los valores de las series realizadas.');return;}
+  d.returnTo.added.push({...d.exercise,...config});
+  openSheet(d.returnTo);
+}
+async function saveRecordEditor(form){
+  const d=modal, submit=form.querySelector('button[type="submit"]');
+  if(d?.kind!=='record-editor'||submit.disabled)return;
+  const {totalMs,restMs}=recordEditTime(form,d);
+  if(!Number.isSafeInteger(totalMs)||totalMs<=0){toast('Indica la duración total del entrenamiento.');return;}
+  if(restMs!=null&&(!Number.isSafeInteger(restMs)||restMs<0||restMs>=totalMs)){
+    toast('El descanso debe ser menor que la duración total.');return;
+  }
+  let saved=false;
+  submit.disabled=true;
+  try{
+    await change(s=>{
+      const workout=recordedWorkout(s,d.id);
+      if(!workout)return;
+      if(d.added.length||workout.ms!==totalMs||(workout.timeEdit?.restOverrideMs??null)!==restMs){
+        const kg=workout.bodyKg??currentWeight(s,workout.day)??s.settings.bodyKg;
+        editRecordedWorkout(workout,structuredClone(d.added),totalMs,restMs,kg);
+      }
+      saved=true;
+    });
+    if(modal!==d)return;
+    if(!saved){toast('Este entrenamiento ya no está en el historial.');return;}
+    redrawDone();toast('Entrenamiento actualizado.');
+  }finally{submit.disabled=false;}
+}
 const featureAPI = {get state(){return state;},get route(){return path()[0];},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
 async function handle(button) {
   const {act,id,set,value,context,day,to}=button.dataset;
@@ -376,6 +413,24 @@ async function handle(button) {
   if(act.startsWith('steps-'))return stepsAction(act,button,featureAPI);
   if(act.startsWith('ex-'))return exerciseAction(act,button,featureAPI);
   switch(act) {
+    case 'record-edit': {
+      const workout=recordedWorkout(state,id);
+      if(workout)openSheet(recordEditDraft(workout));
+      return;
+    }
+    case 'record-add-exercise':
+      if(modal?.kind==='record-editor'){
+        recordEditTime(button.form,modal);
+        openSheet({kind:'catalog',context:'record',returnTo:modal});
+      }
+      return;
+    case 'record-remove-added':
+      if(modal?.kind==='record-editor'){
+        recordEditTime(button.form,modal);
+        modal.added=modal.added.filter(exercise=>exercise.id!==id);
+        repaintSheet();
+      }
+      return;
     case 'delete-record':
       confirm('Eliminar entrenamiento','Se borrarán esta sesión y su foto. Se actualizarán el gimnasio y las calorías de ese día.','Eliminar',async()=>{
         await change((s,photos)=>{s.history=s.history.filter(w=>w.id!==id);photos.delete(id);});moveTo('historial',true);toast('Entrenamiento eliminado.');
@@ -478,7 +533,7 @@ async function handle(button) {
       await change(s=>{
         if(s.active)return;
         const template=s.savedRoutines?.find(r=>r.id===id);if(!template)return;
-        const items=cleanPlan(template.items.filter(x=>CATALOG[x.code]&&!s.exerciseEdits?.[x.code]?.hidden));
+        const items=cleanPlan(template.items).filter(x=>CATALOG[x.code]&&!s.exerciseEdits?.[x.code]?.hidden);
         if(!items.length)return;
         for(const x of items)x.definition={...CATALOG[x.code],...s.exerciseEdits?.[x.code]};
         tidyGroups(items);s.routine={name:template.name,templateId:id,items};startSession(s);
@@ -538,6 +593,12 @@ async function handle(button) {
     case 'replace': openSheet({kind:'catalog',context:ctx,id,replace:true}); return;
     case 'choose-exercise': {
       const d=modal; if(!d||!CATALOG[value]||CATALOG[value].hidden)return;
+      if(d.context==='record'&&d.returnTo?.kind==='record-editor'){
+        const exercise=makeExercise(value,state.settings.unit,state);
+        exercise.loadMode=state.strengthTraining?.[value]?.loadMode||'standard';
+        openSheet({kind:'record-exercise',exercise,returnTo:d.returnTo});
+        return;
+      }
       const old=planFor(state,d.context)?.items.find(x=>x.id===d.id);
       if(d.replace && old?.sets.some(t=>t.done)) {
         confirm('Reemplazar ejercicio','Se sustituirán también las series que ya marcaste de este ejercicio.','Reemplazar',()=>chooseExercise(value,d));
@@ -559,53 +620,67 @@ async function handle(button) {
     case 'routine-order':
       if(planFor(state,ctx)?.items.length>1)openSheet({kind:'routine-order',context:ctx,sessionId:state.active?.id});
       return;
-    case 'order-move': {
-      const d=modal, scope=button.dataset.scope;
-      if(d?.kind!=='routine-order')return;
+    case 'order-move':
+    case 'exercise-move': {
+      const d=modal, scope=button.dataset.scope, ordering=act==='order-move';
+      if(!item||(ordering?d?.kind!=='routine-order':ctx==='routine'&&(d?.kind!=='preview'||d.id!==id)))return;
       let moved=false;
-      await editPlan(d.context,id,p=>{
-        if(d.context==='active'&&p.id!==d.sessionId)return;
+      await editPlan(ctx,id,(p,x)=>{
+        if(x.group!==item.group||ordering&&ctx==='active'&&p.id!==d.sessionId)return;
         moved=moveBlock(p,id,Number(value),scope==='member');
       });
       if(!moved)return;
       render();
       if(modal!==d)return;
-      trigger=app.querySelector(`[data-act="routine-order"][data-context="${d.context}"]`);
-      const scroll=sheet.scrollTop;
-      repaintSheet();sheet.scrollTop=scroll;
-      const arrows=[...sheet.querySelectorAll('[data-act="order-move"]')].filter(control=>!control.disabled&&control.dataset.id===id&&control.dataset.scope===scope);
+      if(ordering){
+        trigger=app.querySelector(`[data-act="routine-order"][data-context="${ctx}"]`);
+        const scroll=sheet.scrollTop;
+        repaintSheet();sheet.scrollTop=scroll;
+      }else if(ctx==='routine'){
+        trigger=[...app.querySelectorAll('[data-act="preview"]')].find(control=>control.dataset.id===id);
+        const current=state.routine.items.find(row=>row.id===id);
+        sheet.querySelector('[data-exercise-order]').outerHTML=exerciseOrder(state.routine.items,current,ctx);
+      }
+      const scopeRoot=ordering||ctx==='routine'?sheet:app;
+      const arrows=[...scopeRoot.querySelectorAll(`[data-act="${act}"]`)].filter(control=>!control.disabled&&control.dataset.id===id&&control.dataset.scope===scope);
       const arrow=arrows.find(control=>control.dataset.value===value)||arrows[0];
       arrow?.focus({preventScroll:true});
-      arrow?.closest('.order-row,.order-group-head')?.scrollIntoView({block:'nearest'});
+      if(ordering)arrow?.closest('.order-row,.order-group-head')?.scrollIntoView({block:'nearest'});
       return;
     }
     case 'group': {
-      const order=modal;
-      if(order?.kind!=='routine-order'||id&&!item)return;
-      openSheet({kind:'group',id,context:ctx,group:item?.group,returnTo:order});return;
+      const order=modal?.kind==='routine-order'?modal:undefined;
+      if((!order&&!item?.group)||(id&&!item)||ctx==='active'&&state.active?.ended!=null)return;
+      openSheet({kind:'group',id,context:ctx,group:item?.group,sessionId:state.active?.id,returnTo:order});return;
     }
     case 'apply-group':
     case 'ungroup': {
       const d=modal;
       if(d?.kind!=='group')return;
+      const rest=sheet.querySelector('[name="roundRest"]');
+      if(act==='apply-group'&&!rest.reportValidity())return;
+      const seconds=rest.valueAsNumber;
       const ids=[...sheet.querySelectorAll('[name="group-item"]:checked')].map(el=>el.value);
       let saved=false;
       button.disabled=true;
       try{
         await editPlan(d.context,d.id,(p,x)=>{
-          if((d.context==='active'&&p.id!==d.returnTo.sessionId)||(d.id&&x.group!==d.group))return;
-          if(act==='apply-group')saved=setGroup(p,d.id,ids);
+          if((d.context==='active'&&p.id!==d.sessionId)||(d.id&&x.group!==d.group))return;
+          if(act==='apply-group')saved=setGroup(p,d.id,ids,seconds);
           else if(x?.group){
             const group=x.group;
             for(const item of p.items)if(item.group===group)item.group=null;
+            tidyGroups(p.items);
             saved=true;
           }
         });
         if(modal!==d)return;
         if(!saved){toast('La rutina se actualizó. Vuelve a abrir Orden y superseries.');return;}
-        render();
-        trigger=app.querySelector(`[data-act="routine-order"][data-context="${d.context}"]`);
-        openSheet(d.returnTo);
+        if(d.returnTo){
+          render();
+          trigger=app.querySelector(`[data-act="routine-order"][data-context="${d.context}"]`);
+          openSheet(d.returnTo);
+        }else redrawDone();
         toast(act==='ungroup'?'Ejercicios separados.':'Superserie guardada.');
       }finally{button.disabled=false;}
       return;
@@ -614,7 +689,7 @@ async function handle(button) {
       if(!item)return;
       confirm('Borrar ejercicio','Se quitará '+CATALOG[item.code].name+' con sus series de esta rutina.','Borrar ejercicio',async()=>{
         await editPlan(ctx,id,(p,x)=>{
-          const at=p.items.indexOf(x);p.items.splice(at,1);tidyGroups(p.items);
+          const at=p.items.indexOf(x);tidyGroups(p.items);p.items.splice(at,1);tidyGroups(p.items);
           if(p.selected===id)p.selected=p.items[Math.min(at,p.items.length-1)]?.id||null;
           if(x.sets.some(t=>t.id===p.restSet)){p.restEnd=null;p.restSet=null;}
         });ui.frame=1;render();
@@ -824,6 +899,11 @@ async function storeFile(input) {
 }
 document.addEventListener('input',e=>{
   const node=e.target, {field,id,set}=node.dataset;
+  if(node.form?.id==='record-editor'&&modal?.kind==='record-editor'){
+    const workout=recordedWorkout(state,modal.id);
+    if(workout)updateRecordTimePreview(node.form,workout,modal);
+    return;
+  }
   if(node.form?.id==='block-editor'){updateBlockTotal(node.form);return;}
   if(node.id==='catalog-search') {filterCatalog(sheet);return;}
   if(node.name==='habit-name'){sheet.querySelector('#preview-name').textContent=node.value||'Mi hábito';return;}
@@ -885,7 +965,7 @@ document.addEventListener('change',e=>{
     return;
   }
   if(n.id==='catalog-muscle'||n.id==='catalog-gear'){filterCatalog(sheet);return;}
-  if(n.name==='tracking' && n.form?.id==='routine-editor'){updateRoutineFields(n.form);return;}
+  if(n.name==='tracking' && n.form?.classList.contains('routine-exercise-editor')){updateRoutineFields(n.form);return;}
   if(n.name==='loadMode' && n.form){n.form.elements.load.value='';n.form.elements.reps.value='';n.form.elements.loads.value='';n.form.elements.increment.value='';return;}
   if(n.matches('.touch-toggle input[data-act]')){pulse();handle(n).catch(err=>{saveError(err);render();});return;}
   if(n.matches('[data-habit-check]')){checkHabit(n).catch(err=>{saveError(err);render();if(modal)repaintSheet();});return;}
@@ -941,6 +1021,8 @@ document.addEventListener('submit',e=>{
   e.preventDefault();
   const form=e.target;
   if(form.id==='routine-editor')saveRoutineEditor(form).catch(saveError);
+  if(form.id==='saved-exercise-editor')addRecordedExercise(form);
+  if(form.id==='record-editor')saveRecordEditor(form).catch(saveError);
   if(form.id==='block-editor')saveBlockEditor(form).catch(saveError);
   if(form.id==='habit-form')submitHabit(form).catch(saveError);
   if(form.id==='settings-form')submitSettings(form).catch(saveError);

@@ -9,7 +9,8 @@ import {movement, offlineText} from './views.js';
 import {backupStatusText} from './backups.js';
 import {blockEditor} from './block-editor.js';
 import {hasBlocks,normalSeries} from './series-blocks.js';
-import {groupEditor,routineOrder} from './routine-order.js';
+import {exerciseOrder,groupEditor,routineOrder} from './routine-order.js';
+import {recordEditor,recordedWorkout} from './record-editor.js';
 
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
 const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${ib('close','close','Cerrar')}</div>`;
@@ -24,10 +25,19 @@ export function sheetContent(s,d,ui) {
     case 'catalog':
       return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio')
         + exerciseCatalog(d.replace?'replace':'choose',d.replace?item?.code:undefined);
+    case 'record-editor': {
+      const record=recordedWorkout(s,d.id);
+      return record?sheetHeader('Editar entrenamiento')+recordEditor(record,d):'';
+    }
+    case 'record-exercise': {
+      const exercise=d.exercise;
+      return sheetHeader(exerciseDef(exercise).name)+routineEditor(exercise,true);
+    }
     case 'preview': {
       if(!item) return '';
       const def=exerciseDef(item),rec=exerciseRecommendation(s,item);
       return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div></div>
+      ${exerciseOrder(plan.items,item,'routine')}
       ${routineEditor({...item,...d.draft})}
       <details class="credits plan-advice"><summary>${def.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${movement(item,1)}${exerciseInstructions(item.code)}</details>
       <div class="exercise-actions plan-exercise-actions">${btn('exercise-progress','Progreso','history','button small',`data-code="${esc(item.code)}"`)}

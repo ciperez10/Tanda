@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sheetContent} from './dist/dialogs.js';
-import {beginSeries, completeBlock, configureBlocks, exerciseEnergy, finishSession, initialState, makeExercise, moveBlock, setGroup, startSession, toggleSet, totals} from './dist/model.js';
+import {beginSeries, completeBlock, configureBlocks, exerciseEnergy, finishSession, initialState, makeExercise, moveBlock, roundRest, setGroup, startSession, toggleSet, totals} from './dist/model.js';
 import {routineSnapshot} from './dist/routine-editor.js';
 import {exampleBlocks} from './dist/series-blocks.js';
 import {release} from './dist/version.js';
 import {page} from './dist/views.js';
+import {adjustedTime,editRecordedWorkout} from './dist/record-editor.js';
 
 const ui = {offline:'ready', frame:1};
 
@@ -100,7 +101,7 @@ test('el orden mueve la superserie junta y permite reordenar o cambiar sus integ
   plan.items.push(fourth);
   assert.equal(setGroup(plan,undefined,[first.id,third.id]),true);
   assert.deepEqual(plan.items,[first,third,second,fourth]);
-  assert.match(page(state,'entrenar',null,ui),/Superserie 1 · 2 ejercicios/);
+  assert.match(page(state,'entrenar',null,ui),/Superserie 1[\s\S]*01:30 entre rondas/);
   assert.equal(moveBlock(plan,first.id,1),true);
   assert.deepEqual(plan.items,[second,first,third,fourth]);
   assert.equal(moveBlock(plan,third.id,-1,true),true);
@@ -118,4 +119,53 @@ test('el orden mueve la superserie junta y permite reordenar o cambiar sus integ
   assert.equal(toggleSet(workout,two,two.sets[0],4000),true);
   assert.equal(workout.selected,one.id);
   assert.equal(workout.restEnd,4000+two.rest*1000);
+});
+
+test('una superserie antigua toma el descanso del último ejercicio y lo conserva al reordenarla', () => {
+  const state=initialState(), [one,two]=state.routine.items;
+  one.group=two.group='guardada';
+  one.rest=45;two.rest=105;
+  assert.equal(roundRest([one,two]),105);
+  assert.equal(moveBlock(state.routine,two.id,-1,true),true);
+  assert.deepEqual(state.routine.items.slice(0,2).map(item=>item.roundRest),[105,105]);
+  const view=page(state,'entrenar',null,ui);
+  assert.match(view,/01:45 entre rondas/);
+  assert.doesNotMatch(view,/00:45 de descanso|01:45 de descanso/);
+  const editor=sheetContent(state,{kind:'preview',id:one.id},ui);
+  assert.match(editor,/data-act="exercise-move"/);
+  assert.doesNotMatch(editor,/name="rest"/);
+  assert.equal(setGroup(state.routine,two.id,[one.id,two.id],60),true);
+  startSession(state,1000);
+  const [first,second]=state.active.items;
+  const workout=state.active;
+  assert.equal(toggleSet(workout,first,first.sets[0],2000),true);
+  assert.equal(workout.selected,second.id);
+  assert.equal(workout.restEnd,null);
+  assert.equal(toggleSet(workout,second,second.sets[0],5000),true);
+  assert.equal(workout.selected,first.id);
+  assert.equal(workout.restEnd,65000);
+});
+
+test('corregir una sesión reparte el tiempo activo, añade sus series y recalcula el gasto',()=>{
+  const bench=makeExercise('bench','kg'), curl=makeExercise('curl','kg'), plank=makeExercise('plank','kg');
+  for(const item of [bench,curl]){
+    item.sets=item.sets.slice(0,2);
+    for(const set of item.sets)Object.assign(set,{done:true,reps:8,kg:10,began:1000,finished:1001});
+  }
+  const workout={name:'Fuerza',items:[bench,curl],started:1000,ended:10000,day:'2026-11-24',id:'sesion-guardada',ms:9000};
+  setGroup(workout,bench.id,[bench.id,curl.id],60);
+  Object.assign(plank.sets[0],{done:true,recordedSeconds:60});
+  const total=26*60000;
+  assert.equal(adjustedTime([...workout.items,plank],total,null).restMs,120000);
+  editRecordedWorkout(workout,[plank],total,null,80);
+  assert.deepEqual([workout.ms,workout.sets,workout.volume,workout.activeKcal],[total,5,320,83]);
+  assert.deepEqual(workout.items.map(item=>item.estimatedMinutes),[11.5,11.5,1]);
+  assert.equal(workout.items[0].sets[0].finished,1001);
+  assert.equal(workout.ended,10000);
+  workout.kcalSource='manual';workout.kcal=workout.activeKcal=217;
+  editRecordedWorkout(workout,[plank],total,0,80);
+  assert.equal(workout.items.length,3);
+  assert.equal(workout.activeKcal,217);
+  assert.deepEqual(workout.items.map(item=>item.estimatedMinutes),[12.5,12.5,1]);
+  assert.equal(adjustedTime(workout.items,1000,null).minutes,null);
 });

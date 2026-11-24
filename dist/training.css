@@ -170,13 +170,17 @@
   gap: 9px;
 }
 
+.routine-fields-single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
 .routine-fields small,
-#routine-editor label small {
+.routine-exercise-editor label small {
   color: var(--muted);
   font-weight: 450;
 }
 
-#routine-editor textarea {
+.routine-exercise-editor textarea {
   width: 100%;
   border: 1px solid #45484e;
   border-radius: 10px;
@@ -187,7 +191,7 @@
   resize: vertical;
 }
 
-#routine-editor textarea:focus-visible {
+.routine-exercise-editor textarea:focus-visible {
   outline: 3px solid var(--blue);
   outline-offset: 3px;
 }
@@ -425,6 +429,72 @@
 .order-arrows {
   display: flex;
   gap: 5px;
+}
+
+.exercise-direct-order,
+.superset-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 8px;
+}
+
+.plan-exercise-overview + .exercise-direct-order {
+  margin-top: 10px;
+}
+
+.superset-heading .round-rest-button {
+  padding-inline: 8px;
+  border-color: #376a55;
+  background: #21483b;
+  color: var(--green);
+}
+
+.round-rest-summary {
+  color: var(--green);
+  font-size: .875rem;
+}
+
+.round-rest-field {
+  margin-bottom: 12px;
+}
+
+.record-time-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.record-time-preview {
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+}
+
+.record-editor-heading {
+  flex-wrap: wrap;
+  margin-block: 14px 5px;
+}
+
+.record-editor-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 58px;
+  padding-block: 6px;
+  border-bottom: 1px solid var(--line);
+}
+
+.record-editor-item > span:not(.thumb) {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.record-editor-item small {
+  display: block;
+  color: var(--muted);
+  font-size: .875rem;
 }
 
 .order-group-head {

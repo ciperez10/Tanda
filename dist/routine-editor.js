@@ -11,39 +11,41 @@ function patternField(key, label, unit, value, limits, tracking) {
     </label>`;
 }
 
-function seriesRow(set, unit, mode) {
+function seriesRow(set, unit, mode, recorded=false) {
   const tracking = TRACKING[mode];
   const blocks=hasBlocks(set)?set.blocks:null;
   return `<div class="plan-set${blocks?' has-blocks':''}" data-plan-set="${set.id}" data-type="${set.type || 'normal'}" ${blocks?`data-blocks="${esc(JSON.stringify(blocks))}"`:''}>
     <span class="plan-set-number" aria-hidden="true"></span>
     ${patternField('reps', 'Rep.', '', set.reps, 'min="1" step="1" required', tracking)}
     ${patternField('load', 'Carga', unit, weightText(set.kg, unit), 'min="0" step="any" required', tracking)}
-    ${patternField('time', 'Objetivo', 's', set.targetSeconds, 'min="1" max="86400" step="1" placeholder="—"', tracking)}
+    ${patternField('time', recorded?'Tiempo realizado':'Objetivo', 's', set.recordedSeconds??set.targetSeconds, 'min="1" max="86400" step="1" placeholder="—"'+(recorded?' required':''), tracking)}
     ${ib('plan-remove-set', 'minus', 'Quitar serie')}
     ${blocks?`<small class="series-block-caption" ${tracking.reps?'':'hidden'}>${blockDetails(blocks)}</small>`:''}
     </div>`;
 }
 
-export function routineEditor(item) {
+export function routineEditor(item, recorded=false) {
   const mode = trackingMode(item);
   const sets = item.sets.length ? item.sets : [makeSet(exerciseDef(item).reps)];
   const options = Object.entries(TRACKING).map(([key, t]) => `<option value="${key}" ${key === mode ? 'selected' : ''}>${t.label}</option>`).join('');
-  return `<form id="routine-editor" data-unit="${item.unit}">
-    <div class="routine-fields"><label class="field-label">Registro<select name="tracking">${options}</select></label>
-    <label class="field-label"><span>Descanso <small>(s)</small></span><input type="number" name="rest" min="0" max="3600" step="1" required value="${item.rest}"></label></div>
-    <fieldset class="plan-series"><legend>Series</legend>
-    ${btn('series-blocks','Series por bloques','layers','button small plan-blocks-action',`data-id="${esc(item.id)}" data-context="routine" ${TRACKING[mode].reps?'':'hidden'}`)}
-    <div id="plan-series-list">${sets.map(set => seriesRow(set, item.unit, mode)).join('')}</div>
+  const editRest = !recorded && !item.group;
+  return `<form class="routine-exercise-editor" id="${recorded?'saved-exercise-editor':'routine-editor'}" data-unit="${item.unit}">
+    <div class="routine-fields${editRest?'':' routine-fields-single'}"><label class="field-label">Registro<select name="tracking">${options}</select></label>
+    ${editRest?`<label class="field-label"><span>Descanso <small>(s)</small></span><input type="number" name="rest" min="0" max="3600" step="1" required value="${item.rest}"></label>`:''}</div>
+    <fieldset class="plan-series"><legend>${recorded?'Series realizadas':'Series'}</legend>
+    ${recorded?'':btn('series-blocks','Series por bloques','layers','button small plan-blocks-action',`data-id="${esc(item.id)}" data-context="routine" ${TRACKING[mode].reps?'':'hidden'}`)}
+    <div id="plan-series-list">${sets.map(set => seriesRow(set, item.unit, mode, recorded)).join('')}</div>
     ${btn('plan-add-set', 'Añadir serie', 'plus', 'button wide')}
     </fieldset>
     <label class="field-label"><span>Notas <small>(opcional)</small></span><textarea name="notes" rows="2" maxlength="500" placeholder="Ajuste del banco, agarre…">${esc(item.notes)}</textarea></label>
-    <button class="button primary wide" type="submit">${ic('check')}<span>Guardar configuración</span></button>
+    <button class="button primary wide" type="submit">${ic('check')}<span>${recorded?'Añadir al entrenamiento':'Guardar configuración'}</span></button>
     </form>`;
 }
 
 export function updateRoutineFields(form) {
   const tracking = TRACKING[form.elements.tracking.value];
-  form.querySelector('.plan-blocks-action').hidden=!tracking.reps;
+  const blocksButton = form.querySelector('.plan-blocks-action');
+  if(blocksButton)blocksButton.hidden=!tracking.reps;
   const rows = [...form.querySelectorAll('[data-plan-set]')];
   rows.forEach((row, i) => {
     const n = i + 1;
@@ -74,7 +76,7 @@ export function updateRoutineRows(button) {
     const blocks=rowBlocks(last);
     if(blocks){set.blocks=blocks;set.reps=blockReps(blocks);}
     set.targetSeconds = last.querySelector('[name=time]').value;
-    rows.insertAdjacentHTML('beforeend', seriesRow(set, form.dataset.unit, form.elements.tracking.value));
+    rows.insertAdjacentHTML('beforeend', seriesRow(set, form.dataset.unit, form.elements.tracking.value, form.id==='saved-exercise-editor'));
     updateRoutineFields(form);
     rows.lastElementChild.querySelector('input:not(:disabled)').focus();
   } else if (rows.children.length > 1) {
@@ -100,19 +102,19 @@ export function routineSnapshot(item) {
 
 export function readRoutineEditor(form) {
   const {tracking: mode, rest, notes} = form.elements;
-  const tracking = TRACKING[mode.value];
+  const tracking = TRACKING[mode.value], recorded = form.id==='saved-exercise-editor';
   const sets = [...form.querySelectorAll('[data-plan-set]')].map(row => {
     const get = name => row.querySelector('[name=' + name + ']').valueAsNumber;
     const set = {
-      id: row.dataset.planSet, type: row.dataset.type, done: false,
+      id: row.dataset.planSet, type: row.dataset.type, done: recorded,
       reps: tracking.reps ? get('reps') : null,
       kg: tracking.load ? inKg(get('load'), form.dataset.unit) : 0
     };
-    if (tracking.time && Number.isFinite(get('time'))) set.targetSeconds = get('time');
+    if (tracking.time && Number.isFinite(get('time'))) set[recorded?'recordedSeconds':'targetSeconds'] = get('time');
     const blocks=tracking.reps?rowBlocks(row):null;
     if(blocks){set.blocks=blocks;set.reps=blockReps(blocks);}
     return set;
   });
   if (sets.some(set => tracking.reps && !Number.isSafeInteger(set.reps) || !Number.isFinite(set.kg))) return null;
-  return {tracking: mode.value, rest: rest.valueAsNumber, notes: notes.value.trim(), sets};
+  return {tracking: mode.value, ...(rest?{rest:rest.valueAsNumber}:{}), notes: notes.value.trim(), sets};
 }
