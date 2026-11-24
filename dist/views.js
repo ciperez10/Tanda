@@ -62,7 +62,7 @@ function home(s,ui) {
       ${btn('ex-library','Ejercicios','grid','button')}
       ${btn('cardio-open','Registrar cardio','timer','button')}
       ${btn('profile-measures','Registrar peso','target','button',`data-day="${today}"`)}</div>
-      <section class="routine-hero"><div class="hero-top"><span class="hero-tag">${a?(a.ended?'Por guardar':'Sesión en curso'):'Rutina actual'}</span>
+      <section class="routine-hero"><div class="hero-top"><span class="hero-tag">${a?(a.ended?'Por guardar':'Sesión en curso'):'Preparar sesión'}</span>
       ${btn('routines','Mis rutinas','layers','hero-change')}</div><div class="hero-content"><h2>${esc(plan.name)}</h2>
       ${c.count?`<div class="hero-meta"><span>${ic('train',17)}${c.count} ${plural(c.count,'ejercicio','ejercicios')}</span><i></i><span>${ic('layers',17)}${c.sets} ${plural(c.sets,'serie','series')}</span></div>`:''}
       ${a||c.count?btn(a?'resume':'start',a?(a.ended?'Revisar resumen':'Continuar sesión'):'Iniciar entrenamiento','play','button primary hero-cta')
@@ -72,7 +72,7 @@ function home(s,ui) {
       ${c.count>1&&!a?.ended?openOrderButton(a?'active':'routine'):''}
       ${itemList(plan.items,!!a,!a?.ended)}
       ${muscles.length?`<div class="routine-muscles"><h3>Grupos musculares</h3><ul>${muscles.map(group=>'<li>'+esc(group)+'</li>').join('')}</ul></div>`:''}
-      ${btn('save-template',plan.templateId?'Guardar una copia':'Guardar como rutina','save','button small routine-save')}</section>`:''}
+      ${btn('save-template',a&&plan.templateId?'Guardar una copia':plan.templateId?'Guardar rutina':'Guardar como rutina','save','button small routine-save')}</section>`:''}
       ${records?history:''}</div>`;
 }
 export function sessionExerciseList(workout) {
@@ -105,12 +105,13 @@ function recapResult(item,set,mode){
 function recommendationLine(item,targets,mode){
   if(!targets.length)return '';
   const first=targets[0], reps=targets.map(set=>set.reps);
-  if(!targets.every(set=>Math.abs(set.kg-first.kg)<0.00001)){
+  const withLoad=TRACKING[trackingMode(item)].load;
+  if(withLoad&&!targets.every(set=>Math.abs(set.kg-first.kg)<0.00001)){
     return targets.length<=4?targets.map(set=>recapResult(item,set,mode)).join(' / '):targets.length+' series a cargas distintas';
   }
   const series=reps.every(n=>n===first.reps)?reps.length+' × '+first.reps+' rep.':
     reps.length<=6?reps.join(' / ')+' rep.':reps.length+' series · '+Math.min(...reps)+'–'+Math.max(...reps)+' rep.';
-  return recommendationLoad(item,first.kg,mode)+' · '+series;
+  return withLoad?recommendationLoad(item,first.kg,mode)+' · '+series:series;
 }
 
 function sessionEffort(active,item,work){
@@ -134,7 +135,7 @@ export function sessionGuidance(state,item,context='active',quickReserve=null) {
   const running=!routine&&state.active&&runningSeries(state.active);
   const changes=running?[]:recommendationChanges(item,rec);
   const line=rec&&!work?recommendationLine(item,rec.targets,mode):'';
-  const apply=changes.length?btn(routine?'apply-recommendation':'use-for-today',routine?'Aplicar a mi rutina':'Usar para hoy','check','button primary small',
+  const apply=changes.length?btn(routine?'apply-recommendation':'use-for-today',routine?'Usar en la próxima':'Usar para hoy','check','button primary small',
     `data-id="${esc(item.id)}" data-recommendation="${esc(recommendationKey(changes))}"`):'';
   const recommendation=rec?`<div class="session-last-target"><div>
       <h4>${routine?'Próxima sesión':'Para hoy'}</h4>

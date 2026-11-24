@@ -10,7 +10,7 @@ const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
 const referenceDays = 28;
 const hasReserve = set => Number.isInteger(set.rir) && set.rir>=0 && set.rir<=4;
 const nearLimit = sets => sets.some(set=>hasReserve(set)&&set.rir<2);
-const target = set => ({kg:set.kg,reps:set.reps});
+const target = (set,withLoad) => withLoad?{kg:set.kg,reps:set.reps}:{reps:set.reps};
 const guidance = (title,reason,targets=[]) => ({title,reason,targets});
 const uniformLoad = sets => sets.every(set=>sameLoad(set.kg,sets[0].kg));
 const sameLoads = (a,b) => a.length===b.length&&a.every((set,index)=>sameLoad(set.kg,b[index].kg));
@@ -21,13 +21,14 @@ function repRange(state,code){
 }
 
 export function exerciseRecommendation(state,item,{history,workout,day=workout?.day??dayKey(new Date())}={}) {
-  if(trackingMode(item)!=='load-reps')return null;
+  const tracking=trackingMode(item), withLoad=TRACKING[tracking].load;
+  if(!TRACKING[tracking].reps)return null;
   const planned=item.sets.filter(normal);
   if(!planned.length)return null;
   const {code}=item, mode=workout?item.loadMode||'standard':modeFor(state,item);
   const preference=state.strengthTraining?.[code]||{}, goal=state.strengthGoals?.[code];
   const [floor,ceiling]=repRange(state,code);
-  const rows=history??exerciseHistory(state,code,mode,'load-reps');
+  const rows=history??exerciseHistory(state,code,mode,tracking);
   const last=workout?rows.find(row=>row.id===workout.id):rows.findLast(row=>row.day<=day);
   if(!last)return null;
   const recent=last.sets.filter(normal);
@@ -39,54 +40,63 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
     return guidance('Mantén tus series',`La última sesión tiene ${recent.length} series normales. Tu plan tiene ${planned.length}.`);
   }
   const bodyweight=mode==='assist'||mode==='added'||/peso corporal/i.test(exerciseDef(item)?.gear||'');
-  const valid=set=>Number.isFinite(set.kg)&&(set.kg>0||(bodyweight&&set.kg===0))&&Number.isSafeInteger(set.reps)&&set.reps>0;
+  const valid=set=>Number.isSafeInteger(set.reps)&&set.reps>0&&
+    (!withLoad||Number.isFinite(set.kg)&&(set.kg>0||bodyweight&&set.kg===0));
   if(!recent.every(valid)){
-    return guidance('Completa el registro','Anota la carga y las repeticiones de cada serie normal.');
+    return guidance('Completa el registro',withLoad?'Anota la carga y las repeticiones de cada serie normal.':'Anota las repeticiones de cada serie normal.');
   }
   const gap=dayNumber(day)-dayNumber(last.day);
   if(gap>referenceDays){
     return guidance('Retoma con margen',`Han pasado ${gap} días desde el último registro. Empieza con una carga que te deje unas 3 repeticiones en reserva y toma una nueva referencia.`);
   }
-  const targets=recent.map(target), kg=recent[0].kg;
-  const mixed=!uniformLoad(recent);
-  if(!uniformLoad(planned)&&!sameLoads(planned,recent)){
+  const targets=recent.map(set=>target(set,withLoad)), kg=recent[0].kg;
+  const mixed=withLoad&&!uniformLoad(recent);
+  if(withLoad&&!uniformLoad(planned)&&!sameLoads(planned,recent)){
     return guidance('Mantén la distribución','Tu plan tiene cargas distintas de las registradas. Completa otra sesión con esta distribución para compararlas.');
   }
-  if((!workout || mode===(preference.loadMode||'standard'))&&preference.loads?.length&&
+  if(withLoad&&(!workout || mode===(preference.loadMode||'standard'))&&preference.loads?.length&&
       recent.some(set=>!preference.loads.some(load=>sameLoad(load,set.kg)))){
     return guidance('Revisa los pesos disponibles','La carga registrada queda fuera de tu lista de equipo.');
   }
   if(nearLimit(recent)){
-    const easier=recent.map(set=>({...target(set),reps:hasReserve(set)?Math.max(1,set.reps-Math.max(0,2-set.rir)):set.reps}));
+    const easier=recent.map(set=>{
+      const reps=hasReserve(set)?Math.max(1,set.reps-Math.max(0,2-set.rir)):set.reps;
+      return {...target(set,withLoad),reps};
+    });
     return guidance('Deja 2 rep. en reserva','Alguna serie quedó cerca del límite. Termina cada serie cuando todavía puedas hacer unas 2 repeticiones con buena técnica.',easier);
   }
-  const repeat=reason=>guidance('Repite la carga',reason,targets);
-  const previous=rows.findLast(row=>row.day<last.day), before=previous?.sets.filter(normal);
-  if(!before||dayNumber(last.day)-dayNumber(previous.day)>referenceDays||
-      !sameTrainingSetup(previous.setup,last.setup)||!sameLoads(before,recent)||!before.every(valid)){
-    return repeat('Completa otra sesión con la misma carga y anota cuántas repeticiones te quedaban al terminar.');
-  }
-  if(recent.some((set,index)=>set.reps<before[index].reps)){
+  const repeat=reason=>guidance(withLoad?'Repite la carga':'Repite las series',reason,targets);
+  const earliest=dayNumber(last.day)-referenceDays;
+  const previous=rows.findLast(row=>{
+    if(row.day>=last.day||dayNumber(row.day)<earliest||!sameTrainingSetup(row.setup,last.setup))return false;
+    const sets=row.sets.filter(normal);
+    return sets.length===recent.length&&sets.every(valid)&&(!withLoad||sameLoads(sets,recent));
+  });
+  const before=previous?.sets.filter(normal);
+  if(before&&recent.some((set,index)=>set.reps<before[index].reps)){
     return repeat('Alguna serie bajó en repeticiones. Repite este nivel y anota cómo te sientes.');
   }
-  const lastSet=recent.at(-1), priorLast=before.at(-1);
+  if(mixed&&!before)return repeat('Repite esta distribución de cargas para tener una referencia comparable.');
+  const lastSet=recent.at(-1);
   const extra=recent.findLastIndex(set=>set.reps<ceiling&&hasReserve(set)&&set.rir>=3);
   if(extra>=0){
     targets[extra].reps++;
-    return guidance('Suma 1 repetición',`Te quedaban ${recent[extra].rir===4?'al menos 4':recent[extra].rir} repeticiones en la serie ${extra+1}. Prueba ${targets[extra].reps} con la misma carga.`,targets);
+    return guidance('Suma 1 repetición',`Te quedaban ${recent[extra].rir===4?'al menos 4':recent[extra].rir} repeticiones en la serie ${extra+1}. Prueba ${targets[extra].reps} ${withLoad?'con la misma carga':'con la misma técnica'}.`,targets);
   }
+  if(!before)return repeat('Repite en las mismas condiciones y anota cuántas repeticiones te quedaban al terminar.');
   if(!hasReserve(lastSet))return repeat(lastSet.reps<ceiling?
     'Si en la última serie te quedan unas 3 repeticiones, prueba una más allí. Anota el esfuerzo.' :
     'Anota cuántas repeticiones te quedaban en la última serie para decidir el próximo paso.');
   if(recent.some(set=>set.reps<ceiling))return repeat('Consolida estas repeticiones hasta que te queden unas 3 en reserva.');
+  if(!withLoad)return repeat('Consolida estas repeticiones con el mismo recorrido y la misma técnica.');
   if(mixed)return repeat('Consolida el rango con la distribución de cargas que vienes usando.');
   if(Number.isFinite(goal?.kg)&&!harder(goal.kg,kg,mode)){
     return repeat(lastSet.reps>=goal.reps?'Ya alcanzaste tu marca objetivo. Consolida estas series.':'Ya usas la carga de tu marca objetivo. Consolida las repeticiones.');
   }
-  if(before.some(set=>set.reps<ceiling)||!hasReserve(priorLast)||nearLimit(before)){
+  if(before.some(set=>set.reps<ceiling)||!hasReserve(before.at(-1))||nearLimit(before)){
     return repeat('Repite el objetivo en otra sesión y anota el esfuerzo de la última serie.');
   }
-  if(kg===0)return repeat('Completaste el objetivo con tu peso corporal. Consolida esta variante.');
+  if(kg===0)return repeat('Ya completas el rango con tu peso corporal. Puedes preparar una variante más difícil cuando repitas estas series con buena técnica.');
   if(workout&&mode!==(preference.loadMode||'standard')){
     return repeat('Revisa la forma de registrar esta carga antes de cambiarla.');
   }
@@ -124,25 +134,27 @@ export function pendingFinalReserve(active){
 }
 
 export function todayRecommendation(state,item,history){
-  if(trackingMode(item)!=='load-reps')return null;
+  const tracking=TRACKING[trackingMode(item)];
+  if(!tracking.reps)return null;
   const last=latestWorkSet(item);
   if(!last)return exerciseRecommendation(state,item,{history});
   const work=item.sets.filter(normal), index=work.indexOf(last), next=work[index+1];
-  if(!next||next.done||next.began!=null||!hasReserve(last)||!sameLoad(next.kg,last.kg)||next.reps!==last.reps)return null;
+  if(!next||next.done||next.began!=null||!hasReserve(last)||tracking.load&&!sameLoad(next.kg,last.kg)||next.reps!==last.reps)return null;
   const [,ceiling]=repRange(state,item.code);
   const reps=last.rir<=1?Math.max(1,last.reps-1):last.rir===4?Math.min(ceiling,last.reps+1):last.reps;
   if(reps===next.reps||(last.rir===4&&reps<last.reps))return null;
-  const targets=work.map(target);
+  const targets=work.map(set=>target(set,tracking.load));
   targets[index+1].reps=reps;
   return guidance(reps<last.reps?'Deja 2 rep. en reserva':'Prueba 1 repetición más',
-    `Para la siguiente serie, mantén la carga y apunta a ${reps} rep. Termina con unas 2 en reserva.`,targets);
+    `Para la siguiente serie, ${tracking.load?'mantén la carga y ':''}apunta a ${reps} rep. Termina con unas 2 en reserva.`,targets);
 }
 
 export function recommendationChanges(item,advice){
   const work=item.sets.filter(normal);
   if(advice?.targets.length!==work.length)return [];
+  const withLoad=TRACKING[trackingMode(item)].load;
   return work.map((set,index)=>({set,target:advice.targets[index]})).filter(({set,target})=>
-    !set.done&&set.began==null&&(!sameLoad(set.kg,target.kg)||set.reps!==target.reps));
+    !set.done&&set.began==null&&(withLoad&&!sameLoad(set.kg,target.kg)||set.reps!==target.reps));
 }
 
 export const recommendationKey = changes => JSON.stringify(changes.map(({set,target})=>[set.id,target.kg,target.reps]));
@@ -155,17 +167,17 @@ export function useForToday(state,item,expected){
 }
 
 function writeToday(active,set,advice){
+  const kg=advice.kg??set.kg;
   if(!active.templateId){
     const originals=active.todayOverrides??={};
     const previous=originals[set.id];
     originals[set.id]={
       kg:previous && previous.appliedKg===set.kg?previous.kg:set.kg,
       reps:previous && previous.appliedReps===set.reps?previous.reps:set.reps,
-      appliedKg:advice.kg,appliedReps:advice.reps
+      appliedKg:kg,appliedReps:advice.reps
     };
   }
-  set.kg=advice.kg;
-  set.reps=advice.reps;
+  Object.assign(set,advice);
 }
 
 export function recordReserve(item,set,rir){

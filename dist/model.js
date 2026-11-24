@@ -84,7 +84,7 @@ export function initialState() {
   };
 }
 export function cleanPlan(items) {
-  const copy = items.map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,blockRun,blockMs,...s}) => ({ ...s, id: uid(), done: false })) }));
+  const copy = structuredClone(items).map(item => ({ ...item, minutes: null, id: uid(), sets: item.sets.map(({rir,began,finished,blockRun,blockMs,...s}) => ({ ...s, id: uid(), done: false })) }));
   tidyGroups(copy);
   return copy;
 }

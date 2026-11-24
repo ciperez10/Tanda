@@ -237,8 +237,7 @@ async function editPlan(ctx,id,fn,options) {
     if(!p || ctx==='active' && (p.id!==activeId || p.ended!=null)) return;
     const x=p.items.find(v=>v.id===id);
     if(id && !x) return;
-    const result=fn(p,x,s);
-    if(result!==false&&ctx==='routine'&&p.templateId){const r=s.savedRoutines?.find(t=>t.id===p.templateId);if(r)r.items=cleanPlan(p.items);}
+    fn(p,x,s);
   },options);
 }
 async function editRow(id,set,fn) {
@@ -549,7 +548,7 @@ async function handle(button) {
     }
     case 'apply-recommendation': {
       const editor=modal, form=button.form;
-      if(editor?.kind!=='preview'||editor.id!==id||form?.dataset.tracking!=='load-reps')return;
+      if(editor?.kind!=='preview'||editor.id!==id||!TRACKING[form?.dataset.tracking]?.reps)return;
       const rows=[...form.querySelectorAll('[data-plan-set]')];
       const exercise=state.routine.items.find(x=>x.id===id);
       if(!exercise||rows.length!==exercise.sets.length||rows.some((row,i)=>row.dataset.planSet!==exercise.sets[i].id)||
@@ -579,16 +578,43 @@ async function handle(button) {
         if(recap){recap.open=true;recap.querySelector('summary').focus({preventScroll:true});}
         sheet.scrollTop=scroll;
       }
-      toast(applied?'Sugerencia aplicada a tu rutina.':'La sugerencia cambió. Revisa los registros.');return;
+      toast(applied?'Sugerencia aplicada a la próxima sesión.':'La sugerencia cambió. Revisa los registros.');return;
     }
     case 'save-template': {
       const plan=state.active||state.routine;
-      featureAPI.open('Guardar rutina',`<form><label class="field-label">Nombre<input name="templateName" maxlength="80" required value="${esc(plan.name)}"></label><button type="button" class="button primary wide" data-act="store-template">Guardar rutina</button></form>`);return;
+      const template=!state.active&&state.savedRoutines?.find(row=>row.id===plan.templateId);
+      openSheet({kind:'custom',title:'Guardar en Mis rutinas',planSnapshot:JSON.stringify(plan),templateSnapshot:template&&JSON.stringify(template),
+        html:`<form><label class="field-label">Nombre<input name="templateName" maxlength="80" required value="${esc(plan.name)}"></label>
+          <div class="options">${btn('store-template',plan.templateId?'Guardar una copia':'Guardar rutina','save','button primary wide')}
+          ${template?btn('update-template','Actualizar rutina guardada','check','button wide'):''}</div></form>`});
+      return;
     }
-    case 'store-template': {
-      const name=button.form.elements.templateName.value.trim();if(!name){toast('Escribe un nombre para tu rutina.');return;}
-      await change(s=>{const plan=s.active||s.routine;if(plan.items.length){const templateId=uid();(s.savedRoutines??=[]).unshift({id:templateId,name,items:cleanPlan(plan.items)});if(!s.active)Object.assign(s.routine,{name,templateId});}});
-      redrawDone();toast('Rutina guardada en Mis rutinas.');return;
+    case 'store-template':
+    case 'update-template': {
+      const draft=modal, form=button.form, update=act==='update-template';
+      if(!draft?.planSnapshot||update&&!draft.templateSnapshot||!form.reportValidity())return;
+      const name=form.elements.templateName.value.trim();
+      if(!name){toast('Escribe un nombre para tu rutina.');return;}
+      let saved=false;
+      const controls=[...form.querySelectorAll('button')];
+      for(const control of controls)control.disabled=true;
+      try{
+        await change(s=>{
+          const plan=s.active||s.routine;
+          if(!plan.items.length||JSON.stringify(plan)!==draft.planSnapshot)return;
+          const original=update&&s.savedRoutines?.find(row=>row.id===plan.templateId);
+          if(update&&(s.active||!original||JSON.stringify(original)!==draft.templateSnapshot))return;
+          const templateId=original?.id||uid(), items=cleanPlan(plan.items);
+          if(original)Object.assign(original,{name,items});
+          else(s.savedRoutines??=[]).unshift({id:templateId,name,items});
+          if(!s.active)Object.assign(s.routine,{name,templateId});
+          saved=true;
+        });
+      }finally{
+        for(const control of controls)control.disabled=false;
+      }
+      if(!saved){toast('La preparación o la rutina cambió. Vuelve a abrir Guardar rutina.');return;}
+      redrawDone();toast(update?'Rutina guardada actualizada.':'Rutina guardada en Mis rutinas.');return;
     }
     case 'start-template': {
       await change(s=>{
@@ -620,7 +646,7 @@ async function handle(button) {
     case 'edit-template': {
       const template=state.savedRoutines?.find(r=>r.id===id);
       if(act==='edit-template'&&!template)return;
-      featureAPI.open(act==='new-template'?'Crear rutina':'Editar rutina',`<form><label class="field-label">Nombre de la rutina<input name="templateName" maxlength="80" required value="${esc(template?.name||'')}"></label><p class="form-help">Después podrás añadir, quitar y ordenar ejercicios en Entrenar.</p><button type="button" class="button primary wide" data-act="prepare-template" data-id="${id||''}">Guardar y preparar</button></form>`);return;
+      featureAPI.open(act==='new-template'?'Crear rutina':'Editar rutina',`<form><label class="field-label">Nombre de la rutina<input name="templateName" maxlength="80" required value="${esc(template?.name||'')}"></label><p class="form-help">Prepara los ejercicios y guarda la rutina cuando termines.</p><button type="button" class="button primary wide" data-act="prepare-template" data-id="${id||''}">Preparar rutina</button></form>`);return;
     }
     case 'prepare-template': {
       const name=button.form.elements.templateName.value.trim();if(!name){toast('Escribe un nombre.');return;}
@@ -629,10 +655,10 @@ async function handle(button) {
         let ok=false;
         await change(s=>{
           if(s.active)return;
-          const r=id?s.savedRoutines?.find(x=>x.id===id):{id:uid(),items:[]};
-          if(!r)return;
-          r.name=name;if(!id)(s.savedRoutines??=[]).unshift(r);
-          s.routine={name,templateId:r.id,items:cleanPlan(r.items)};ok=true;
+          const original=id&&s.savedRoutines?.find(x=>x.id===id);
+          if(id&&!original)return;
+          s.routine=original?{name,templateId:original.id,items:cleanPlan(original.items)}:{name,items:[]};
+          ok=true;
         });
         redrawDone();if(ok&&!state.routine.items.length)openSheet({kind:'catalog',context:'routine'});
       };

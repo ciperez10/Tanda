@@ -130,6 +130,47 @@ test('dominadas: conserva cuatro series y añade una sola repetición si hay mar
   assert.ok(weights(extra).every(kg=>kg===0));
 });
 
+test('al repetir el jueves, la primera sesión solo permite añadir una repetición con margen registrado',()=>{
+  const kg=inKg(35,'lbs'),day='2026-11-26';
+  const planned={...item,code:'pulldown',sets:three(kg,10).map(s=>({...s,done:false}))};
+  const recorded={...row('2026-11-24',three(kg,10)),items:[{code:'pulldown',sets:three(kg,10)}]};
+  const s={history:[recorded],strengthTraining:{pulldown:{incrementKg:inKg(2.5,'lbs')}}};
+  const advice=()=>exerciseRecommendation(s,planned,{day});
+  assert.deepEqual(reps(advice()),[10,10,10]);
+  assert.match(advice().reason,/repeticiones te quedaban/);
+  recorded.items[0].sets.at(-1).rir=3;
+  assert.equal(advice().title,'Suma 1 repetición');
+  assert.deepEqual(weights(advice()),[kg,kg,kg]);
+  assert.deepEqual(reps(advice()),[10,10,11]);
+  recorded.items[0].sets.at(-1).rir=0;
+  assert.deepEqual(reps(advice()),[10,10,8]);
+});
+
+test('una variante intercalada no oculta el último día comparable',()=>{
+  const earlier=row('2026-11-19',three(20,8,2));
+  const alternate=row('2026-11-23',three(24,8,2));
+  const latest=row('2026-11-24',three(20,8,2));
+  alternate.items[0].equipment='Otra máquina';
+  const s={history:[latest,alternate,earlier],strengthTraining:{goblet:{focus:'strength',incrementKg:1}}};
+  const advice=exerciseRecommendation(s,item,{day:'2026-11-26'});
+  assert.equal(advice.title,'Prueba más carga');
+  assert.deepEqual(weights(advice),[21,21,21]);
+  assert.deepEqual(reps(advice),[6,6,6]);
+  latest.items[0].sets[0].reps=7;
+  assert.match(exerciseRecommendation(s,item,{day:'2026-11-26'}).reason,/bajó en repeticiones/);
+});
+
+test('las dominadas en modo solo repeticiones pueden progresar sin escribir una carga',()=>{
+  const planned={...item,code:'pullup',tracking:'reps',sets:[3,3,2,2].map(reps=>({reps,done:false}))};
+  const recorded={id:'pullup-session',day:'2026-11-24',items:[{...planned,sets:planned.sets.map(s=>({...s,done:true}))}]};
+  const s={routine:{items:[planned]},history:[recorded]};
+  const advice=()=>exerciseRecommendation(s,planned,{day:'2026-11-26'});
+  assert.equal(advice().title,'Repite las series');
+  recorded.items[0].sets.at(-1).rir=3;
+  assert.equal(advice().title,'Suma 1 repetición');
+  assert.deepEqual(advice().targets,[{reps:3},{reps:3},{reps:2},{reps:3}]);
+});
+
 test('superseries: compara la pareja y el descanso entre rondas',()=>{
   const s=state(three(20,12,2),three(20,12,2));
   const grouped={...item,group:'current',roundRest:90};
