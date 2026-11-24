@@ -6,6 +6,7 @@ import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
 import {routineEditor} from './routine-editor.js';
 import {movement, offlineText} from './views.js';
+import {backupStatusText} from './backups.js';
 
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
 const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${ib('close','close','Cerrar')}</div>`;
@@ -55,9 +56,10 @@ export function sheetContent(s,d,ui) {
       return sheetHeader('Ajustes')+`<form id="settings-form"><label class="form-line">Unidad de peso<select name="unit"><option value="lbs" ${s.settings.unit==='lbs'?'selected':''}>Libras (lbs)</option><option value="kg" ${s.settings.unit==='kg'?'selected':''}>Kilogramos (kg)</option></select></label>
       ${btn("profile-open","Mi perfil y objetivo","target","button wide")}
       <label class="form-line">Vibración<input type="checkbox" name="haptics" ${s.settings.haptics!==false?'checked':''}></label><button type="submit" class="button primary wide">${ic('check')}Guardar ajustes</button></form>
+      <section class="settings-section settings-backup"><h3>${ic('cloud',18)} Copias de seguridad</h3><p id="backup-summary" role="status">${esc(backupStatusText(ui.backup))}</p>${btn('backup-manage','Gestionar copias','cloud','button wide')}</section>
       <div class="settings-section"><h3>Tanda · Versión ${release.version}</h3><p id="version-status" role="status">${esc(ui.versionStatus || '')}</p>${btn('check-version','Comprobar versión','replace','button small')}</div>
       <div class="settings-section"><h3>${ic('offline',18)} ${offlineText(ui.offline)}</h3><p>En el iPhone, abre Tanda en Safari, toca Compartir y elige Agregar a inicio. Abre la app desde su icono con conexión hasta que indique «Lista sin conexión».</p>
-      ${ui.offline==='error'?btn('retry-offline','Reintentar descarga','replace','button small'):''}<p>Los entrenamientos, las fotos y los hábitos se guardan en este dispositivo.</p></div>
+      ${ui.offline==='error'?btn('retry-offline','Reintentar descarga','replace','button small'):''}<p>Los cambios se guardan en este dispositivo y se copian a tu cuenta cuando hay conexión.</p></div>
       <details class="credits"><summary>Créditos</summary><p>Fotografías de <a href="https://github.com/yuhonas/free-exercise-db" target="_blank" rel="noopener">Free Exercise DB</a>. Peso muerto rumano de <a href="https://www.dvidshub.net/video/548459/dumbbell-romanian-deadlift" target="_blank" rel="noopener">USMC / DVIDS</a>. <a href="https://repdb.co/" target="_blank" rel="noopener">Exercise data by RepDB (repdb.co)</a>.</p><p>Tipografía Barlow Condensed de Jeremy Tribby, <a href="./assets/barlow-license.txt">licencia OFL</a>.</p></details>
       ${s.active?btn('discard','Cancelar entrenamiento','close','text-danger wide',`data-id="${esc(s.active.id)}"`):''}`;
     case 'confirm':

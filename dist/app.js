@@ -16,6 +16,7 @@ import { profileAction } from './profile.js';
 import { stepsAction } from './steps.js';
 import { btn, esc, ib, photo } from './ui.js';
 import { release } from './version.js';
+import { backupPanel, backupStatusText, createBackups } from './backups.js';
 
 const app = document.getElementById('app'), sheet = document.getElementById('sheet');
 const ui = { day: dayKey(new Date()), frame: 1, offline: 'pending', historyTab: 'sessions', flash: '' };
@@ -23,6 +24,25 @@ let state, modal, trigger, edits = Promise.resolve(), photoJob, toastTimer, flas
 let lastDay = ui.day, channel;
 try { channel = new BroadcastChannel('tanda-journal'); } catch {}
 const photoURLs = new Map();
+const backups = createBackups({
+  waitForEdits: () => edits,
+  canRestore: () => modal?.kind==='backups' || !sheet.open && !document.activeElement?.matches('input,select,textarea'),
+  onStatus: info => {
+    ui.backup = info;
+    const summary=document.getElementById('backup-summary');
+    if(summary) summary.textContent=backupStatusText(info);
+    const panel=document.getElementById('backup-panel');
+    if(panel&&modal?.kind==='backups') panel.outerHTML=backupPanel(info,ui.backupDownload);
+  },
+  onRestore: async () => {
+    state=await readState();
+    for(const url of photoURLs.values()) URL.revokeObjectURL(url);
+    photoURLs.clear();
+    ui.frame=1;
+    render();
+    try {channel?.postMessage('changed');} catch {}
+  }
+});
 function toast(message) {
   if (sheet.open) {
     let note=sheet.querySelector('.sheet-notice');
@@ -38,8 +58,9 @@ function saveError(err) {
   else toast('No se pudo guardar el cambio. Vuelve a intentarlo.');
 }
 function change(edit, options) {
-  const job = edits.then(() => changeState(edit,options)).then(result => {
+  const job = edits.then(() => changeState(edit,{...options,trackBackup:true})).then(result => {
     state = result;
+    backups.schedule();
     // The database has committed even if this tab cannot notify another one.
     try { channel?.postMessage('changed'); } catch {}
   });
@@ -107,7 +128,9 @@ function render() {
 }
 function repaintSheet() {
   if (!modal) return;
-  const content=modal.kind==='custom' ? '<div class="sheet-head"><h2 id="sheet-title">'+esc(modal.title)+'</h2>'+ib('close','close','Cerrar')+'</div>'+modal.html : sheetContent(state,modal,ui);
+  const customHeader=title=>'<div class="sheet-head"><h2 id="sheet-title">'+esc(title)+'</h2>'+ib('close','close','Cerrar')+'</div>';
+  const content=modal.kind==='backups'?customHeader('Copias de seguridad')+backupPanel(ui.backup,ui.backupDownload):
+    modal.kind==='custom'?customHeader(modal.title)+modal.html:sheetContent(state,modal,ui);
   if (!content) { closeSheet(); return; }
   sheet.className=modal.kind==='habit-detail'?'detail-sheet':'';
   if (modal.kind==='habit-detail') sheet.style.setProperty('--detail-hc',colors[state.habits.find(h=>h.id===modal.id).color]);
@@ -130,6 +153,7 @@ function openSheet(d) {
 }
 function closeSheet(restore=true) {
   if(modal?.photoUrl)URL.revokeObjectURL(modal.photoUrl);
+  if(ui.backupDownload) {URL.revokeObjectURL(ui.backupDownload);delete ui.backupDownload;}
   modal=null;
   if(sheet.open) sheet.close();
   document.body.classList.remove('dialog-open');
@@ -294,6 +318,29 @@ async function handle(button) {
     case 'nav': moveTo(to==='entrenar' && state.active ? 'sesion' : to); return;
     case 'resume': moveTo('sesion'); return;
     case 'settings': openSheet({kind:'settings'}); await checkVersion(); return;
+    case 'backup-manage': openSheet({kind:'backups'});backups.schedule(0);return;
+    case 'backup-now': await backups.sync();return;
+    case 'backup-export': {
+      button.disabled=true;
+      try {
+        const file=await backups.exportFile();
+        if(file&&modal?.kind==='backups'){
+          if(ui.backupDownload)URL.revokeObjectURL(ui.backupDownload);
+          ui.backupDownload=URL.createObjectURL(file);
+          repaintSheet();
+          sheet.querySelector('.backup-download')?.focus();
+        }
+      } finally {button.disabled=false;}
+      return;
+    }
+    case 'backup-keep-local':
+      confirm('¿Usar el diario de este dispositivo?','Este diario será la copia más reciente. Podrás recuperar la copia anterior desde la lista.','Guardar este diario',async()=>{
+        openSheet({kind:'backups'});await backups.keepLocal();
+      });return;
+    case 'backup-restore':
+      confirm('¿Recuperar esta copia?','Tanda guardará tu diario actual antes de reemplazarlo con los registros y archivos de la copia elegida.','Recuperar copia',async()=>{
+        openSheet({kind:'backups'});await backups.restore(id);
+      });return;
     case 'check-version': await checkVersion(); return;
     case 'retry-offline': closeSheet(); await prepareOffline(); return;
     case 'exercise-progress': {
@@ -664,6 +711,14 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(n.id==='backup-import'){
+    const file=n.files?.[0];
+    n.value='';
+    if(file)confirm('¿Recuperar el archivo?','Tanda validará el archivo y guardará tu diario actual antes de reemplazar sus registros.','Recuperar archivo',async()=>{
+      openSheet({kind:'backups'});await backups.importFile(file);
+    });
+    return;
+  }
   if(n.id==='catalog-muscle'||n.id==='catalog-gear'){filterCatalog(sheet);return;}
   if(n.name==='tracking' && n.form?.id==='routine-editor'){updateRoutineFields(n.form);return;}
   if(n.name==='loadMode' && n.form){n.form.elements.load.value='';n.form.elements.reps.value='';n.form.elements.loads.value='';n.form.elements.increment.value='';return;}
@@ -737,8 +792,9 @@ async function refresh() {
   if(!sheet.open && !document.activeElement?.matches('input:not([type=checkbox]),select'))render();
   if(modal?.kind==='habit-detail')repaintSheet();
 }
-channel?.addEventListener('message',()=>refresh().catch(saveError));
-document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh().catch(saveError);}});
+channel?.addEventListener('message',()=>{refresh().catch(saveError);backups.schedule();});
+window.addEventListener('online',()=>backups.schedule(0));
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh().catch(saveError);backups.schedule(0);}});
 window.addEventListener('hashchange',()=>{if(state){closeSheet(false);ui.frame=1;render();window.scrollTo(0,0);}});
 function setOffline(status) {
   ui.offline=status;
@@ -792,7 +848,7 @@ async function prepareOffline() {
 }
 try {
   state=await readState()||await changeState(()=>{});
-  render();setInterval(tick,500);prepareOffline();
+  render();setInterval(tick,500);prepareOffline();backups.schedule(0);
 } catch(err) {
   app.innerHTML='<main class="empty"><h1>No se pudo abrir el diario</h1><p>Comprueba que Safari dispone de espacio para guardar datos y vuelve a abrir Tanda.</p></main>';
 }

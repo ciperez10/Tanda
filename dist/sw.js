@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "939d4ec8d14d62";
+const CACHE = PREFIX + "318b58c76f0c37";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;
@@ -122,6 +122,9 @@ const FILES = [
   "./assets/tanda-logo-180.png",
   "./assets/tanda-logo-192.png",
   "./assets/tanda-logo-512.png",
+  "./backup-files.js",
+  "./backup-format.js",
+  "./backups.js",
   "./barcode.js",
   "./cardio.js",
   "./daily-history.js",

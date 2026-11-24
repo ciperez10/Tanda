@@ -1,4 +1,4 @@
-import { initialState } from './model.js';
+import { initialState, uid } from './model.js';
 
 let opened;
 const connectionErrors = new Set(['AbortError', 'InvalidStateError', 'TransactionInactiveError', 'UnknownError']);
@@ -71,6 +71,7 @@ export function changeState(edit, options) {
         beginEdit();
         edit(result, tx.objectStore('photos'));
         journal.put(result, 'data');
+        if (options?.trackBackup) journal.put(uid(), 'backup-edit');
       } catch (err) {
         failure = err;
         try { tx.abort(); } catch { reject(err); }
@@ -79,6 +80,56 @@ export function changeState(edit, options) {
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(failure ?? tx.error ?? new DOMException('No se guardaron los cambios.', 'AbortError'));
   }),options);
+}
+
+export function readBackupLocal(includeFiles = false) {
+  return withDatabase(db => new Promise((resolve, reject) => {
+    const tx = db.transaction(['journal','photos']);
+    const journal = tx.objectStore('journal'), photos = tx.objectStore('photos');
+    const state = journal.get('data'), revision = journal.get('backup-edit'), receipt = journal.get('backup-receipt');
+    const count = photos.count();
+    const keys = includeFiles ? photos.getAllKeys() : null;
+    const values = includeFiles ? photos.getAll() : null;
+    tx.oncomplete = () => resolve({
+      journal:state.result??null, revision:revision.result??null, receipt:receipt.result??null,
+      fileCount:count.result, files:keys?.result.map((id,i)=>[id,values.result[i]])??[]
+    });
+    tx.onabort = () => reject(tx.error);
+  }));
+}
+
+// The Cloud receipt is independent of the diary. A restore additionally swaps all of
+// the local journal and attachments in one transaction after checking the local edit.
+export function commitBackup(expected, receipt, replacement = null) {
+  return withDatabase((db, beginEdit) => new Promise((resolve,reject) => {
+    const tx = db.transaction(['journal','photos'],'readwrite');
+    const journal = tx.objectStore('journal'), photos = tx.objectStore('photos');
+    let committed = false, failure = null;
+    const before = journal.get('backup-receipt');
+    const data = replacement && journal.get('data');
+    const revision = replacement && journal.get('backup-edit');
+    (revision || before).onsuccess = () => {
+      try {
+        if (JSON.stringify(before.result??null)!==JSON.stringify(expected.receipt)) return;
+        if (replacement && ((revision.result??null)!==expected.revision ||
+          JSON.stringify(data.result??null)!==JSON.stringify(expected.journal))) return;
+        beginEdit();
+        if (replacement) {
+          const token = uid();
+          photos.clear();
+          for (const file of replacement.files) photos.put(file.kind==='photo'?file.bytes:{bytes:file.bytes,mime:file.mime},file.id);
+          journal.put(replacement.journal,'data');
+          journal.put(token,'backup-edit');
+          receipt=receipt&&{...receipt,localRevision:token};
+        }
+        if (receipt) journal.put(receipt,'backup-receipt');
+        else journal.delete('backup-receipt');
+        committed = true;
+      } catch (error) { failure = error; tx.abort(); }
+    };
+    tx.oncomplete = () => resolve(committed);
+    tx.onabort = () => reject(failure??tx.error);
+  }));
 }
 export function readPhoto(id) {
   return withDatabase(db => new Promise((resolve, reject) => {

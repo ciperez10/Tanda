@@ -1,6 +1,6 @@
 # Tanda
 
-Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda al introducir pesos y repeticiones. Las fotos y los registros se almacenan en el dispositivo mediante IndexedDB.
+Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda al introducir pesos y repeticiones. Tanda usa IndexedDB para guardar los cambios sin conexión y mantiene una copia privada en tu cuenta de ChatGPT cuando hay conexión.
 
 ## Instalar en el iPhone
 
@@ -44,11 +44,17 @@ El gimnasio cuenta una vez por fecha. Su meta inicial es de tres días por seman
 
 La confirmación visual respeta el ajuste de movimiento reducido. En iPhone con iOS 18 o posterior los controles de marcado emplean el interruptor háptico de Safari. El toque depende del dispositivo y sus ajustes. [WebKit](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/#switch)
 
-Usa el icono instalado para conservar tu diario en el mismo almacenamiento. Eliminar la app o borrar sus datos locales puede borrar sus registros.
+## Copias de seguridad
+
+Abre Tanda con conexión desde el dispositivo que tiene tus registros. En **Ajustes → Gestionar copias** puedes comprobar la fecha de la última copia o tocar **Guardar copia ahora**. Se copian los entrenamientos, las rutinas, los hábitos, las comidas, el agua, el perfil, las medidas y los archivos del diario. Los cambios hechos sin conexión quedan pendientes hasta que Tanda pueda conectarse.
+
+Si en otro navegador o dispositivo abres un diario vacío con la misma cuenta de ChatGPT, Tanda baja la última copia. Cuando hay cambios distintos en dos dispositivos, puedes elegir qué diario usar. Las copias guardadas aparecen por fecha en **Gestionar copias**.
+
+**Preparar archivo → Guardar archivo** guarda una copia `.tanda` en Archivos. Para abrirla, toca **Recuperar desde un archivo**. Cuando hay un diario en el dispositivo, Tanda requiere una copia en la cuenta antes de reemplazarlo.
 
 ## Ejecutar esta copia
 
-La carpeta `dist` contiene la aplicación completa y se puede servir desde un alojamiento HTTPS. En un ordenador con Python puedes probarla con `python -m http.server 8000 --bind 127.0.0.1 --directory dist` y abrir `http://localhost:8000`. Para probar las reglas de registro y las rachas, ejecuta `node --test pruebas.mjs`. Tras editar archivos de `dist`, ejecuta `node preparar-offline.mjs` para actualizar la caché antes de publicar.
+La carpeta `dist` contiene la aplicación web y se puede servir desde un alojamiento HTTPS para el uso local. La copia de la cuenta usa `worker/index.js`, la identidad de Sites y el depósito R2 privado `BUCKET`. Ejecuta `node --test pruebas.mjs *.test.mjs` para probar las reglas del diario. Tras editar `dist`, ejecuta `node preparar-offline.mjs` y usa `node preparar-publicacion.mjs /ruta/a/carpeta-nueva` para preparar el Worker y los recursos web.
 
 ## Recursos
 
