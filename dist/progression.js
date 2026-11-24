@@ -1,5 +1,5 @@
 import {harder,modeFor,nextLoad,sameLoad} from './loads.js';
-import {dayKey,dayNumber,exerciseDef,trackingMode} from './model.js';
+import {dayKey,dayNumber,exerciseDef,runningSeries,TRACKING,trackingMode} from './model.js';
 import {exerciseHistory,sameTrainingSetup,trainingSetup} from './trends.js';
 import {normalSeries as normal} from './series-blocks.js';
 
@@ -33,7 +33,7 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
   const recent=last.sets.filter(normal);
   const plan=workout?.items??(state.active?.items?.includes(item)?state.active.items:state.routine?.items)??[item];
   if(!sameTrainingSetup(last.setup,trainingSetup(item,plan))){
-    return guidance('Mantén tu plan','Establece una referencia con esta combinación de ejercicios y descansos.');
+    return guidance('Mantén tu plan','Registra una sesión con este equipo, recorrido y descanso para tener una referencia.');
   }
   if(recent.length!==planned.length){
     return guidance('Mantén tus series',`La última sesión tiene ${recent.length} series normales. Tu plan tiene ${planned.length}.`);
@@ -111,6 +111,18 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
 
 export const latestWorkSet = item => item.sets.findLast(set=>normal(set)&&set.done);
 
+export function pendingFinalReserve(active){
+  if(!active||active.ended!=null||runningSeries(active))return null;
+  let latest=null;
+  for(const item of active.items)for(const set of item.sets){
+    if(set.done&&Number.isFinite(set.finished)&&set.finished>=(latest?.set.finished??-Infinity))latest={item,set};
+  }
+  if(!latest)return null;
+  const {item,set}=latest;
+  if(!TRACKING[trackingMode(item)].reps||!normal(set)||set.rir!=null||item.sets.some(row=>normal(row)&&!row.done))return null;
+  return latest;
+}
+
 export function todayRecommendation(state,item,history){
   if(trackingMode(item)!=='load-reps')return null;
   const last=latestWorkSet(item);
@@ -157,7 +169,7 @@ function writeToday(active,set,advice){
 }
 
 export function recordReserve(item,set,rir){
-  if(trackingMode(item)!=='load-reps'||!normal(set)||!set.done||set.rir!=null||!hasReserve({rir}))return false;
+  if(!TRACKING[trackingMode(item)].reps||!normal(set)||!set.done||set.rir!=null||!hasReserve({rir}))return false;
   set.rir=rir;
   return true;
 }

@@ -14,7 +14,9 @@ En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés 
 
 En **Entrenar**, toca un ejercicio para editar sus series. Abre **Opciones del ejercicio** para cambiar el modo de registro, el descanso o el orden. Durante el entrenamiento, toca **Cambiar ejercicio** para elegir otro o añadir uno. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs. Toca **Última sesión** para ver cómo te fue y aplicar una sugerencia a tu rutina o a las series pendientes del entrenamiento en curso.
 
-La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Las series de carga o repeticiones también se pueden marcar directamente. En **Última sesión** o **Esfuerzo de hoy**, **Anotar esfuerzo** registra cuántas repeticiones más podías hacer con buena técnica.
+La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Las series de carga o repeticiones también se pueden marcar directamente. Al terminar la última serie normal de un ejercicio, toca de **0** a **4+** para anotar cuántas repeticiones más podías hacer con buena técnica. También puedes anotarlo entre series desde **Última sesión** o **Esfuerzo de hoy**.
+
+En **Opciones del ejercicio**, guarda el equipo y el recorrido que quieres comparar. Puedes indicarlos en **Ajustes → Equipo y recorrido** antes de empezar ese ejercicio. Tanda compara las pausas medidas cuando ambos entrenamientos las tienen, incluida la pausa entre rondas de una superserie. Cuando falta un tiempo, usa el descanso programado. Las pausas medidas pueden variar hasta 15 segundos y seguir siendo comparables.
 
 En un entrenamiento guardado, abre **Próximo entrenamiento** para ver la recomendación de cada ejercicio. Tanda conserva el número de series y compara la carga de cada serie con la serie equivalente. Usa el esfuerzo que anotaste para decidir si conviene repetir, sumar una repetición o probar un incremento disponible en tu equipo. Si han pasado más de 28 días desde el último registro del ejercicio, pide una referencia nueva.
 

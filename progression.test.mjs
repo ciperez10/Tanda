@@ -7,6 +7,14 @@ const set=(kg,reps=12,type='normal',done=true)=>({kg,reps,type,done});
 const item={id:'planned',code:'goblet',sets:[set(0,12,'normal',false),set(0,12,'normal',false),set(0,12,'normal',false)]};
 const row=(day,sets)=>({day,ended:Date.parse(day),items:[{code:'goblet',sets}]});
 const three=(kg,reps=12,rir)=>[set(kg,reps),set(kg,reps),{...set(kg,reps),rir}];
+function timedSeries(kg,pauses,rir=2){
+  let began=1000;
+  return three(kg,12,rir).map((entry,index)=>{
+    const series={...entry,began,finished:began+8000};
+    began=series.finished+(pauses[index]??0)*1000;
+    return series;
+  });
+}
 const relativeDay=offset=>dayKey(addDays(new Date(),offset));
 const state=(a,b,inc=1)=>({history:[row(relativeDay(-1),b),row(relativeDay(-4),a)],strengthTraining:{goblet:{incrementKg:inc}}});
 const weights=rec=>rec.targets.map(set=>set.kg);
@@ -134,6 +142,66 @@ test('superseries: compara la pareja y el descanso entre rondas',()=>{
   assert.equal(exerciseRecommendation(s,grouped).title,'Repite la carga');
   grouped.roundRest=60;
   assert.deepEqual(exerciseRecommendation(s,grouped).targets,[]);
+});
+
+test('compara equipo y recorrido registrados, con los valores anteriores como referencia',async()=>{
+  const {weeklyReview}=await import('./dist/trends.js');
+  const s=state(three(20,12,2),three(20,12,2));
+  const plan={...item,equipment:'  Mancuerna   del gimnasio  ',rangeOfMotion:'Hasta el pecho'};
+  for(const w of s.history)Object.assign(w.items[0],{equipment:'mancuerna del gimnasio',rangeOfMotion:'hasta el pecho'});
+  assert.equal(exerciseRecommendation(s,plan).title,'Prueba más carga');
+  s.history[1].items[0].equipment='Mancuerna de casa';
+  assert.equal(exerciseRecommendation(s,plan).title,'Repite la carga');
+  s.history[0].items[0].rangeOfMotion='Parcial';
+  assert.equal(exerciseRecommendation(s,plan).title,'Mantén tu plan');
+  s.settings={unit:'kg'};
+  s.history[0].day='2026-11-24';
+  s.history[1].day='2026-11-17';
+  assert.doesNotMatch(weeklyReview(s,'2026-11-24','strength','2026-11-23'),/Antes ·/);
+});
+
+test('las pausas medidas coincidentes tienen prioridad sobre el descanso programado',async()=>{
+  const {exerciseProgress}=await import('./dist/trends.js');
+  const s=state(timedSeries(20,[90,90]),timedSeries(20,[92,92]));
+  const plan={...item,unit:'kg',rest:120};
+  s.settings={unit:'kg'};
+  s.history[1].items[0].rest=60;
+  s.history[0].items[0].rest=120;
+  assert.equal(exerciseRecommendation(s,plan).title,'Prueba más carga');
+  assert.match(exerciseProgress(s,'goblet'),/Descanso medido · 01:30 → 01:32/);
+  s.history[0].items[0].sets=timedSeries(20,[130,90]);
+  s.history[0].items[0].rest=s.history[1].items[0].rest=120;
+  delete s.history[0].items[0].sets[2].began;
+  assert.equal(exerciseRecommendation(s,plan).title,'Repite la carga');
+  assert.doesNotMatch(exerciseProgress(s,'goblet'),/Descanso medido/);
+  s.history[0].timeEdit={restOverrideMs:120000};
+  assert.equal(exerciseRecommendation(s,plan).title,'Prueba más carga');
+});
+
+test('el descanso real de una superserie empieza cuando termina toda la ronda',async()=>{
+  const {trainingSetup}=await import('./dist/trends.js');
+  const a={...item,group:'pair',roundRest:60,sets:[{...set(20),finished:8000},{...set(20),began:110000,finished:120000}]};
+  const b={code:'dips',group:'pair',roundRest:60,sets:[{...set(0),began:8000,finished:20000},{...set(0),began:120000,finished:140000}]};
+  assert.deepEqual(trainingSetup(a,[a,b],{measureRest:true}).pauses,[90]);
+  assert.deepEqual(trainingSetup(b,[a,b],{measureRest:true}).pauses,[90]);
+  const intervening={code:'row',sets:[{...set(10),began:60000,finished:80000}]};
+  assert.equal(trainingSetup(a,[a,b,intervening],{measureRest:true}).pauses,null);
+});
+
+test('el toque de reserva aparece tras la última serie normal y apunta al ejercicio que terminó',async()=>{
+  const {pendingFinalReserve,recordReserve}=await import('./dist/progression.js');
+  const a={...item,tracking:'reps',sets:[{...set(0,5),finished:1000},{...set(0,5,'normal',false)}]};
+  const b={...item,code:'dips',sets:[{...set(0,5,'normal',false)}]};
+  const workout={items:[a,b],selected:b.id};
+  assert.equal(pendingFinalReserve(workout),null);
+  Object.assign(a.sets[1],{done:true,finished:2000});
+  assert.deepEqual(pendingFinalReserve(workout),{item:a,set:a.sets[1]});
+  b.sets[0].began=3000;
+  assert.equal(pendingFinalReserve(workout),null);
+  delete b.sets[0].began;
+  assert.equal(recordReserve(a,a.sets[1],0),true);
+  assert.equal(a.sets[1].rir,0);
+  assert.equal(pendingFinalReserve(workout),null);
 });
 
 test('la asistencia baja en lugar de subir cuando se trata de progresar',()=>{

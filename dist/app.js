@@ -3,10 +3,10 @@ import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } fr
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
 import { page } from './views.js';
-import { readRoutineEditor, routineSnapshot, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
+import { readExerciseConditions, readRoutineEditor, routineSnapshot, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
 
 import {workoutPersonalRecords} from './trends.js';
-import {exerciseRecommendation,recommendationChanges,recommendationKey,useForToday,recordReserve,undoReserve} from './progression.js';
+import {exerciseRecommendation,pendingFinalReserve,recommendationChanges,recommendationKey,useForToday,recordReserve,undoReserve} from './progression.js';
 import {cleanPlan,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
 import { cardioAction } from './cardio.js';
@@ -553,8 +553,8 @@ async function handle(button) {
       const rows=[...form.querySelectorAll('[data-plan-set]')];
       const exercise=state.routine.items.find(x=>x.id===id);
       if(!exercise||rows.length!==exercise.sets.length||rows.some((row,i)=>row.dataset.planSet!==exercise.sets[i].id)||
-          [...form.querySelectorAll('[data-plan-field]:enabled')].some(input=>input.value!==input.defaultValue)){
-        toast('Guarda la configuración de las series antes de aplicar la sugerencia.');return;
+          [...form.querySelectorAll('[data-plan-field]:enabled, [data-exercise-condition]')].some(input=>input.value!==input.defaultValue)){
+        toast('Guarda la configuración antes de aplicar la sugerencia.');return;
       }
       const rest=form.elements.rest?.value, optionsOpen=form.querySelector('.plan-options').open;
       let applied=false;
@@ -672,6 +672,27 @@ async function handle(button) {
     }
     case 'preview': openRoutineEditor(id); return;
     case 'more': openSheet({kind:'more',id,context:ctx}); return;
+    case 'exercise-conditions': {
+      if(ctx==='active'&&item?.sets.every(canConfigureSeries)){
+        openSheet({kind:'exercise-conditions',context:ctx,id,sessionId:state.active.id,returnTo:modal});
+      }
+      return;
+    }
+    case 'save-exercise-conditions': {
+      const editor=modal;
+      if(editor?.kind!=='exercise-conditions'||!button.form.reportValidity())return;
+      const conditions=readExerciseConditions(button.form);
+      let saved=false;
+      await editPlan('active',editor.id,(plan,exercise)=>{
+        if(plan.id!==editor.sessionId||!exercise.sets.every(canConfigureSeries))return;
+        Object.assign(exercise,conditions);
+        saved=true;
+      });
+      render();
+      if(modal===editor)dismissSheet();
+      toast(saved?'Equipo y recorrido guardados.':'La sesión cambió. Revisa el ejercicio.');
+      return;
+    }
     case 'routine-order':
       if(planFor(state,ctx)?.items.length>1)openSheet({kind:'routine-order',context:ctx,sessionId:state.active?.id,returnTo:modal?.kind==='session-exercises'?modal:undefined});
       return;
@@ -816,14 +837,17 @@ async function handle(button) {
     }
     case 'open-reserve': openSheet({kind:'reserve',context:'active',id,set});return;
     case 'record-reserve': {
-      const d=modal;
-      if(d?.kind!=='reserve')return;
+      const sessionId=button.dataset.sessionId;
+      const d=sessionId?{id,set}:modal;
+      if(!sessionId&&d?.kind!=='reserve')return;
       let recorded=false;
       await editPlan('active',d.id,(a,x)=>{
         const t=x.sets.find(row=>row.id===d.set);
+        if(sessionId&&(a.id!==sessionId||pendingFinalReserve(a)?.set!==t))return;
         if(t)recorded=recordReserve(x,t,Number(value));
       });
-      redrawDone();
+      if(sessionId){render();if(recorded)focusSessionControl();}
+      else redrawDone();
       if(recorded){pulse('tap');toast('Esfuerzo registrado.');}
       return;
     }

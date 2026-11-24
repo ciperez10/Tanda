@@ -1,6 +1,6 @@
 import {referenceMet} from './lift-catalog.js';
 import {calendarState,weekCalendar} from './week-calendar.js';
-import {exerciseRecommendation,latestWorkSet,recommendationChanges,recommendationKey,todayRecommendation} from './progression.js';
+import {exerciseRecommendation,latestWorkSet,pendingFinalReserve,recommendationChanges,recommendationKey,todayRecommendation} from './progression.js';
 import {loadModes,modeFor} from './loads.js';
 import {exerciseHistory,sessionGains} from './trends.js';
 import {historyPage} from './daily-history.js';
@@ -10,7 +10,7 @@ import { exerciseDef, exerciseEnergy, TYPES, TRACKING, clock, currentWeight, day
 import { foodPage } from './food.js';
 import { habitsPage } from './habits.js';
 import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, touchToggle } from './ui.js';
-import {muscleGroups,setResult} from './training.js';
+import {muscleGroups,reserveChoices,setResult} from './training.js';
 import {hasBlocks} from './series-blocks.js';
 import {openOrderButton,orderGroups,roundRestControl} from './routine-order.js';
 import {backupBadge} from './backups.js';
@@ -116,18 +116,19 @@ function recommendationLine(item,targets,mode){
 function sessionEffort(active,item,work){
   const local=work?{item,set:work}:null;
   const latest=active?.items?.reduce((last,exercise)=>{
-    if(trackingMode(exercise)!=='load-reps')return last;
+    if(!TRACKING[trackingMode(exercise)].reps)return last;
     const set=latestWorkSet(exercise);
     return set?.finished>(last?.set.finished??0)?{item:exercise,set}:last;
   },local);
   return latest&&latest.set.rir==null?latest:local;
 }
 
-export function sessionGuidance(state,item,context='active') {
+export function sessionGuidance(state,item,context='active',quickReserve=null) {
   const mode=modeFor(state,item), tracking=trackingMode(item), history=exerciseHistory(state,item.code,mode,tracking);
   const last=history.at(-1), routine=context==='routine';
-  const work=!routine&&tracking==='load-reps'?latestWorkSet(item):null;
-  const effort=!routine?sessionEffort(state.active,item,work):null;
+  const work=!routine&&TRACKING[tracking].reps?latestWorkSet(item):null;
+  const recent=!routine?sessionEffort(state.active,item,work):null;
+  const effort=recent?.set===quickReserve?.set?null:recent;
   if(!last&&!effort)return '';
   const rec=routine?exerciseRecommendation(state,item,{history}):todayRecommendation(state,item,history);
   const running=!routine&&state.active&&runningSeries(state.active);
@@ -202,11 +203,14 @@ function seriesControl(a,item,running,next,finished){
   return other?`<div class="series-next-label"><span>Siguiente</span><strong>${esc(exerciseDef(other).name)}</strong></div>
     ${btn('select-exercise','Siguiente ejercicio','play',primary,`data-id="${other.id}"`)}`:'';
 }
-function sessionDock(a,item,running,next,finished){
+function sessionDock(a,item,running,next,finished,quickReserve){
   const series=seriesControl(a,item,running,next,finished), resting=!finished&&a.restEnd>Date.now();
   const betweenBlocks=running?.set.blockRun&&running.set.id===a.restSet;
   const betweenRounds=a.restSet&&a.items.some(x=>x.group&&x.sets.some(set=>set.id===a.restSet));
   return `<aside id="session-dock" class="session-dock" aria-label="Controles de la sesión" ${finished?'data-finished':''} ${!resting&&!series?'hidden':''}>
+    ${quickReserve?`<section class="session-quick-reserve" aria-label="Repeticiones en reserva">
+      <strong>¿Cuántas más podías hacer?</strong>${quickReserve.item!==item?`<small>${esc(exerciseDef(quickReserve.item).name)}</small>`:''}
+      ${reserveChoices(`data-session-id="${esc(a.id)}" data-id="${esc(quickReserve.item.id)}" data-set="${esc(quickReserve.set.id)}"`)}</section>`:''}
     ${series?`<div id="series-dock" class="session-dock-body series-next ${running?.item===item?'timing':''}" ${resting?'hidden':''}>${series}</div>`:''}
     <div id="rest-dock" class="session-dock-body" ${resting?'':'hidden'}>
       <div class="series-next-label"><span>${betweenBlocks?'Pausa entre bloques':betweenRounds?'Descanso entre rondas':'Descanso'}</span><strong data-rest role="timer">00:00</strong></div>
@@ -221,6 +225,7 @@ function session(s,flash) {
   const finished=series>0&&done===series, running=runningSeries(a);
   const next=running?.item===item?running?.set:item?.sets.find(set=>!set.done);
   const group=orderGroups(a.items).find(group=>group.label&&group.items.includes(item));
+  const quickReserve=pendingFinalReserve(a);
   return `<div class="session-layout"><header class="session-head">
     <div class="session-topline">${btn('home','Entrenar','left','back-link')}
       ${btn('discard','Cancelar','','text-danger session-cancel',workout+' aria-label="Cancelar entrenamiento"')}</div>
@@ -228,9 +233,9 @@ function session(s,flash) {
       ${finished?'':btn('finish','Terminar','check','button small',workout)}</div></header>
     <div class="panel session-progress session-completion"><div><span>Progreso</span><strong>${done} de ${series} series</strong></div>
       <progress max="${series||1}" value="${done}" aria-label="Progreso del entrenamiento"></progress></div>
-    ${item?setsPanel(s,item,running,next,group,flash)+sessionGuidance(s,item):
+    ${item?setsPanel(s,item,running,next,group,flash)+sessionGuidance(s,item,'active',quickReserve):
       emptyState('train','Añade tu primer ejercicio','Elige un ejercicio para registrar tus series.',btn('catalog','Elegir ejercicio','plus','button primary','data-context="active"'))}</div>
-    ${sessionDock(a,item,running,next,finished)}`;
+    ${sessionDock(a,item,running,next,finished,quickReserve)}`;
 }
 function metrics(m,unit) {
   return `<dl class="metrics">${[['timer','Duración',duration(m.ms)],['train','Volumen',Number.isFinite(m.volume)?num(fromKg(m.volume,unit))+' '+unit:'Pendiente'],['layers','Series',m.sets??'Pendientes'],['fire','Calorías activas',m.kcal==null?'Pendientes':num(m.kcal,0)+' kcal']].map(([icon,label,value])=>`<div><dt>${ic(icon,16)}<span>${label}</span></dt><dd>${value}</dd></div>`).join('')}</dl>`;

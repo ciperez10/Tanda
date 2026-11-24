@@ -4,6 +4,15 @@ import {blockDetails,blockReps,hasBlocks,normalizeBlocks} from './series-blocks.
 
 const rowBlocks=row=>row.dataset.blocks?normalizeBlocks(JSON.parse(row.dataset.blocks)):null;
 
+export function exerciseConditionFields(item){
+  return `<div class="routine-fields"><label class="field-label">Equipo usado<input name="equipment" data-exercise-condition maxlength="80" value="${esc(item.equipment??'')}" placeholder="${esc(exerciseDef(item)?.gear||'Equipo habitual')}"></label>
+    <label class="field-label">Recorrido<input name="rangeOfMotion" data-exercise-condition maxlength="80" value="${esc(item.rangeOfMotion??'')}" placeholder="Ej. hasta el pecho"></label></div>`;
+}
+
+export function readExerciseConditions(form){
+  return {equipment:form.elements.equipment?.value.trim()||null,rangeOfMotion:form.elements.rangeOfMotion?.value.trim()||null};
+}
+
 function patternField(key, label, value, limits, tracking) {
   const enabled = !!tracking[key];
   return `<input class="plan-entry" type="number" inputmode="${key==='load'?'decimal':'numeric'}" data-plan-field="${key}" data-label="${label}" name="${key}" value="${esc(value ?? '')}" ${limits} ${enabled?'':'hidden disabled'}>`;
@@ -41,6 +50,7 @@ export function routineEditor(item, {recorded=false, guidance='', optionsHTML=''
       <div class="plan-options-content">
         <div class="routine-fields${editRest?'':' routine-fields-single'}"><label class="field-label">Registro<select name="tracking">${options}</select></label>
         ${editRest?`<label class="field-label">Descanso (s)<input type="number" inputmode="numeric" name="rest" min="0" max="3600" step="1" required value="${item.rest}"></label>`:''}</div>
+        ${exerciseConditionFields(item)}
         ${recorded?'':btn('series-blocks','Series por bloques','layers','button small plan-blocks-action',`data-id="${esc(item.id)}" data-context="routine" ${TRACKING[mode].reps?'':'hidden'}`)}
         ${optionsHTML}
       </div>
@@ -105,7 +115,7 @@ export function routineSnapshot(item) {
     tracking.time ? set.targetSeconds : null,
     tracking.reps&&hasBlocks(set)?set.blocks:null
   ]);
-  return JSON.stringify([item.code, item.unit, item.rest, mode, sets]);
+  return JSON.stringify([item.code,item.unit,item.rest,item.equipment??null,item.rangeOfMotion??null,mode,sets]);
 }
 
 export function readRoutineEditor(form) {
@@ -124,5 +134,5 @@ export function readRoutineEditor(form) {
     return set;
   });
   if (sets.some(set => tracking.reps && !Number.isSafeInteger(set.reps) || !Number.isFinite(set.kg))) return null;
-  return {tracking: mode.value, ...(rest?{rest:rest.valueAsNumber}:{}), sets};
+  return {tracking: mode.value, ...(rest?{rest:rest.valueAsNumber}:{}), ...readExerciseConditions(form), sets};
 }

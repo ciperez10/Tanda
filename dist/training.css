@@ -566,7 +566,16 @@ dialog.exercise-plan-sheet {
 .series-next.timing, #rest-dock { grid-template-areas: "extra extra" "label action"; }
 .rest-adjustments { grid-area: extra; display: flex; justify-content: end; gap: 6px; }
 .rest-adjustments .button { min-width: 52px; min-height: 44px; }
+.session-quick-reserve {
+  margin-bottom: 7px;
+  padding: 0 0 7px;
+  border-bottom: 1px solid var(--line);
+  font-size: .875rem;
+}
+.session-quick-reserve small { display: block; color: var(--muted); overflow-wrap: anywhere; }
+.session-quick-reserve .reserve-options { margin: 5px 0 0; }
 .session-docked { --session-dock-space: 142px; }
+.session-docked:has(.session-quick-reserve) { --session-dock-space: 250px; }
 .session-docked .session-page {
   padding-bottom: calc(var(--nav-space,0px) + var(--session-dock-space));
 }

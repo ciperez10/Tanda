@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {initialState} from './dist/model.js';
+import {finishSession,initialState,startSession} from './dist/model.js';
 import {captureBackup,exportBackup,importBackup} from './dist/backup-files.js';
 import {chunkBytes} from './dist/backup-format.js';
 import {reconcileBackups} from './dist/backup-merge.js';
@@ -15,6 +15,12 @@ function journal() {
 
 test('una copia portátil devuelve el diario y todos los archivos, incluso los grandes',async()=>{
   const saved=journal();
+  const began=Date.parse('2026-11-24T16:00:00Z');
+  Object.assign(saved.routine.items[0],{equipment:'Mancuerna del gimnasio',rangeOfMotion:'Hasta paralelo'});
+  startSession(saved,began);
+  Object.assign(saved.active.items[0].sets[0],{done:true,began,finished:began+8000,rir:2});
+  saved.active.ended=began+9000;
+  finishSession(saved,saved.active.id);
   const photo=new Uint8Array([1,2,3]).buffer;
   const video=new Uint8Array(chunkBytes+25);
   video.set([37,55,92],chunkBytes-1);

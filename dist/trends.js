@@ -46,13 +46,45 @@ export function weightChart(state,key,target){
   const complete=weeks.reduce((n,w)=>n+w.complete,0),partial=weeks.reduce((n,w)=>n+w.partial,0);
   return `<section><h3>Las últimas cuatro semanas</h3>${chart}<p class="form-help">${complete+partial} de 28 días con comidas · ${complete} completos · ${partial} parciales.</p><details class="credits"><summary>Revisar alimentación, peso y gimnasio</summary>${weeks.slice().reverse().map(w=>`<p><b>${shortDate(w.start)} – ${shortDate(addDays(w.start,6))}</b><br>${w.complete} días completos · ${w.partial} parciales · ${w.gymDays} de gimnasio<br>${w.meanKcal==null?'Sin media calórica':num(w.meanKcal,0)+' kcal/día en '+w.known+' días completos con calorías'} · ${w.mean==null?'Sin pesajes':num(w.mean,2)+' kg de media ('+w.points.length+' pesajes)'}</p>`).join('')}</details></section>`;
 }
-export function trainingSetup(item,items){
-  const group=item.group?items.filter(row=>row.group===item.group):[];
-  return {group:group.map(row=>row.code).join('|'),rest:group.length?roundRest(group):item.rest};
+const conditionText=value=>typeof value==='string'?value.trim().replace(/\s+/g,' ').normalize('NFC').toLocaleLowerCase('es'):'';
+
+function recordedPauses(members,items){
+  const series=members.map(member=>member.sets.filter(set=>set.done!==false&&normalSeries(set)));
+  const count=series[0].length;
+  if(count<2||series.some(sets=>sets.length!==count||sets.some(set=>
+    Number.isFinite(set.began)&&Number.isFinite(set.finished)&&set.began>set.finished)))return null;
+
+  const completed=items.flatMap(item=>item.sets.filter(set=>set.done!==false&&Number.isFinite(set.finished)));
+  const pauses=[];
+  for(let i=1;i<count;i++){
+    if(series.some(sets=>!Number.isFinite(sets[i-1].finished)||!Number.isFinite(sets[i].began))){pauses.push(null);continue;}
+    const end=Math.max(...series.map(sets=>sets[i-1].finished));
+    const start=Math.min(...series.map(sets=>sets[i].began));
+    const interrupted=completed.some(set=>set.finished>end&&(set.finished<=start||set.began<start));
+    pauses.push(start<end||interrupted?null:Math.round((start-end)/1000));
+  }
+  return pauses.some(Number.isFinite)?pauses:null;
 }
 
+export function trainingSetup(item,items,{measureRest=false}={}){
+  const group=item.group?items.filter(row=>row.group===item.group):[];
+  return {
+    group:group.map(row=>row.code).join('|'),
+    equipment:conditionText(item.equipment)||conditionText(exerciseDef(item)?.gear),
+    rangeOfMotion:conditionText(item.rangeOfMotion),
+    rest:group.length?roundRest(group):item.rest,
+    pauses:measureRest?recordedPauses(group.length?group:[item],items):null
+  };
+}
+
+const sameExerciseConditions=(a,b)=>a&&b&&a.group===b.group&&a.equipment===b.equipment&&a.rangeOfMotion===b.rangeOfMotion;
+
 export function sameTrainingSetup(a,b){
-  return a&&b&&a.group===b.group&&(a.rest==null||b.rest==null||a.rest===b.rest);
+  if(!sameExerciseConditions(a,b))return false;
+  const samePlan=a.rest==null||b.rest==null||a.rest===b.rest;
+  if(!a.pauses||!b.pauses)return samePlan;
+  return a.pauses.length===b.pauses.length&&a.pauses.every((seconds,i)=>
+    seconds==null||b.pauses[i]==null?samePlan:Math.abs(seconds-b.pauses[i])<=15);
 }
 
 export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard',tracking=code==='plank'?'time':'load-reps'){
@@ -61,7 +93,7 @@ export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.
     const exercises=(w.items||[]).filter(x=>x.code===code && trackingMode(x)===tracking && (!usesLoad || (x.loadMode||'standard')===mode));
     const sets=exercises.flatMap(x=>x.sets.filter(t=>t.done!==false && (!TRACKING[tracking].reps || Number.isInteger(t.reps) && t.reps>0)));
     const volume=tracking==='load-reps'?sets.reduce((n,t)=>n+externalVolume(t,mode),0):0;
-    const setup=exercises.length===1?trainingSetup(exercises[0],w.items):null;
+    const setup=exercises.length===1?trainingSetup(exercises[0],w.items,{measureRest:tracking==='load-reps'&&!w.timeEdit}):null;
     return sets.length?[{id:w.id,day:w.day,ended:w.ended,sets,volume,setup,measuresRest:!w.timeEdit&&!exercises.some(item=>item.group)}]:[];
   });
 }
@@ -79,7 +111,8 @@ export function restContext(state,item,set){
   const sameType=t=>!hasBlocks(t)&&(t.type||'normal')===(set.type||'normal');
   const index=item.sets.filter(sameType).indexOf(set);
   const prior=exerciseHistory(state,item.code,modeFor(state,item),trackingMode(item)).at(-1);
-  const previous=prior?.measuresRest?prior.sets.filter(sameType)[index]:null;
+  const setup=trainingSetup(item,state.active?.items||[item]);
+  const previous=prior?.measuresRest&&sameExerciseConditions(prior.setup,setup)?prior.sets.filter(sameType)[index]:null;
   const priorRest=previous && measuredRest(prior.sets,previous);
   const comparison=previous && Math.abs(previous.kg-set.kg)<1e-5 && priorRest!=null;
   return '<p class="form-help">Descanso medido · '+label(seconds)+(comparison?' ('+set.reps+' rep.) · Sesión anterior: '+label(priorRest)+' ('+previous.reps+' rep.)':'')+'</p>';
@@ -117,19 +150,26 @@ export function weeklyReview(state,end,focus,start=dayKey(addDays(parseDay(end),
       const def=exerciseDef(x);
       if(!byLift.has(key))byLift.set(key,{name:def?.name||x.code,body:/peso corporal/i.test(def?.gear||''),mode,days:new Set(),now:[],before:[]});
       const lift=byLift.get(key);
-      if(w.day>=start){lift.days.add(w.day);lift.now.push(...sets);}
-      else lift.before.push(...sets);
+      const row={sets,setup:trainingSetup(x,w.items,{measureRest:!w.timeEdit})};
+      if(w.day>=start){lift.days.add(w.day);lift.now.push(row);}
+      else lift.before.push(row);
     }
   }
   const label=(t,lift)=>t.kg===0&&lift.body&&lift.mode!=='assist'?t.reps+' rep.':loadLabel(t.kg,unit)+' × '+t.reps;
-  const lifts=[...byLift.values()].filter(x=>x.now.length).sort((a,b)=>b.days.size-a.days.size || b.now.length-a.now.length);
+  const work=lift=>lift.now.reduce((sum,row)=>sum+row.sets.length,0);
+  const lifts=[...byLift.values()].filter(x=>x.now.length).sort((a,b)=>b.days.size-a.days.size || work(b)-work(a));
+  let compared=false;
   const performance=lifts.map(x=>{
-    const now=bestSet(x.now,x.mode),before=bestSet(x.before,x.mode);
+    const now=bestSet(x.now.flatMap(row=>row.sets),x.mode);
+    const reference=x.now.find(row=>row.sets.includes(now));
+    const matching=x.before.filter(row=>row.sets.length===reference.sets.length&&sameTrainingSetup(row.setup,reference.setup));
+    const before=bestSet(matching.flatMap(row=>row.sets),x.mode);
+    if(before)compared=true;
     return '<li><div><strong>'+esc(x.name)+'</strong>'+(x.mode!=='standard'&&loadModes[x.mode]?'<small>'+esc(loadModes[x.mode])+'</small>':'')+
       '</div><div><b>'+label(now,x)+'</b>'+(now.rir==null?'':'<small>'+(now.rir===4?'4+':now.rir)+' en reserva</small>')+
       (before?'<small>Antes · '+label(before,x)+'</small>':'')+'</div></li>';
   }).join('');
-  return '<section class="history-best"><h3>Mejores series normales</h3>'+comparison(lifts.some(lift=>lift.before.length))+
+  return '<section class="history-best"><h3>Mejores series normales</h3>'+comparison(compared)+
     (performance?'<ul>'+performance+'</ul>':'<p>Sin series registradas esta semana.</p>')+'</section>';
 }
 function comparableSets(workout){
@@ -141,7 +181,7 @@ function comparableSets(workout){
     const mode=item.loadMode||'standard', key=item.code+'|'+mode;
     const previous=rows.get(key);
     rows.set(key,{item,mode,sets:previous?[...previous.sets,...sets]:sets,
-      setup:previous?null:trainingSetup(item,workout.items)});
+      setup:previous?null:trainingSetup(item,workout.items,{measureRest:!workout.timeEdit})});
   }
   return rows;
 }
@@ -289,8 +329,12 @@ function periodComparison(rows,mode,unit){
   const label=gain||(sameLoads?(delta<0?`−${-delta} ${plural(-delta,'repetición','repeticiones')} con la misma carga`:'Misma carga y total de repeticiones'):'Cambió la carga de trabajo');
   const effort=[before.at(-1).rir,current.at(-1).rir];
   const dates=shortDate(parseDay(reference.day))+' → '+shortDate(parseDay(last.day));
+  const paired=reference.setup.pauses?.flatMap((seconds,i)=>
+    seconds!=null&&last.setup.pauses?.[i]!=null?[[seconds,last.setup.pauses[i]]]:[])||[];
+  const avg=index=>clock(Math.round(paired.reduce((sum,pair)=>sum+pair[index],0)/paired.length)*1000);
+  const rest=paired.length?`<small>Descanso medido · ${avg(0)} → ${avg(1)}</small>`:'';
   return `<div class="lift-comparison"><strong>${esc(label)}</strong><small>${dates} · ${current.length} ${plural(current.length,'serie normal','series normales')}</small>
-    ${effort.every(n=>Number.isInteger(n)&&n>=0&&n<=4)?`<small>Última serie · ${effort.map(n=>n===4?'4+':n).join(' → ')} rep. en reserva</small>`:''}</div>`;
+    ${rest}${effort.every(n=>Number.isInteger(n)&&n>=0&&n<=4)?`<small>Última serie · ${effort.map(n=>n===4?'4+':n).join(' → ')} rep. en reserva</small>`:''}</div>`;
 }
 
 export function exerciseProgress(state,code,view={}){

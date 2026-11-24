@@ -1,5 +1,5 @@
 import {addDays, clock, dayKey, dayNumber, duration, exerciseDef, fromKg, num, parseDay, plural, trackingMode} from './model.js';
-import {esc, ic} from './ui.js';
+import {btn, esc, ic} from './ui.js';
 import {blockDetails,hasBlocks} from './series-blocks.js';
 
 const normalize = text => text.toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -18,6 +18,11 @@ export function muscleGroups(muscle) {
   const name = (muscle || '').trim();
   const matches = regions.filter(([, pattern]) => pattern.test(normalize(name))).map(([label]) => label);
   return matches.length ? matches : [name || 'Sin clasificar'];
+}
+
+export function reserveChoices(attrs=''){
+  return `<div class="reserve-options">${[0,1,2,3,4].map(n=>btn('record-reserve',n===4?'4+':String(n),'','button',
+    `${attrs} data-value="${n}" aria-label="${n===4?'4 o más':n} en reserva"`)).join('')}</div>`;
 }
 
 export function setResult(item, set, showBlocks = true) {

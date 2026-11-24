@@ -4,12 +4,14 @@ import {CATALOG,exerciseDef,TYPES,TRACKING,clock,parseDay,roundRest,shortDate,tr
 import {loadModes} from './loads.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
-import {routineEditor} from './routine-editor.js';
+import {exerciseConditionFields,routineEditor} from './routine-editor.js';
 import {offlineText,sessionExerciseList,sessionGuidance} from './views.js';
 import {backupStatusText} from './backups.js';
 import {blockEditor} from './block-editor.js';
 import {exerciseOrder,groupEditor,routineOrder} from './routine-order.js';
 import {recordEditor,recordedWorkout} from './record-editor.js';
+import {canConfigureSeries} from './series-blocks.js';
+import {reserveChoices} from './training.js';
 
 export const planFor = (s, context) => context === 'active' ? s.active : s.routine;
 const sheetHeader = title => `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2>${ib('close','close','Cerrar')}</div>`;
@@ -27,8 +29,9 @@ function activeExerciseSettings(plan,item,attrs){
   const grouped=members.length>1, seconds=grouped?roundRest(members):item.rest;
   const rest=grouped?option('group','Descanso entre rondas',clock(seconds*1000),'timer',`data-id="${esc(members[0].id)}" data-context="active"`):
     option('rest-config','Descanso entre series',clock(seconds*1000),'timer',attrs);
+  const conditions=item.sets.every(canConfigureSeries)?option('exercise-conditions','Equipo y recorrido','','edit',attrs):'';
   return sheetHeader('Ajustes del ejercicio')+`<p class="sheet-help">${esc(def.name)}</p>
-    <div class="options">${rest}${TRACKING[trackingMode(item)].reps?option('series-blocks','Series por bloques','','layers',attrs):''}
+    <div class="options">${rest}${conditions}${TRACKING[trackingMode(item)].reps?option('series-blocks','Series por bloques','','layers',attrs):''}
     ${exerciseOptions(item,attrs)}</div>
     ${btn('remove-exercise','Quitar de la sesión','trash','text-danger wide',attrs)}`;
 }
@@ -93,13 +96,17 @@ export function sheetContent(s,d,ui) {
     }
     case 'more':
       return item&&d.context==='active'&&plan.ended==null?activeExerciseSettings(plan,item,attrs):'';
+    case 'exercise-conditions':
+      if(!item||plan.ended!=null||!item.sets.every(canConfigureSeries))return '';
+      return sheetHeader('Equipo y recorrido')+`<p class="sheet-help">${esc(exerciseDef(item).name)}</p><form>
+        ${exerciseConditionFields(item)}${btn('save-exercise-conditions','Guardar','check','button primary wide')}</form>`;
     case 'routine-order':
       return plan?sheetHeader('Orden y superseries')+routineOrder(plan):'';
     case 'group':
       return plan?sheetHeader(item?.group?'Editar superserie':'Crear superserie')+groupEditor(plan,item):'';
     case 'reserve':
       if(!item?.sets.some(t=>t.id===d.set && t.done))return '';
-      return sheetHeader('¿Cuántas más podías hacer?')+`<p class="sheet-help">${esc(exerciseDef(item).name)} · Serie ${item.sets.findIndex(t=>t.id===d.set)+1}</p>${restContext(s,item,item.sets.find(t=>t.id===d.set))}<p>Estima cuántas repeticiones más podías hacer con buena técnica.</p><div class="reserve-options">${[0,1,2,3,4].map(n=>btn('record-reserve',n===4?'4+':String(n),'','button',`data-value="${n}" aria-label="${n===4?'4 o más':n} en reserva"`)).join('')}</div>${btn('close','Omitir','','button wide')}`;
+      return sheetHeader('¿Cuántas más podías hacer?')+`<p class="sheet-help">${esc(exerciseDef(item).name)} · Serie ${item.sets.findIndex(t=>t.id===d.set)+1}</p>${restContext(s,item,item.sets.find(t=>t.id===d.set))}<p>Estima cuántas repeticiones más podías hacer con buena técnica.</p>${reserveChoices()}${btn('close','Omitir','','button wide')}`;
     case 'set-type':
       return sheetHeader('Tipo de serie')+`<div class="options">${Object.entries(TYPES).map(([key,t])=>`<button class="type-option" data-act="apply-type" data-value="${key}"><span class="set-type ${key}">${t.mark}</span><span><strong>${esc(t.name)}</strong><small>${esc(t.detail)}</small></span></button>`).join('')}</div>${btn('delete-set','Eliminar serie','trash','text-danger wide')}`;
     case 'rest-config':
