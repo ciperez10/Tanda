@@ -78,6 +78,18 @@ test('el temporizador de una serie de tiempo sigue disponible durante la serie',
   assert.match(html,/data-act="complete-series"/);
 });
 
+test('el detalle muestra solo series realizadas y conserva los datos pendientes',()=>{
+  const s=initialState(), lift=makeExercise('bench','lbs');
+  lift.sets=[{done:true,type:'warm',kg:null,reps:8},{done:false,kg:80,reps:99},{kg:0,reps:null}];
+  const workout={id:'registro-anterior',name:'Fuerza',day:'2026-11-23',ended:Date.parse('2026-11-23'),ms:600000,items:[lift]};
+  s.history=[workout];
+  const detail=page(s,'registro',workout.id,ui);
+  const sets=detail.match(/<ol class="record-sets"[^>]*>(.*?)<\/ol>/)?.[1];
+  assert.equal(sets,'<li>Calentamiento · Carga sin registrar · 8 rep.</li><li>0 lbs · Repeticiones sin registrar</li>');
+  assert.match(detail,/class="record-exercise-title" data-act="exercise-progress"/);
+  assert.match(detail,/Falta una serie de trabajo/);
+});
+
 test('dos series por bloques conservan su ritmo y excluyen las pausas del tiempo activo', () => {
   const state=initialState(), curl=makeExercise('curl','kg');
   state.routine.items=[curl];

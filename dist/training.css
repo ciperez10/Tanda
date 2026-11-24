@@ -233,7 +233,7 @@
 
 dialog.exercise-plan-sheet {
   padding-bottom: 0;
-  scroll-padding-bottom: calc(72px + var(--app-inset-bottom));
+  scroll-padding-bottom: calc(var(--sheet-footer-height, 64px + var(--app-inset-bottom)) + 8px);
 }
 
 .plan-editor-footer {
@@ -541,6 +541,9 @@ dialog.exercise-plan-sheet {
   inset-inline: max(10px,env(safe-area-inset-left)) max(10px,env(safe-area-inset-right));
   bottom: var(--nav-space,22px);
   max-width: 500px;
+  max-height: max(104px, calc(var(--app-height) * .48));
+  overflow: auto;
+  overscroll-behavior: contain;
   margin-inline: auto;
   padding: 8px 10px;
   border: 1px solid #5a4b45;
@@ -574,13 +577,8 @@ dialog.exercise-plan-sheet {
 }
 .session-quick-reserve small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .session-quick-reserve .reserve-options { margin: 5px 0 0; }
-.session-docked { --session-dock-space: 142px; }
-.session-docked:has(.session-quick-reserve) { --session-dock-space: 250px; }
-.session-docked .session-page {
-  padding-bottom: calc(var(--nav-space,0px) + var(--session-dock-space));
-}
-.session-docked #toast { bottom: calc(var(--nav-space,0px) + var(--session-dock-space)); }
-.session-docked .set-row input { scroll-margin-bottom: calc(var(--nav-space,0px) + var(--session-dock-space)); }
+:root.session-docked { --session-dock-space: calc(var(--dock-height, 136px) + 8px); }
+:root.session-docked:has(.session-quick-reserve) { --session-dock-space: calc(var(--dock-height, 240px) + 8px); }
 
 .series-next-label {
   display: grid;

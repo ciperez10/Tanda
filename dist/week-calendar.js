@@ -58,8 +58,8 @@ export function weekCalendar({key,start,today,label,actions,view,classes='',stat
   }).join('');
   const range=month||`${shortDate(start)} – ${shortDate(addDays(start,6))}`;
   const navigation=month?'Mes':'Semana';
-  return `<div class="fd-week" data-calendar-tools="${view}"><label class="calendar-range ${month?'calendar-month':''}">${ic('calendar',16)}<span>${esc(range)}</span>
+  return `<div class="calendar-dock"><div class="fd-week" data-calendar-tools="${view}"><label class="calendar-range ${month?'calendar-month':''}">${ic('calendar',16)}<span>${esc(range)}</span>
       <input type="date" data-field="calendar-date" data-view="${view}" value="${key}" aria-label="Elegir fecha"></label>
       <div class="calendar-controls" role="group" aria-label="Cambiar ${navigation.toLowerCase()}">${ib(previous,'left',navigation+' anterior')}${btn(reset,'Hoy')}${ib(next,'right',navigation+' siguiente')}</div>
-    </div><section class="week-calendar ${classes}" data-calendar-view="${view}" aria-label="${label}${shadeWeek?', semana seleccionada':''}"><div class="fd-dates">${days}</div></section>`;
+    </div><section class="week-calendar ${classes}" data-calendar-view="${view}" aria-label="${label}${shadeWeek?', semana seleccionada':''}"><div class="fd-dates">${days}</div></section></div>`;
 }

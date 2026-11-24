@@ -1,7 +1,7 @@
 import {calendarState,weekCalendar} from './week-calendar.js';
 import {isGTIN,maxQRLength,productCode,sameBarcode,scanCodePhoto} from './barcode.js';
 import {codeCameraControls,setupCodeCamera} from './barcode-live.js';
-import {dayKey, parseDay, addDays, shortDate, num, uid} from './model.js';
+import {dayKey, parseDay, addDays, plural, shortDate, num, uid} from './model.js';
 import {btn, ib, esc, ic, pageHeading, touchToggle} from './ui.js';
 import {nutritionDay} from './profile.js';
 import {dayBalanceReading,energyDifference,estimatedExpenditure} from './day-energy.js';
@@ -214,7 +214,7 @@ export function foodPage(s,ui){
   const day=diary(s,key),goal=nutritionDay(s,key),streak=foodStreak(s,key);
   const readings=Object.fromEntries(essentials.map(([id])=>[id,nutritionReading(day.entries,id)]));
   const incomplete=macros.some(([id])=>readings[id].missing>0);
-  const actions=ib('food-legend','info','Colores del calendario')+btn('food-streak',num(streak,0),'fire','fd-pill fd-streak',`aria-label="Racha de comida de ${streak} días"`);
+  const actions=ib('food-legend','info','Colores del calendario')+btn('food-streak',num(streak,0),'fire','fd-pill fd-streak',`aria-label="Racha de comida de ${streak} ${plural(streak,'día','días')}"`);
   return `<div class="food-layout">${pageHeading('Comida',{actions})}
   ${calendar}
   ${calorieOverview(readings.kcal,goal,key,day)}

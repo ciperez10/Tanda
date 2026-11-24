@@ -1,5 +1,5 @@
 import {harder,modeFor,nextLoad,sameLoad} from './loads.js';
-import {dayKey,dayNumber,exercisePosition,isBodyweightExercise,recordedSetSeconds,runningSeries,TRACKING,trackingMode} from './model.js';
+import {dayKey,dayNumber,exercisePosition,isBodyweightExercise,plural,recordedSetSeconds,runningSeries,TRACKING,trackingMode} from './model.js';
 import {exerciseHistory,sameTrainingSetup,trainingSetup} from './trends.js';
 import {hasBlocks,hasReserve,matchesPlannedSeries,normalSeries as normal} from './series-blocks.js';
 
@@ -70,16 +70,20 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
   const preference=state.strengthTraining?.[code]||{}, goal=state.strengthGoals?.[code];
   const [floor,ceiling]=repRange(state,code);
   const recent=last.sets.filter(normal);
+  if(!recent.length){
+    return guidance('Falta una serie de trabajo','Registra una serie completa para comparar tu progreso.');
+  }
   const plan=exercisePlan(state,item,workout);
   if(!sameTrainingSetup(last.setup,trainingSetup(item,plan),{upcoming:true})){
     return guidance('Mantén tu plan','Registra una sesión con este equipo, recorrido y descanso para tener una referencia.');
   }
   if(!matchesPlannedSeries(last,recent.length)){
-    return guidance('Revisa las series',`La sesión tiene ${recent.length} series normales registradas y ${last.plannedNormalSets} previstas.`);
+    const work=plural(recent.length,'serie de trabajo','series de trabajo');
+    return guidance('Revisa las series',`Registraste ${recent.length} ${work}. El plan indicaba ${last.plannedNormalSets}.`);
   }
   const expected=workout?(plannedSeriesForRecord(state,item,workout,last.setup,mode)??last.plannedNormalSets):planned.length;
   if(expected!=null&&recent.length!==expected){
-    return guidance('Mantén tus series',`La última sesión tiene ${recent.length} series normales. Tu plan tiene ${expected}.`);
+    return guidance('Mantén tus series',`La última sesión tuvo ${recent.length} ${plural(recent.length,'serie de trabajo','series de trabajo')}. Tu plan indica ${expected}.`);
   }
   const valid=set=>Number.isSafeInteger(set.reps)&&set.reps>0&&(!withLoad||validLoad(set));
   if(!recent.every(valid)){

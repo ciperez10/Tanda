@@ -69,7 +69,7 @@
     overflow: auto;
     overscroll-behavior: contain;
     scrollbar-width: none;
-    scroll-padding-bottom: calc(var(--nav-space) + 12px);
+    scroll-padding: var(--page-top-clearance) 0 var(--page-bottom-clearance);
   }
 
   #app::-webkit-scrollbar { display: none; }

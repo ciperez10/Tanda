@@ -31,6 +31,41 @@ let state, modal, trigger, edits = Promise.resolve(), photoJob, toastTimer, flas
 let lastDay = ui.day, channel;
 try { channel = new BroadcastChannel('tanda-journal'); } catch {}
 const photoURLs = new Map();
+
+// Los elementos fijos pueden cambiar de altura cuando el texto se ajusta.
+function trackLayout(scope, selectors) {
+  const elements = new Map();
+  const measure = (property,element) => {
+    const height = element?.offsetHeight;
+    if (height) scope.style.setProperty(property,`${height}px`);
+    else scope.style.removeProperty(property);
+  };
+  const observer = typeof ResizeObserver==='function' ? new ResizeObserver(entries=>{
+    for (const {target} of entries) {
+      const property = elements.get(target);
+      if (property) measure(property,target);
+    }
+  }) : null;
+  return root=>{
+    observer?.disconnect();
+    elements.clear();
+    for (const [property,selector] of Object.entries(selectors)) {
+      const element = root?.querySelector(selector);
+      measure(property,element);
+      if (element) {
+        elements.set(element,property);
+        observer?.observe(element,{box:'border-box'});
+      }
+    }
+  };
+}
+const measurePage = trackLayout(document.documentElement,{
+  '--nav-height':'.bottom-nav','--calendar-height':'.calendar-dock','--dock-height':'#session-dock'
+});
+const measureSheet = trackLayout(sheet,{
+  '--sheet-head-height':'.sheet-head','--sheet-toolbar-height':'.food-search-row, .exercise-filters','--sheet-footer-height':'.plan-editor-footer'
+});
+
 const backups = createBackups({
   waitForEdits: () => edits,
   canRestore: () => modal?.kind==='backups' || !sheet.open && !document.activeElement?.matches('input,select,textarea'),
@@ -58,7 +93,14 @@ const backups = createBackups({
 function toast(message,kind='') {
   if (sheet.open) {
     let note=sheet.querySelector('.sheet-notice');
-    if (!note) { note=document.createElement('p'); note.className='sheet-notice'; note.setAttribute('role','status'); sheet.append(note); }
+    if (!note) {
+      note=document.createElement('p');
+      note.className='sheet-notice';
+      note.setAttribute('role','status');
+      const footer=sheet.querySelector('.plan-editor-footer');
+      if(footer)footer.before(note);
+      else sheet.append(note);
+    }
     note.textContent=message; note.scrollIntoView({block:'nearest'}); return;
   }
   const node = document.getElementById('toast');
@@ -117,7 +159,7 @@ function tick() {
     dock.hidden=!(resting||next);
     if(transfer&&!sheet.open)focusSessionControl();
   }
-  document.body.classList.toggle('session-docked',!!dock&&!dock.hidden);
+  document.documentElement.classList.toggle('session-docked',!!dock&&!dock.hidden);
   const today=dayKey(new Date());
   if (today!==lastDay) {
     if(ui.day===lastDay){ui.day=today;delete ui.habitStart;}
@@ -146,7 +188,9 @@ function render() {
   const recap=app.querySelector('.session-last');
   if(openRecap&&recap?.dataset.recapId===openRecap)recap.open=true;
   respectHaptics(app);
-  tick(); attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
+  tick();
+  measurePage(app);
+  attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
 function repaintSheet() {
   if (!modal) return;
@@ -173,6 +217,7 @@ function repaintSheet() {
     filterCatalog(sheet);
   }
   respectHaptics(sheet);
+  if(sheet.open)measureSheet(sheet);
   attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
 function openSheet(d) {
@@ -180,7 +225,11 @@ function openSheet(d) {
   if(modal?.photoUrl)URL.revokeObjectURL(modal.photoUrl);
   modal=d; repaintSheet();
   if(modal!==d)return;
-  if (!sheet.open) { sheet.showModal(); document.body.classList.add('dialog-open'); }
+  if (!sheet.open) {
+    sheet.showModal();
+    document.body.classList.add('dialog-open');
+    measureSheet(sheet);
+  }
   sheet.scrollTop=0;
   const title=sheet.querySelector('#sheet-title');
   title?.setAttribute('tabindex','-1');
@@ -190,7 +239,10 @@ function closeSheet(restore=true) {
   if(modal?.photoUrl)URL.revokeObjectURL(modal.photoUrl);
   if(ui.backupDownload) {URL.revokeObjectURL(ui.backupDownload);delete ui.backupDownload;}
   modal=null;
-  if(sheet.open) sheet.close();
+  if(sheet.open) {
+    sheet.close();
+    measureSheet();
+  }
   document.body.classList.remove('dialog-open');
   if(restore && trigger?.isConnected) trigger.focus({preventScroll:true});
   trigger=null;
@@ -1043,7 +1095,14 @@ async function handle(button) {
     case 'history-tab':
       if(validHistoryView(value)){ui.historyTab=value;render();app.querySelector('.view-tabs .on')?.focus({preventScroll:true});}
       return;
-    case 'history-page': ui.historyPage=Math.max(0,Number(button.dataset.page)||0);render();return;
+    case 'history-page': {
+      ui.historyPage=Math.max(0,Number(button.dataset.page)||0);
+      render();
+      const heading=app.querySelector('.history-days h2');
+      heading?.scrollIntoView({block:'start'});
+      heading?.focus({preventScroll:true});
+      return;
+    }
     case 'history-weight-more': ui.historyWeightLimit=(ui.historyWeightLimit||8)+8;render();return;
     case 'weight-history':
       if(day)selectCalendarDay(ui,'historial',day);
@@ -1258,6 +1317,9 @@ window.addEventListener('online',()=>backups.schedule(0));
 window.addEventListener('offline',()=>backups.schedule(0));
 window.addEventListener('pageshow',event=>{if(event.persisted)backups.schedule(0);});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){tick();refresh().catch(saveError);backups.schedule(0);}});
+app.addEventListener('toggle',({target})=>{
+  if(target.matches('.history-week-detail'))ui.historyWeekOpen=target.open;
+},true);
 window.addEventListener('hashchange',()=>{if(state){closeSheet(false);render();scrollToTop();}});
 function setOffline(status) {
   ui.offline=status;

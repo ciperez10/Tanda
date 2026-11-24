@@ -275,7 +275,7 @@ export function historyPage(s,ui){
     ((page+1)*7<summary.days.length?btn('history-page','Más antiguos','','button small','data-page="'+(page+1)+'"'):'');
   const analysis=period==='week'&&range.end>=range.start?weekAnalysis(s,range,ui):'';
   return header+periodCards(s,summary)+analysis+
-    (days.length?'<section class="history-days"><h2>Días con registros</h2><div class="journal-timeline">'+
+    (days.length?'<section class="history-days"><h2 tabindex="-1">Días con registros</h2><div class="journal-timeline">'+
     days.map(day=>dayDetail(s,day,gains,summary.photos.filter(photo=>photo.day===day),false)).join('')+'</div>'+
     (navigation?'<div class="journal-pages">'+navigation+'</div>':'')+'</section>':'');
 }

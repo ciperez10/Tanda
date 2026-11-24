@@ -32,12 +32,15 @@ export function setResult(item, set, showBlocks = true) {
     return seconds==null?'Tiempo sin registrar':clock(seconds*1000);
   }
   const blocks=showBlocks&&hasBlocks(set)?' · '+blockDetails(set.blocks):'';
-  if (mode === 'reps') return num(set.reps, 0) + ' rep.'+blocks;
+  const reps=Number.isFinite(set.reps)?num(set.reps,0)+' rep.':'Repeticiones sin registrar';
+  if (mode === 'reps') return reps+blocks;
   if (mode==='load-reps'&&set.kg===0&&(item.loadMode==='assist'||item.loadMode==='added'||isBodyweightExercise(item))){
-    return (item.loadMode==='assist'?'Sin asistencia':'Peso corporal')+' · '+num(set.reps,0)+' rep.'+blocks;
+    return (item.loadMode==='assist'?'Sin asistencia':'Peso corporal')+' · '+reps+blocks;
   }
-  const load = Number.isFinite(set.kg) ? num(fromKg(set.kg, item.unit), 2) + ' ' + item.unit : 'Sin carga';
-  return mode === 'load' ? load : load + ' × ' + set.reps+(blocks?' rep.'+blocks:'');
+  const load=Number.isFinite(set.kg)?num(fromKg(set.kg,item.unit),2)+' '+item.unit:'Carga sin registrar';
+  if (mode==='load') return load;
+  const separator=Number.isFinite(set.kg)&&Number.isFinite(set.reps)?' × ':' · ';
+  return load+separator+reps+blocks;
 }
 
 export function activitySummary(history, end, span) {

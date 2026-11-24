@@ -52,7 +52,7 @@ function home(s,ui) {
     <span class="record-icon">${ic(w.kind==='cardio'?'timer':'train',18)}</span><span><strong>${esc(w.name)}</strong><small>${duration(w.ms)}</small></span>${ic('right',15)}</button>`).join('');
   const history=`<section class="panel training-history"><div class="panel-title"><h2>Entrenamientos del día</h2>
     ${records?btn('go-activity','Actividad','history','button small',`data-day="${key}"`):''}</div>
-    ${records?'<div class="training-records">'+records+'</div>':'<p class="training-no-records">Sin entrenamientos guardados para este día.</p>'}
+    ${records?'<div class="training-records">'+records+'</div>':'<p class="training-no-records">Sin registros este día.</p>'}
     ${key!==today?`<div class="training-day-actions">${btn('ex-library','Ejercicios','grid')}</div>`:''}</section>`;
   if(key!==today)return top+`<div class="narrow">${history}</div>`;
   const muscles=[...new Set(plan.items.flatMap(x=>muscleGroups(exerciseDef(x).muscle)))].filter(group=>group!=='Sin clasificar');
@@ -289,18 +289,22 @@ function recordPage(s,w) {
   const viewFood=btn('history-food-day','Ver día en Comida','meal','button small record-food-link',`data-day="${esc(w.day)}"`);
   if(w.kind==='cardio') return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${parseDay(w.day).toLocaleDateString('es-DO',{dateStyle:'long'})}</div>${cardioDetails(w)}${viewFood}${btn('delete-record','Eliminar entrenamiento','trash','text-danger wide',`data-id="${w.id}"`)}</section></div>`;
   const kg=w.bodyKg??currentWeight(s,w.day)??s.settings.bodyKg;
-  const exercises=orderGroups(w.items).map(({items,label})=>`<div class="exercise-block ${label?'super':''}">
+  const performed=w.items.filter(item=>item.sets.some(set=>set.done!==false));
+  const exercises=orderGroups(performed).map(({items,label})=>`<div class="exercise-block ${label?'super':''}">
     ${label?`<div class="group-label">${ic('link',14)} ${label}</div>`:''}${items.map(x=>{
       const mode=trackingMode(x);
       const energy=w.timeEdit?exerciseEnergy(x,kg):null;
-      return `<button class="record-exercise" data-act="exercise-progress" data-code="${esc(x.code)}" data-tracking="${mode}" data-load-mode="${esc(x.loadMode||'standard')}" data-unit="${x.unit}">${exerciseMedia(x)}
-        <div><strong>${esc(exerciseDef(x).name)}</strong><small>${mode==='load-reps'?loadModes[x.loadMode||'standard']:TRACKING[mode].label}</small>
+      const loadMode=x.loadMode||'standard', loadLabel=TRACKING[mode].load&&loadMode!=='standard'?loadModes[loadMode]:'';
+      const name=esc(exerciseDef(x).name);
+      return `<section class="record-exercise"><button type="button" class="record-exercise-title" data-act="exercise-progress" data-code="${esc(x.code)}" data-tracking="${mode}" data-load-mode="${esc(loadMode)}" data-unit="${x.unit}" aria-label="Estadísticas de ${name}">
+        ${exerciseMedia(x)}<strong>${name}</strong>${ic('right',16)}</button>
+        ${loadLabel?`<small>${loadLabel}</small>`:''}
         ${energy?.minutes>0?`<small>${num(energy.minutes,1)} min activos est.${energy.kcal==null?'':' · '+num(energy.kcal,1)+' kcal est.'}</small>`:''}
-        ${x.sets.map((set,index)=>{
-          const type=hasBlocks(set)?'Por bloques':(TYPES[set.type]||TYPES.normal).name;
+        <ol class="record-sets" aria-label="Series de ${name}">${x.sets.filter(set=>set.done!==false).map(set=>{
+          const type=hasBlocks(set)?'Por bloques':set.type==='normal'?'':TYPES[set.type]?.name;
           const reserve=hasReserve(set)?` · ${set.rir===4?'4+':set.rir} en reserva`:'';
-          return `<small>${index+1}. ${type} · ${esc(setResult(x,set))}${reserve}</small>`;
-        }).join('')}</div></button>`;
+          return `<li>${type?type+' · ':''}${esc(setResult(x,set))}${reserve}</li>`;
+        }).join('')}</ol></section>`;
     }).join('')}</div>`).join('');
   return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':w.timeEdit?'Calorías activas estimadas con la duración ajustada.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
     <div class="summary-energy-actions">${btn('record-edit','Editar entrenamiento','edit','button small',`data-id="${esc(w.id)}"`)}${btn('workout-energy',w.kcalSource==='manual'?'Editar calorías':'Anotar calorías activas','edit','button small',`data-id="${esc(w.id)}"`)}${viewFood}</div>

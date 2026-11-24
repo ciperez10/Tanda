@@ -124,7 +124,7 @@ export function habitCard(h, history, key, flash) {
   return `<article data-hcard="${h.id}" class="habit-card ${ok ? 'achieved' : ''} ${flash === h.id ? 'celebrate' : ''}" style="--hc:${colors[h.color]}">
     <div class="habit-line"><button type="button" class="habit-open" data-act="habit-detail" data-id="${h.id}" data-day="${key}">
     <span class="habit-emoji" aria-hidden="true">${esc(h.icon)}</span><span><strong>${esc(h.name)}</strong><small>${esc(ruleLabel(h,key))}${ok&&h.type==='bad'?' · Sin incidencia':''}</small></span></button>
-    ${st.current ? `<span class="mini-streak" aria-label="Racha de ${st.current} días">${ic('fire',16)} ${st.current}</span>` : ''}
+    ${st.current ? `<span class="mini-streak" aria-label="Racha de ${st.current} ${plural(st.current,'día','días')}">${ic('fire',16)} ${st.current}</span>` : ''}
     ${hSwitch(h,key,logged,actionLabel(h,logged),ic(logged ? h.type === 'bad' ? 'undo' : 'check' : 'plus',26),'quick-check')}</div>
     ${progressView(h,marked,key)}</article>`;
 }

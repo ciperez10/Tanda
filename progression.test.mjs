@@ -239,7 +239,7 @@ test('el historial muestra la reserva y distingue los bloques sin carga y la pla
   assert.equal(advice(curl).title,'Repite los bloques');
   plank.sets[0].recordedSeconds=30;
   assert.equal(advice(plank),null);
-  assert.match(page(s,'registro',workout.id,{offline:'ready'}),/Normal · 00:30/);
+  assert.match(page(s,'registro',workout.id,{offline:'ready'}),/class="record-sets" aria-label="Series de Plancha de antebrazos"><li>00:30<\/li>/);
 });
 
 test('una variante intercalada no oculta el último día comparable',()=>{
