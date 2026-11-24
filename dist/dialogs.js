@@ -36,7 +36,8 @@ function activeExerciseSettings(plan,item,attrs){
     ${btn('remove-exercise','Quitar de la sesión','trash','text-danger wide',attrs)}`;
 }
 function exerciseStats(s,d){
-  const def=CATALOG[d.code]||s.history.flatMap(w=>w.items||[]).find(item=>item.code===d.code)?.definition;
+  const saved=s.history.flatMap(w=>w.items||[]).find(item=>item.code===d.code);
+  const def=Object.hasOwn(CATALOG,d.code)?CATALOG[d.code]:saved&&exerciseDef(saved);
   const unit=d.unit||s.active?.items.find(item=>item.code===d.code)?.unit||s.settings.unit;
   return sheetHeader(def?.name||'Estadísticas del ejercicio')+
     `${def?.muscle||def?.gear?`<p class="lift-description">${[def.muscle,def.gear].filter(Boolean).map(esc).join(' · ')}</p>`:''}

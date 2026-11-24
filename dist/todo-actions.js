@@ -4,7 +4,7 @@ import {sameData} from './backup-merge.js';
 import {colors,toggleHabit} from './habits.js';
 import {btn,esc,ic} from './ui.js';
 import {selectCalendarDay} from './week-calendar.js';
-import {addTodo,editTodos,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoRow} from './todo-model.js';
+import {addTodo,carryTodoProgress,editTodos,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoRow} from './todo-model.js';
 import {rowAttrs,scopes,submit,todoCapturePreview,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSelection} from './todo-view.js';
 import {dictateTodos,enableTodoNotifications} from './todo-device.js';
 
@@ -35,6 +35,7 @@ export function todoInput(node,state,ui) {
   }
   if(node.id==='todo-capture-text'){
     const {db,dates,list,scope}=todoSelection(state,ui),today=dates.today;
+    todoForms.set(node.form,{raw:node.value.trim(),dates,list,scope});
     const tasks=parseTodoBatch(node.value,{today,lists:db.lists}).map(row=>({...row,listId:row.listId??list?.id??null,due:row.due??(scope==='day'?dates.key:null)}));
     const preview=node.form.querySelector('.todo-capture-preview');
     preview.innerHTML=todoCapturePreview(tasks,db,today);
@@ -43,6 +44,8 @@ export function todoInput(node,state,ui) {
   }
   if(node.form?.id!=='todo-editor'||node.name!=='title'||node.form.dataset.id)return;
   const db=todoData(state),today=dayKey(new Date());
+  const draft=todoForms.get(node.form);
+  if(draft)draft.preview={raw:node.value.trim(),today};
   const parsed=parseTodoText(node.value,{today,lists:db.lists});
   const preview=node.form.querySelector('.todo-title-preview');
   const hasDetails=parsed.title&&parsed.title!==node.value.trim()&&(parsed.due||parsed.priority||parsed.person||parsed.listId||parsed.tags.length);
@@ -82,7 +85,8 @@ export async function toggleTodoSubtask(input,api) {
 
 function editFields(form,original,db,today) {
   const raw=textValue(form,'title');
-  const parsed=original.task?null:parseTodoText(raw,{today,lists:db.lists});
+  const referenceDay=original.preview?.raw===raw?original.preview.today:today;
+  const parsed=original.task?null:parseTodoText(raw,{today:referenceDay,lists:db.lists});
   const dateInput=textValue(form,'due');
   const due=(parsed?.due&&dateInput===original.date?parsed.due:dateInput)||null;
   const time=textValue(form,'time')||parsed?.time||null;
@@ -143,11 +147,14 @@ async function saveTask(form,api) {
     if(!prior)addTodo(journal,{...fields,steps:[],attachments:[]},id);
     const task=journal.tasks.find(task=>task.id===id);
     if(!task)return;
+    let occurrence=key;
     if(prior){
       const scheduleChanged=scheduleFields.some(field=>(prior[field]??null)!==(fields[field]??null));
+      const dateChanged=scheduleChanged&&(task.due!==fields.due||task.repeat!==fields.repeat);
       for(const [field,value] of Object.entries(fields)){
         if(scheduleFields.includes(field)?scheduleChanged:!sameData(prior[field],value))task[field]=value;
       }
+      if(dateChanged)occurrence=carryTodoProgress(task,key,today);
     }
     if(!journal.lists.some(list=>list.id===task.listId))task.listId=null;
     const steps=(task.steps??[]).flatMap(step=>{
@@ -157,9 +164,9 @@ async function saveTask(form,api) {
     if(steps.length+newSteps.length>30)throw new Error('step_limit');
     task.steps=[...steps,...newSteps];
     for(const step of steps){
-      if(changedSteps.has(step.id)&&checked.has(step.id)!==!!original.row?.progress.checked?.[step.id])setTodoStep(task,key,step.id,checked.has(step.id));
+      if(changedSteps.has(step.id)&&checked.has(step.id)!==!!original.row?.progress.checked?.[step.id])setTodoStep(task,occurrence,step.id,checked.has(step.id));
     }
-    if(prior&&status!==original.row?.status)setTodoStatus(task,key,status,today);
+    if(prior&&status!==original.row?.status)setTodoStatus(task,occurrence,status,today);
     const attachments=(task.attachments??[]).filter(file=>!files.removed.has(file.id));
     if(attachments.length+files.added.length>6)throw new Error('attachment_limit');
     for(const file of task.attachments??[])if(files.removed.has(file.id))photos.delete(file.id);
@@ -273,8 +280,9 @@ export async function todoAction(act,button,api) {
       row.querySelector('input[type="text"], input[maxlength]').value='';row.hidden=true;return;
     }
     case 'todo-capture-save':{
-      const input=textValue(button.form,'text'), {list,dates,scope}=context();
-      const parsed=parseTodoBatch(input,{today,lists:db.lists});
+      const input=textValue(button.form,'text'), preview=todoForms.get(button.form);
+      const {list,dates,scope}=preview?.raw===input?preview:context();
+      const parsed=parseTodoBatch(input,{today:dates.today,lists:db.lists});
       if(!parsed.length)return;
       const batch=parsed.map(task=>({task:{...task,listId:task.listId??list?.id??null,due:task.due??(scope==='day'?dates.key:null)},id:uid()}));
       await save(store=>batch.forEach(({task,id})=>addTodo(store,task,id)));

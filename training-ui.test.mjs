@@ -10,6 +10,21 @@ import {adjustedTime,correctRecordedExercise,editRecordedWorkout} from './dist/r
 
 const ui = {offline:'ready'};
 
+test('un entrenamiento antiguo abre sus series y estadísticas sin ficha ni hora guardadas',()=>{
+  const state=initialState(), {definition,...item}=makeExercise('bench','lbs');
+  Object.assign(item,{code:'old-gym-exercise',name:'Remo anterior',sets:[{...item.sets[0],done:true,kg:10,reps:8}]});
+  const record={id:'legacy-workout',day:'2026-11-24',name:'Mi sesión anterior',sets:1,items:[item]};
+  state.history=[record];
+  const detail=page(state,'registro',record.id,ui);
+  assert.match(detail,/24 de noviembre de 2026/);
+  assert.match(detail,/<strong>Remo anterior<\/strong>/);
+  assert.match(detail,/aria-label="Sin imagen"/);
+  assert.match(detail,/<li>22\.05 lbs × 8 rep\.<\/li>/);
+  assert.match(detail,/Duración<\/span><\/dt><dd>Sin registrar<\/dd>/);
+  const stats=sheetContent(state,{kind:'exercise-stats',code:item.code,tab:'history',period:'all',today:record.day},ui);
+  assert.match(stats,/id="sheet-title">Remo anterior<\/h2>/);
+});
+
 test('Ajustes abre durante una sesión y muestra la versión y la opción de cancelación', () => {
   const state = initialState();
   startSession(state);

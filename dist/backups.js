@@ -1,4 +1,4 @@
-import {initialState, dayKey} from './model.js';
+import {initialState, dayKey, plural} from './model.js';
 import {commitBackup,readBackupBase,readBackupLocal} from './db.js';
 import {captureBackup,exportBackup,importBackup} from './backup-files.js';
 import {backupChunks,hashPattern,idPattern,sha256} from './backup-format.js';
@@ -86,7 +86,7 @@ export function backupPanel(info={},downloadUrl='') {
     <label class="backup-import button wide">${ic('upload')} Recuperar desde un archivo<input type="file" id="backup-import" accept=".tanda,application/octet-stream" aria-label="Recuperar archivo de Tanda" ${disabled}></label>
     </div>
     ${versions.length?`<h3>Copias de tu cuenta</h3><div class="backup-versions">${versions.map((copy,i)=>`<div class="backup-version">
-      <span><strong>${esc(dateText(copy.at))}${i===0?' · actual':copy.checkpoint?' · anterior a un cambio':''}</strong><small>${copy.meals} comidas · ${copy.sessions} sesiones · ${copy.files} archivos</small></span>
+      <span><strong>${esc(dateText(copy.at))}${i===0?' · actual':copy.checkpoint?' · anterior a un cambio':''}</strong><small>${copy.meals} comidas · ${copy.sessions} sesiones${copy.tasks>0?' · '+copy.tasks+' '+plural(copy.tasks,'tarea','tareas'):''} · ${copy.files} archivos</small></span>
       ${btn('backup-restore','Recuperar','', 'button small',`data-id="${esc(copy.id)}" ${busy||phase==='offline'||phase==='account_changed'?'disabled':''}`)}</div>`).join('')}</div>`:''}
     </div>`;
 }

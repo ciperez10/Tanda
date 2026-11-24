@@ -4,7 +4,7 @@ import {dayOverview,historyPage,historyRange,periodOverview,recordedDates} from 
 import {foodPage} from './dist/food.js';
 import {initialState} from './dist/model.js';
 import {weightComparison,weightOverview,weightPhotoPair} from './dist/weight.js';
-import {navigateCalendar} from './dist/week-calendar.js';
+import {advanceToday,calendarState,navigateCalendar} from './dist/week-calendar.js';
 
 test('historial sombrea los siete días de Semana y muestra el mes que se consulta',()=>{
   const s=initialState(),ui={historyPeriod:'week',historyDay:'2025-01-31'};
@@ -20,6 +20,18 @@ test('historial sombrea los siete días de Semana y muestra el mes que se consul
   ui.historyPeriod='week';
   assert.equal(navigateCalendar(ui,'history-next'),'historial');
   assert.equal(ui.historyDay,'2025-03-07');
+});
+
+test('al cambiar el día los calendarios que siguen Hoy avanzan y conservan las otras fechas',()=>{
+  const previous='2026-11-29',today='2026-11-30';
+  const ui={day:previous,habitStart:'2026-11-24',todoDay:previous,todoStart:'2026-11-23',
+    foodDay:'2026-11-21',foodStart:'2026-11-16',historyDay:previous,historyStart:'2026-11-23',historyPage:4};
+  advanceToday(ui,previous,today);
+  for(const view of ['entrenar','habitos','pendientes','historial'])assert.equal(calendarState(ui,view,today).key,today);
+  assert.equal(ui.todoStart,undefined);
+  assert.equal(ui.historyPage,0);
+  assert.equal(calendarState(ui,'comida',today).key,'2026-11-21');
+  assert.equal(ui.foodStart,'2026-11-16');
 });
 
 test('historial une fechas reales y distingue cantidades pendientes y registros cero',()=>{

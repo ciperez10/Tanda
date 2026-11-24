@@ -482,9 +482,10 @@ async function fillProduct(button){
     if(!latest()&&status.textContent==='Buscando en Open Food Facts…')status.textContent='';
   }
 }
-export async function foodAction(act,button,api){
-  const key=api.ui.foodDay||dayKey(new Date()),db=library(api.state);
+export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new Date())){
+  const db=library(api.state);
   const kind=button.dataset.kind==='meals'?'meals':'foods';
+  const savedForDay=label=>api.toast(key===(api.ui.foodDay||dayKey(new Date()))?label+'.':label+' · '+shortDate(parseDay(key))+'.');
   switch(act){
     case 'food-complete':{
       const complete=button.checked;
@@ -536,7 +537,9 @@ export async function foodAction(act,button,api){
       });
       api.render();
       if(back&&showNutritionGaps(api,key,back))return;
-      api.close();api.toast(found?'Valores del diario guardados.':'Este alimento ya no está en el diario.');return;
+      api.close();
+      if(found)savedForDay('Valores del diario guardados');else api.toast('Este alimento ya no está en el diario.');
+      return;
     }
     case 'food-label':scanLabelIntoForm(button);return;
     case 'food-scan-label':{
@@ -559,7 +562,7 @@ export async function foodAction(act,button,api){
           amount:1,amountUnit:'servings',nutrients:values});
         day.complete=false;
       });
-      api.close();api.render();api.pulse();api.toast('Comida registrada.');return;
+      api.close();api.render();api.pulse();savedForDay('Comida registrada');return;
     }
     case 'food-portion':{
       const f=db[kind].find(x=>x.id===button.dataset.id);
@@ -609,7 +612,7 @@ export async function foodAction(act,button,api){
         }
         day.complete=false;
       });
-      api.close();api.render();api.pulse();api.toast(editing?'Comida actualizada.':'Comida registrada.');return;
+      api.close();api.render();api.pulse();savedForDay(editing?'Comida actualizada':'Comida registrada');return;
     }
     case 'food-recipe':api.open('Nueva combinación',recipe(db));return;
     case 'food-save-recipe':{

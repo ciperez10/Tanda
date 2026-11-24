@@ -117,6 +117,22 @@ export function activeTodo(task,today) {
   return next?todoRow(task,next):null;
 }
 
+export function carryTodoProgress(task,key,today) {
+  const valid=repeating(task)?taskDate(key)&&scheduledTodo(task,key)===key:key==='once';
+  const previous=task.log?.[key];
+  if(valid||previous?.status==='done')return key;
+  const next=activeTodo(task,today);
+  if(!next||next.key===key||next.status==='done')return key;
+  if(previous){
+    const progress={...previous,...next.progress};
+    if(previous.status==='doing'||next.status==='doing')progress.status='doing';
+    if(previous.checked||next.progress.checked)progress.checked={...previous.checked,...next.progress.checked};
+    task.log[next.key]=progress;
+    delete task.log[key];
+  }
+  return next.key;
+}
+
 export function matchesTodo(task,query,lists) {
   if(!query)return true;
   const list=lists.find(list=>list.id===task.listId)?.name;

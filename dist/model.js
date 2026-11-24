@@ -24,7 +24,12 @@ export function syncExerciseCatalog(state) {
   Object.assign(CATALOG,ORIGINAL);
   for(const [code,edits] of Object.entries(state.exerciseEdits||{})) CATALOG[code]={...ORIGINAL[code],...edits};
 }
-export const exerciseDef = item => item.definition || ORIGINAL[item.code];
+export function exerciseDef(item) {
+  if(item.definition)return item.definition;
+  if(Object.hasOwn(ORIGINAL,item.code))return ORIGINAL[item.code];
+  if(Object.hasOwn(CATALOG,item.code))return CATALOG[item.code];
+  return {name:typeof item.name==='string'&&item.name.trim()||'Ejercicio guardado',gear:'',muscle:'',reps:10,custom:true};
+}
 export const isBodyweightExercise = item => /peso corporal/i.test(exerciseDef(item)?.gear||'');
 export const ROUTINES = [
   { name: 'Tren inferior', ids: ['goblet', 'rdl', 'hipthrust'] },

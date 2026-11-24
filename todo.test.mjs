@@ -4,9 +4,9 @@ import {backupFormat} from './dist/backup-format.js';
 import {captureBackup,exportBackup,importBackup} from './dist/backup-files.js';
 import {reconcileBackups} from './dist/backup-merge.js';
 import {initialState} from './dist/model.js';
-import {activeTodo,addTodo,editTodos,matchesTodo,moveTodo,parseTodoBatch,parseTodoText,rowsForTodos,safeTaskLink,scheduledTodo,setTodoStatus,setTodoStep,sortTodos,todoCalendarFile,todosOn} from './dist/todo-model.js';
+import {activeTodo,addTodo,carryTodoProgress,editTodos,matchesTodo,moveTodo,parseTodoBatch,parseTodoText,rowsForTodos,safeTaskLink,scheduledTodo,setTodoStatus,setTodoStep,sortTodos,todoCalendarFile,todoRow,todosOn} from './dist/todo-model.js';
 import {dueTodoReminders} from './dist/todo-device.js';
-import {allTodoTasks,todoPage} from './dist/todo-view.js';
+import {allTodoTasks,todoEditor,todoPage} from './dist/todo-view.js';
 import {navigateCalendar} from './dist/week-calendar.js';
 
 const today='2026-11-24', tomorrow='2026-11-25';
@@ -52,6 +52,39 @@ test('cada repetición conserva su propio estado, subtareas y fecha de finalizac
   assert.equal(activeTodo(task,today).progress.checked.keys,true);
   setTodoStep(task,today,'keys',false);
   assert.deepEqual(activeTodo(task,today).progress.checked,{});
+});
+
+test('editar una tarea existente respeta la fecha y la lista vacías',()=>{
+  const db=editTodos(initialState());
+  addTodo(db,{title:'Sin fecha fija',due:null,listId:null},'unscheduled');
+  const task=db.tasks[0];
+  const defaults={date:today,list:'work'};
+  const editor=todoEditor(task,todoRow(task),db,defaults);
+  assert.match(editor,/name="due" type="date" value=""/);
+  assert.match(editor,/name="listId"><option value="" selected>Sin lista/);
+  const newEditor=todoEditor(null,null,db,defaults);
+  assert.match(newEditor,/name="due" type="date" value="2026-11-24"/);
+  assert.match(newEditor,/<option value="work" selected>Trabajo/);
+});
+
+test('reprogramar una tarea transfiere el avance en curso y conserva las fechas completadas',()=>{
+  const task={due:today,repeat:'daily',steps:[{id:'a',title:'Primero'},{id:'b',title:'Segundo'}]};
+  setTodoStatus(task,'2026-11-23','done','2026-11-23');
+  setTodoStep(task,today,'a',true);
+  setTodoStatus(task,today,'doing',today);
+  const moved='2026-11-28';
+  setTodoStep(task,moved,'b',true);
+  task.due=moved;
+  assert.equal(carryTodoProgress(task,today,today),moved);
+  const active=activeTodo(task,today);
+  assert.equal(active.status,'doing');
+  assert.deepEqual(active.progress.checked,{a:true,b:true});
+  assert.equal(task.log[today],undefined);
+  assert.equal(carryTodoProgress(task,'2026-11-23',today),'2026-11-23');
+  assert.equal(task.log['2026-11-23'].status,'done');
+  task.repeat='none';
+  assert.equal(carryTodoProgress(task,moved,today),'once');
+  assert.deepEqual(activeTodo(task,today).progress.checked,{a:true,b:true});
 });
 
 test('la agenda salta fines de semana, ajusta fin de mes y navega en la vista mensual',()=>{

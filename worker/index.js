@@ -42,6 +42,7 @@ function retainedVersions(newest, previous) {
 function counts(journal,files) {
   return {
     sessions:journal.history.length,
+    tasks:(journal.todos?.tasks.length??0)+journal.habits.filter(habit=>habit.type==='task').length,
     foods:journal.food?.foods?.length??0,
     meals:Object.values(journal.food?.days??{}).reduce((n,day)=>n+day.entries.length,0),
     files:files.length

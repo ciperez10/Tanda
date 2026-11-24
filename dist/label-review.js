@@ -67,6 +67,7 @@ export function renderLabelReview(form,result,{image='',catalog=null,canApply=()
   const choiceIds=nutrients.map(([id])=>id).filter(id=>Object.hasOwn(values,id)||Object.hasOwn(dailyValues,id)||Object.hasOwn(declared,id));
   if(pack!=null)choiceIds.push('pack');
   if(serving&&basis)choiceIds.push('serving');
+  const needsServing=!basis&&choiceIds.some(id=>nutrientById.has(id));
   const current=()=>readEditorLabel(form);
   const hasValues=data=>data.pack>0||Object.values(data.nutrients).some(knownAmount)||
     Object.keys(data.labelInfo.dailyValues).length>0||Object.keys(data.labelInfo.declared).length>0;
@@ -84,11 +85,13 @@ export function renderLabelReview(form,result,{image='',catalog=null,canApply=()
   const message=ambiguousBasis?'Se detectaron columnas con porciones distintas. Recorta una sola columna con su encabezado.':
     !choices.size?(catalog?'El catálogo solo tiene datos generales para este producto. Puedes leer la etiqueta del envase.':
     'Recorta la tabla para volver a leerla o introduce los datos a mano.'):
-    catalog?'Compara la porción y los valores con tu envase.':basis?'Revisa los valores marcados.':'Confirma el tamaño de porción antes de guardar.';
+    catalog?'Compara la porción y los valores con tu envase.':basis?'Revisa los valores marcados.':'Tanda no pudo leer el tamaño de la porción.';
   area.innerHTML=`${source}<p class="form-help label-status" role="status">${message}${conflictNames?' Lecturas distintas en '+esc(conflictNames)+'.':''}</p>
     ${choices.size?`<div class="label-review-actions">
       ${basis?`<label class="group-option label-change-basis" data-label-replace-row ${replace?'':'hidden'}><input type="checkbox" data-label-replace>
         <span>Reemplazar los valores del formulario por los de esta porción.</span></label>`:''}
+      ${needsServing?`<label class="group-option label-change-basis"><input type="checkbox" data-label-confirm-serving>
+        <span>La cantidad y medida del formulario coinciden con esta etiqueta.</span></label>`:''}
       <button type="button" class="button primary" data-label-apply>Usar datos seleccionados</button></div>
       ${nutritionLabel({serving,pack,nutrients:values,labelInfo:{dailyValues,declared,approximatePack:result.approximatePack}},choices)}`:''}
     ${image?`<details class="label-transcript"><summary>Ver foto y texto leído</summary><img alt="Área de la etiqueta leída" src="${esc(image)}"><p class="ocr-transcript form-help">${esc(result.text)}</p></details>`:''}`;
@@ -104,6 +107,15 @@ export function renderLabelReview(form,result,{image='',catalog=null,canApply=()
     const selected=[...area.querySelectorAll('[data-label-pick]:checked')].map(input=>input.dataset.labelPick);
     if(!selected.length){status.textContent='Marca los valores que quieras usar.';return;}
     const old=current(), useServing=selected.includes('serving'), changing=basis&&!sameBasis(basis,old);
+    if(needsServing&&selected.some(id=>nutrientById.has(id))){
+      if(!old.measureAmount){
+        status.textContent='Indica una cantidad de referencia y su medida.';
+        revealField(form,form.elements.baseAmount);
+        form.elements.baseAmount.focus();return;
+      }
+      const confirmation=area.querySelector('[data-label-confirm-serving]');
+      if(!confirmation.checked){status.textContent='Confirma el tamaño de porción para aplicar estos valores.';confirmation.focus();return;}
+    }
     if(changing&&!useServing){status.textContent='Marca el tamaño de porción para aplicar esos valores.';return;}
     if(changing&&hasValues(old)){
       const replace=area.querySelector('[data-label-replace]');

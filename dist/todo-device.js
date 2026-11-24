@@ -67,6 +67,7 @@ export function dueTodoReminders(state,now=new Date()) {
 }
 
 const seen=new Set();
+const sending=new Set();
 let lastMinute,lastPanel,lastState;
 export function tickTodoReminders(state,stamp=Date.now()) {
   if(!state?.todos?.tasks.length)return;
@@ -78,14 +79,19 @@ export function tickTodoReminders(state,stamp=Date.now()) {
     panel.innerHTML=reminders.slice(0,3).map(({task,row,day})=>`<button type="button" class="todo-reminder panel" data-act="todo-edit" data-id="${esc(task.id)}" data-occurrence="${row.key}">
       ${ic('bell',18)}<span><strong>${esc(task.title)}</strong><small>${esc(todoDayLabel(day,dayKey(new Date(stamp))))} · ${esc(task.time)}</small></span>${ic('right',16)}</button>`).join('');
   }
-  if(window.Notification?.permission!=='granted')return;
+  if(window.Notification?.permission!=='granted'||!navigator.serviceWorker?.getRegistration)return;
   for(const {id,task} of reminders){
     const key='tanda-aviso:'+id;
-    try{if(seen.has(key)||sessionStorage.getItem(key))continue;}catch{if(seen.has(key))continue;}
-    seen.add(key);
-    try{sessionStorage.setItem(key,'1');}catch{}
-    navigator.serviceWorker?.getRegistration('./').then(registration=>registration?.showNotification('Tanda · Pendientes',{
-      body:task.title+' · '+task.time,tag:key,data:{tanda:'pendientes'},icon:'./assets/tanda-logo-192.png'
-    })).catch(()=>{});
+    if(seen.has(key)||sending.has(key))continue;
+    try{if(sessionStorage.getItem(key))continue;}catch{}
+    sending.add(key);
+    navigator.serviceWorker.getRegistration('./').then(async registration=>{
+      if(!registration)return;
+      await registration.showNotification('Tanda · Pendientes',{
+        body:task.title+' · '+task.time,tag:key,data:{tanda:'pendientes'},icon:'./assets/tanda-logo-192.png'
+      });
+      seen.add(key);
+      try{sessionStorage.setItem(key,'1');}catch{}
+    }).catch(()=>{}).finally(()=>sending.delete(key));
   }
 }

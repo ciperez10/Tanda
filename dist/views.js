@@ -10,7 +10,7 @@ import { exerciseDef, exerciseEnergy, exercisePosition, TYPES, TRACKING, clock, 
 import { foodPage } from './food.js';
 import { todoPage } from './todo-view.js';
 import { habitsPage } from './habits.js';
-import { brandMark, btn, emptyState, esc, ib, ic, pageHeading, touchToggle } from './ui.js';
+import { brandMark, btn, calendarDate, emptyState, esc, ib, ic, pageHeading, touchToggle } from './ui.js';
 import {muscleGroups,reserveChoices,setResult} from './training.js';
 import {hasBlocks,hasReserve} from './series-blocks.js';
 import {openOrderButton,orderGroups,roundRestControl} from './routine-order.js';
@@ -240,7 +240,8 @@ function session(s,flash) {
     ${sessionDock(a,item,running,next,finished,quickReserve)}`;
 }
 function metrics(m,unit) {
-  return `<dl class="metrics">${[['timer','Duración',duration(m.ms)],['train','Volumen',Number.isFinite(m.volume)?num(fromKg(m.volume,unit))+' '+unit:'Pendiente'],['layers','Series',m.sets??'Pendientes'],['fire','Calorías activas',m.kcal==null?'Pendientes':num(m.kcal,0)+' kcal']].map(([icon,label,value])=>`<div><dt>${ic(icon,16)}<span>${label}</span></dt><dd>${value}</dd></div>`).join('')}</dl>`;
+  const time=Number.isFinite(m.ms)&&m.ms>=0?duration(m.ms):'Sin registrar';
+  return `<dl class="metrics">${[['timer','Duración',time],['train','Volumen',Number.isFinite(m.volume)?num(fromKg(m.volume,unit))+' '+unit:'Pendiente'],['layers','Series',m.sets??'Pendientes'],['fire','Calorías activas',m.kcal==null?'Pendientes':num(m.kcal,0)+' kcal']].map(([icon,label,value])=>`<div><dt>${ic(icon,16)}<span>${label}</span></dt><dd>${value}</dd></div>`).join('')}</dl>`;
 }
 function photoInput(w) {
   return `<label class="progress-photo ${w.hasPhoto?'with-photo':''}">${w.hasPhoto?`<img data-photo="${w.id}" alt="Foto de progreso de ${esc(w.name)}">`:''}<span>${ic('camera',22)} ${w.hasPhoto?'Cambiar foto':'Añadir foto de progreso'}</span><input type="file" accept="image/*" data-field="photo" data-id="${w.id}" aria-label="${w.hasPhoto?'Cambiar':'Añadir'} foto de progreso"></label>`;
@@ -289,6 +290,8 @@ function recordPage(s,w) {
   const heading=pageHeading(w.name,{before:btn('nav','Historial','left','back-link','data-to="historial"')});
   const viewFood=btn('history-food-day','Ver día en Comida','meal','button small record-food-link',`data-day="${esc(w.day)}"`);
   if(w.kind==='cardio') return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${parseDay(w.day).toLocaleDateString('es-DO',{dateStyle:'long'})}</div>${cardioDetails(w)}${viewFood}${btn('delete-record','Eliminar entrenamiento','trash','text-danger wide',`data-id="${w.id}"`)}</section></div>`;
+  const ended=new Date(w.ended??NaN), day=parseDay(w.day);
+  const date=Number.isFinite(+ended)?fullDate(ended):Number.isFinite(+day)?calendarDate(day,true):'Fecha sin registrar';
   const kg=w.bodyKg??currentWeight(s,w.day)??s.settings.bodyKg;
   const performed=w.items.filter(item=>item.sets.some(set=>set.done!==false));
   const exercises=orderGroups(performed).map(({items,label})=>`<div class="exercise-block ${label?'super':''}">
@@ -307,7 +310,7 @@ function recordPage(s,w) {
           return `<li>${type?type+' · ':''}${esc(setResult(x,set))}${reserve}</li>`;
         }).join('')}</ol></section>`;
     }).join('')}</div>`).join('');
-  return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${fullDate(new Date(w.ended))}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':w.timeEdit?'Calorías activas estimadas con la duración ajustada.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
+  return `<div class="narrow">${heading}<section class="panel summary-panel"><div class="summary-date">${ic('calendar',18)}${date}</div>${metrics(w,s.settings.unit)}<p class="kcal-help">${!('activeKcal' in w)?'Estimación histórica según la duración total de la sesión.':w.activeKcal==null?'Calorías pendientes.':w.kcalSource==='manual'?'Calorías activas introducidas por ti.':w.timeEdit?'Calorías activas estimadas con la duración ajustada.':'Calorías activas estimadas según los ejercicios realizados.'}</p>
     <div class="summary-energy-actions">${btn('record-edit','Editar entrenamiento','edit','button small',`data-id="${esc(w.id)}"`)}${btn('workout-energy',w.kcalSource==='manual'?'Editar calorías':'Anotar calorías activas','edit','button small',`data-id="${esc(w.id)}"`)}${viewFood}</div>
     ${sessionGains(s,w)}${workoutGuidance(s,w)}<h2>Series completadas</h2><div class="record-exercises">${exercises}</div>${photoInput(w)}${btn("delete-record","Eliminar entrenamiento","trash","text-danger wide",`data-id="${w.id}"`)}</section></div>`;
 }

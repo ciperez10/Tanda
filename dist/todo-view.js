@@ -171,7 +171,8 @@ export function todoEditor(task,row,db,{date,list}={}) {
   const status=row?.status??'todo', repeat=t.repeat??'none', attachments=t.attachments??[];
   const steps=t.steps??[];
   const options=listsInOrder(db).filter(list=>!list.archived||list.id===t.listId);
-  const listField=`<label class="field-label">Lista<select name="listId">${option('','Sin lista',t.listId??list)}${options.map(item=>option(item.id,item.name,t.listId??list)).join('')}</select></label>`;
+  const selectedList=task?t.listId:list;
+  const listField=`<label class="field-label">Lista<select name="listId">${option('','Sin lista',selectedList)}${options.map(item=>option(item.id,item.name,selectedList)).join('')}</select></label>`;
   const priorityField=select('priority','Prioridad',priorities,t.priority??0);
   const organize=`<div class="todo-fields">${listField}${priorityField}${field('person','Persona','maxlength="60" placeholder="Nombre"',t.person)}
     ${field('tags','Etiquetas','maxlength="200" placeholder="Separadas por comas"',t.tags?.join(', '))}</div>
@@ -186,7 +187,7 @@ export function todoEditor(task,row,db,{date,list}={}) {
   return `<form id="todo-editor" class="todo-form" data-id="${esc(id)}" data-occurrence="${esc(row?.key??'once')}">
     ${field('title','Tarea','maxlength="160" required placeholder="¿Qué tienes por hacer?"',t.title)}
     ${!task?`<p class="form-help">Prueba «Recoger ropa mañana 4pm p1».</p><div class="todo-title-preview" hidden></div>${btn('todo-capture','Captura rápida','mic','button small todo-capture-link')}`:''}
-    <div class="todo-fields">${field('due',repeat==='none'?'Fecha':'Primera fecha','type="date"',t.due??date)}${field('time','Hora','type="time"',t.time)}</div>
+    <div class="todo-fields">${field('due',repeat==='none'?'Fecha':'Primera fecha','type="date"',task?t.due:date)}${field('time','Hora','type="time"',t.time)}</div>
     ${task?select('status','Estado',statuses,status):''}
     <label class="field-label">Nota<textarea name="notes" rows="2" maxlength="2000" placeholder="Detalles de la tarea">${esc(t.notes)}</textarea></label>
     ${disclosure('Organizar','folder',organize,!!t.listId||!!t.priority)}

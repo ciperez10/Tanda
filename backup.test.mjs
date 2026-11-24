@@ -220,7 +220,10 @@ test('la copia privada se publica solo con sus archivos y rechaza una versión d
   assert.equal((await call()).status,401);
   const one=await (await call('one')).json(), two=await (await call('two')).json();
   assert.notEqual(one.account,two.account);
-  const copy=await captureBackup({journal:journal(),files:[['photo',new Uint8Array([1,2,3]).buffer]]});
+  const saved=journal();
+  saved.todos={tasks:[{id:'todo',title:'Comprar arroz',due:'2026-11-24'}],lists:[]};
+  saved.habits.push({id:'old-task',name:'Tarea de Hábitos',type:'task',days:[]});
+  const copy=await captureBackup({journal:saved,files:[['photo',new Uint8Array([1,2,3]).buffer]]});
   const [hash,data]=[...copy.chunks.entries()][0];
   const upload=(snapshot,base)=>call('one','',{method:'PUT',headers:{
     'X-Tanda-Account':one.account,'Content-Type':'application/json'
@@ -233,6 +236,7 @@ test('la copia privada se publica solo con sus archivos y rechaza una versión d
   const first=await upload(copy.snapshot,null);
   assert.equal(first.status,201);
   const head=(await first.json()).versions[0];
+  assert.equal(head.tasks,2);
   assert.equal((await upload(copy.snapshot,null)).status,200);
   const other=structuredClone(copy.snapshot);other.journal.food.days['2026-11-24'].water=500;
   assert.equal((await upload(other,null)).status,409);

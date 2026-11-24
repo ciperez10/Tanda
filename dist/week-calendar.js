@@ -17,6 +17,15 @@ export function calendarState(ui,view,today=dayKey(new Date())) {
   return {key,start,today,label:calendar.label,actions:calendar.actions,view};
 }
 
+export function advanceToday(ui,previous,today) {
+  for(const [view,{day,start}] of Object.entries(calendars)){
+    if(ui[day]&&ui[day]!==previous)continue;
+    if(ui[day])ui[day]=today;
+    delete ui[start];
+    if(view==='historial')ui.historyPage=0;
+  }
+}
+
 export function selectCalendarDay(ui,view,day,start=null) {
   if(!Object.hasOwn(calendars,view)||!/^\d{4}-\d{2}-\d{2}$/.test(day)||dayKey(parseDay(day))!==day)return false;
   const calendar=calendars[view];

@@ -20,7 +20,7 @@ import { btn, esc, ib } from './ui.js';
 import { release } from './version.js';
 import { backupBadge, backupPanel, backupStatusText, createBackups } from './backups.js';
 import {planContent,sameData} from './backup-merge.js';
-import { navigateCalendar, selectCalendarDay } from './week-calendar.js';
+import { advanceToday, navigateCalendar, selectCalendarDay } from './week-calendar.js';
 import { validHistoryPeriod, validHistoryView } from './daily-history.js';
 import { progressPhotos, weightComparison } from './weight.js';
 import { changeBlockRows, readBlockEditor, updateBlockEditor, updateBlockTotal } from './block-editor.js';
@@ -164,9 +164,9 @@ function tick() {
   }
   document.documentElement.classList.toggle('session-docked',!!dock&&!dock.hidden);
   tickTodoReminders(state,now);
-  const today=dayKey(new Date());
+  const today=dayKey(new Date(now));
   if (today!==lastDay) {
-    if(ui.day===lastDay){ui.day=today;delete ui.habitStart;}
+    advanceToday(ui,lastDay,today);
     lastDay=today;if(state)render();
   }
 }
@@ -512,6 +512,13 @@ async function saveRecordEditor(form){
   }finally{submit.disabled=false;}
 }
 const featureAPI = {get state(){return state;},get route(){return path()[0];},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
+function handleFood(act,button) {
+  const dayInView=button.closest?.('.comida-page')?.querySelector('.fd-date.selected')?.dataset.day;
+  const key=(button.closest?.('#sheet')?modal?.foodDay:dayInView) || ui.foodDay || dayKey(new Date());
+  const api=Object.create(featureAPI);
+  api.open=(title,html)=>openSheet({kind:'custom',title,html,foodDay:key});
+  return foodAction(act,button,api,key);
+}
 async function handle(button) {
   const {act,id,set,value,context,day,to}=button.dataset;
   const calendar=navigateCalendar(ui,act,day);
@@ -531,7 +538,7 @@ async function handle(button) {
   }
   const ctx=context || modal?.context || 'routine';
   const item=planFor(state,ctx)?.items.find(x=>x.id===id);
-  if(act.startsWith('food-'))return foodAction(act,button,featureAPI);
+  if(act.startsWith('food-'))return handleFood(act,button);
   if(act.startsWith('todo-'))return todoAction(act,button,featureAPI);
   if(act.startsWith('cardio-'))return cardioAction(act,button,featureAPI);
   if(act.startsWith('profile-'))return profileAction(act,button,featureAPI);
@@ -1117,8 +1124,8 @@ async function handle(button) {
     case 'history-food-day': {
       if(!selectCalendarDay(ui,'comida',day))return;
       moveTo('comida');
-      if(button.dataset.complete==='meal')return foodAction('food-add',{dataset:{}},featureAPI);
-      if(button.dataset.complete==='kcal')return foodAction('food-gaps',{dataset:{nutrient:'kcal'}},featureAPI);
+      if(button.dataset.complete==='meal')return handleFood('food-add',{dataset:{}});
+      if(button.dataset.complete==='kcal')return handleFood('food-gaps',{dataset:{nutrient:'kcal'}});
       return;
     }
     case 'history-habit-day': selectCalendarDay(ui,'habitos',day);moveTo('habitos');return;
