@@ -19,6 +19,7 @@ const emptyDay = () => ({water:null, entries:[]});
 const library = s => s.food || emptyLibrary();
 const diary = (s,key) => library(s).days[key] || emptyDay();
 const mealTimes = {breakfast:'Desayuno',lunch:'Almuerzo',dinner:'Cena',snack:'Merienda'};
+const mealIcons = {breakfast:'sunrise',lunch:'sun',dinner:'moon',snack:'cup'};
 const mealTime = value => Object.hasOwn(mealTimes,value)?value:'';
 function mealPicker(value){
   return `<label class="form-line">Comida del día<select name="mealTime" required>${!mealTime(value)?'<option value="">Elegir comida</option>':''}${Object.entries(mealTimes).map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${label}</option>`).join('')}</select></label>`;
@@ -36,14 +37,19 @@ function dayGroups(day){
     ({id,label,entries:day.entries.filter(e=>mealTime(e.mealTime)===id)}));
   const logged=groups.filter(group=>group.entries.length).map(({id,label,entries})=>{
     const {value,missing}=nutritionReading(entries,'kcal');
-    const total=entries.length>1?`<small>${value==null?'Calorías pendientes':unit(value,'kcal')+(missing?' · parcial':'')}</small>`:'';
-    return `<section class="fd-meal-group"><div class="panel-title"><h3>${label}</h3>${total}
-    ${id?ib('food-add','plus','Añadir a '+label.toLowerCase(),`data-meal-time="${id}"`):''}</div>
-    ${entries.slice().reverse().map(e=>`<button type="button" class="food-row" data-act="food-entry" data-id="${esc(e.id)}"><span><strong>${esc(e.name)}</strong><small>${esc(portionLabel(e))}</small></span><b>${unit(nutrientAmount(e,'kcal'),'kcal')}</b>${ic('right',14)}</button>`).join('')}</section>`;
+    const total=entries.length>1?`<small class="fd-meal-total">${value==null?'Calorías pendientes':unit(value,'kcal')+(missing?' · parcial':'')}</small>`:'';
+    const titleId='food-meal-'+(id||'other');
+    return `<section class="fd-card fd-meal-group" data-meal="${id||'other'}" aria-labelledby="${titleId}">
+      <header class="fd-meal-head"><span class="fd-meal-symbol">${ic(mealIcons[id]||'meal',19)}</span>
+        <div class="fd-meal-title"><h3 id="${titleId}">${label}</h3>${total}</div>
+        ${id?ib('food-add','plus','Añadir alimento · '+label,`data-meal-time="${id}"`):''}
+      </header>
+      <div class="fd-meal-items">${entries.slice().reverse().map(e=>`<button type="button" class="food-row" data-act="food-entry" data-id="${esc(e.id)}"><span><strong>${esc(e.name)}</strong><small>${esc(portionLabel(e))}</small></span><b>${unit(nutrientAmount(e,'kcal'),'kcal')}</b>${ic('right',14)}</button>`).join('')}</div>
+    </section>`;
   }).join('');
   const shortcuts=groups.filter(({id,entries})=>id&&!entries.length).map(({id,label})=>
-    btn('food-add',label,'plus','fd-meal-shortcut',`data-meal-time="${id}" aria-label="Añadir a ${label.toLowerCase()}"`)).join('');
-  return `${logged?`<div class="fd-card fd-meal-list">${logged}</div>`:''}
+    btn('food-add',label,'plus','fd-meal-shortcut',`data-meal-time="${id}" aria-label="Añadir alimento · ${label}"`)).join('');
+  return `${logged?`<div class="fd-meal-list">${logged}</div>`:''}
     ${shortcuts?`<div class="fd-meal-shortcuts">${shortcuts}</div>`:''}`;
 }
 const field = (name,label,value='',attrs='') => `<label class="field-label">${esc(label)}<input name="${name}" value="${esc(value)}" ${attrs}></label>`;

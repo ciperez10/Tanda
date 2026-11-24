@@ -13,7 +13,7 @@ test('el diario agrupa las comidas sin asignar horarios inventados a registros a
     {id:'b',name:'Manzana',qty:1,serving:'1 unidad',nutrients:{kcal:80}}
   ];
   const html=foodPage({history:[],food:{days:{[day]:{entries}}}},{foodDay:day});
-  const sections=html.match(/<section class="fd-meal-group">[\s\S]*?<\/section>/g);
+  const sections=html.match(/<section class="fd-card fd-meal-group"[^>]*>[\s\S]*?<\/section>/g);
   assert.equal(sections.length,2);
   assert.match(sections[0],/Desayuno[\s\S]*Leche[\s\S]*250 ml/);
   assert.match(sections[1],/Sin clasificar[\s\S]*Manzana/);
