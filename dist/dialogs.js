@@ -47,8 +47,8 @@ function exercisePreferences(s,d){
     <label class="form-line">Qué peso anotas<select name="loadMode" ${s.active?.items.some(x=>x.code===code&&x.sets.some(t=>t.done))?'disabled':''}>${Object.entries(loadModes).map(([key,label])=>`<option value="${key}" ${(pref.loadMode||'standard')===key?'selected':''}>${label}</option>`).join('')}</select></label>
     <label class="field-label">Pesos disponibles (${unit})<input name="loads" value="${(pref.loads||[]).map(v=>weightText(v,unit)).join('; ')}" placeholder="10; 12,5; 15"><small>Separa los pesos con punto y coma. La lista tiene prioridad sobre el incremento.</small></label>
     <label class="form-line">Incremento disponible (${unit})<input name="increment" type="number" step="any" min="0.01" value="${weightText(pref.incrementKg,unit)}" placeholder="Opcional"></label>
-    <label class="form-line">Carga objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" placeholder="Opcional"></label>
-    <label class="form-line">Repeticiones objetivo<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" placeholder="Opcional"></label>
+    <label class="form-line">Marca objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" placeholder="Opcional"></label>
+    <label class="form-line">Repeticiones de la marca<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" placeholder="Opcional"></label>
     ${goal?`<p class="form-help">${reached?'Meta alcanzada el '+shortDate(parseDay(reached)):'Meta pendiente'}</p>`:''}
     ${btn('strength-save','Guardar preferencias','check','button primary wide',`data-code="${esc(code)}" data-unit="${esc(unit)}"`)}</form>`;
 }

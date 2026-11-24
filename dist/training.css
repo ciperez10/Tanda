@@ -608,6 +608,16 @@ dialog.exercise-plan-sheet {
 .lift-stat-reading .lift-number { color: var(--accent); }
 .lift-stat-delta { border-radius: 9px; background: var(--raised); padding: 6px 8px; color: var(--text); font-weight: 700; text-align: end; }
 .lift-stat-delta.up { color: var(--green); background: #243931; }
+.lift-card .lift-comparison {
+  display: grid;
+  gap: 2px;
+  margin-top: 10px;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font-size: .875rem;
+}
 .lift-chart-empty { display: grid; justify-items: center; align-content: center; min-height: 122px; padding: 10px; text-align: center; }
 .lift-chart-empty .ico { color: var(--accent); }
 .lift-record-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 0; }

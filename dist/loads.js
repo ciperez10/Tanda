@@ -4,6 +4,7 @@ export function modeFor(state,item){
 }
 export const externalVolume=(set,mode)=>mode==='assist'?0:(set.kg||0)*set.reps*(mode==='pair'?2:1);
 export const harder=(a,b,mode)=>mode==='assist'?a<b:a>b;
+export const sameLoad=(a,b)=>Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<1e-5;
 export function nextLoad(kg,pref,increase,mode){
   const direction=(mode==='assist'?-1:1)*(increase?1:-1);
   const choices=(pref?.loads||[]).filter(n=>(n-kg)*direction>1e-5).sort((a,b)=>Math.abs(a-kg)-Math.abs(b-kg));

@@ -1,41 +1,38 @@
-import {harder,modeFor,nextLoad} from './loads.js';
-import {exerciseDef,trackingMode} from './model.js';
-import {exerciseHistory,trainingSetup} from './trends.js';
+import {harder,modeFor,nextLoad,sameLoad} from './loads.js';
+import {dayKey,dayNumber,exerciseDef,trackingMode} from './model.js';
+import {exerciseHistory,sameTrainingSetup,trainingSetup} from './trends.js';
 import {normalSeries as normal} from './series-blocks.js';
 
 // Working ranges and checks for Tanda's double progression.
 // https://pmc.ncbi.nlm.nih.gov/articles/PMC12965823/
 // https://doi.org/10.7717/peerj.14142
 const ranges = {general:[8,12],strength:[4,8],muscle:[8,12]};
-const sameLoad = (a,b) => Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<0.00001;
-const sameSetup = (a,b) => a && b && a.group===b.group &&
-  (a.rest==null || b.rest==null || a.rest===b.rest);
+const referenceDays = 28;
 const hasReserve = set => Number.isInteger(set.rir) && set.rir>=0 && set.rir<=4;
 const nearLimit = sets => sets.some(set=>hasReserve(set)&&set.rir<2);
 const target = set => ({kg:set.kg,reps:set.reps});
 const guidance = (title,reason,targets=[]) => ({title,reason,targets});
+const uniformLoad = sets => sets.every(set=>sameLoad(set.kg,sets[0].kg));
+const sameLoads = (a,b) => a.length===b.length&&a.every((set,index)=>sameLoad(set.kg,b[index].kg));
 
 function repRange(state,code){
   const focus=state.strengthTraining?.[code]?.focus;
-  const [low,high]=Object.hasOwn(ranges,focus)?ranges[focus]:ranges.general;
-  const reps=state.strengthGoals?.[code]?.reps;
-  const ceiling=Number.isSafeInteger(reps)&&reps>0?reps:high;
-  return {floor:Math.min(low,ceiling),ceiling};
+  return Object.hasOwn(ranges,focus)?ranges[focus]:ranges.general;
 }
 
-export function exerciseRecommendation(state,item,{history,workout}={}) {
+export function exerciseRecommendation(state,item,{history,workout,day=workout?.day??dayKey(new Date())}={}) {
   if(trackingMode(item)!=='load-reps')return null;
   const planned=item.sets.filter(normal);
   if(!planned.length)return null;
   const {code}=item, mode=workout?item.loadMode||'standard':modeFor(state,item);
   const preference=state.strengthTraining?.[code]||{}, goal=state.strengthGoals?.[code];
-  const {floor,ceiling}=repRange(state,code);
+  const [floor,ceiling]=repRange(state,code);
   const rows=history??exerciseHistory(state,code,mode,'load-reps');
-  const last=workout?rows.find(row=>row.id===workout.id):rows.at(-1);
+  const last=workout?rows.find(row=>row.id===workout.id):rows.findLast(row=>row.day<=day);
   if(!last)return null;
   const recent=last.sets.filter(normal);
   const plan=workout?.items??(state.active?.items?.includes(item)?state.active.items:state.routine?.items)??[item];
-  if(!sameSetup(last.setup,trainingSetup(item,plan))){
+  if(!sameTrainingSetup(last.setup,trainingSetup(item,plan))){
     return guidance('Mantén tu plan','Establece una referencia con esta combinación de ejercicios y descansos.');
   }
   if(recent.length!==planned.length){
@@ -46,13 +43,17 @@ export function exerciseRecommendation(state,item,{history,workout}={}) {
   if(!recent.every(valid)){
     return guidance('Completa el registro','Anota la carga y las repeticiones de cada serie normal.');
   }
+  const gap=dayNumber(day)-dayNumber(last.day);
+  if(gap>referenceDays){
+    return guidance('Retoma con margen',`Han pasado ${gap} días desde el último registro. Empieza con una carga que te deje unas 3 repeticiones en reserva y toma una nueva referencia.`);
+  }
   const targets=recent.map(target), kg=recent[0].kg;
-  const uniform=sets=>sets.every(set=>sameLoad(set.kg,sets[0].kg));
-  if(!uniform(recent)||!uniform(planned)){
-    return guidance('Mantén la distribución','Compara por separado las series que haces con cargas distintas.');
+  const mixed=!uniformLoad(recent);
+  if(!uniformLoad(planned)&&!sameLoads(planned,recent)){
+    return guidance('Mantén la distribución','Tu plan tiene cargas distintas de las registradas. Completa otra sesión con esta distribución para compararlas.');
   }
   if((!workout || mode===(preference.loadMode||'standard'))&&preference.loads?.length&&
-      !preference.loads.some(load=>sameLoad(load,kg))){
+      recent.some(set=>!preference.loads.some(load=>sameLoad(load,set.kg)))){
     return guidance('Revisa los pesos disponibles','La carga registrada queda fuera de tu lista de equipo.');
   }
   if(nearLimit(recent)){
@@ -61,22 +62,27 @@ export function exerciseRecommendation(state,item,{history,workout}={}) {
   }
   const repeat=reason=>guidance('Repite la carga',reason,targets);
   const previous=rows.findLast(row=>row.day<last.day), before=previous?.sets.filter(normal);
-  if(before?.length!==recent.length||!sameSetup(previous.setup,last.setup)||
-      !before.every(set=>valid(set)&&sameLoad(set.kg,kg))){
+  if(!before||dayNumber(last.day)-dayNumber(previous.day)>referenceDays||
+      !sameTrainingSetup(previous.setup,last.setup)||!sameLoads(before,recent)||!before.every(valid)){
     return repeat('Completa otra sesión con la misma carga y anota cuántas repeticiones te quedaban al terminar.');
   }
   if(recent.some((set,index)=>set.reps<before[index].reps)){
     return repeat('Alguna serie bajó en repeticiones. Repite este nivel y anota cómo te sientes.');
   }
   const lastSet=recent.at(-1), priorLast=before.at(-1);
-  if(!hasReserve(lastSet))return repeat('Anota cuántas repeticiones te quedaban en la última serie.');
   const extra=recent.findLastIndex(set=>set.reps<ceiling&&hasReserve(set)&&set.rir>=3);
   if(extra>=0){
     targets[extra].reps++;
-    return guidance('Suma 1 repetición',`Te quedaban ${recent[extra].rir===4?'al menos 4':recent[extra].rir} repeticiones en la serie ${extra+1}. Prueba una más allí con la misma carga.`,targets);
+    return guidance('Suma 1 repetición',`Te quedaban ${recent[extra].rir===4?'al menos 4':recent[extra].rir} repeticiones en la serie ${extra+1}. Prueba ${targets[extra].reps} con la misma carga.`,targets);
   }
+  if(!hasReserve(lastSet))return repeat(lastSet.reps<ceiling?
+    'Si en la última serie te quedan unas 3 repeticiones, prueba una más allí. Anota el esfuerzo.' :
+    'Anota cuántas repeticiones te quedaban en la última serie para decidir el próximo paso.');
   if(recent.some(set=>set.reps<ceiling))return repeat('Consolida estas repeticiones hasta que te queden unas 3 en reserva.');
-  if(Number.isFinite(goal?.kg)&&!harder(goal.kg,kg,mode))return repeat('Ya alcanzaste tu objetivo de carga y repeticiones.');
+  if(mixed)return repeat('Consolida el rango con la distribución de cargas que vienes usando.');
+  if(Number.isFinite(goal?.kg)&&!harder(goal.kg,kg,mode)){
+    return repeat(lastSet.reps>=goal.reps?'Ya alcanzaste tu marca objetivo. Consolida estas series.':'Ya usas la carga de tu marca objetivo. Consolida las repeticiones.');
+  }
   if(before.some(set=>set.reps<ceiling)||!hasReserve(priorLast)||nearLimit(before)){
     return repeat('Repite el objetivo en otra sesión y anota el esfuerzo de la última serie.');
   }
@@ -88,8 +94,14 @@ export function exerciseRecommendation(state,item,{history,workout}={}) {
     return repeat('Indica el incremento que ofrece tu equipo para calcular el siguiente peso.');
   }
   const next=nextLoad(kg,preference,true,mode);
-  if(next==null||(Number.isFinite(goal?.kg)&&harder(next,goal.kg,mode))){
-    return repeat('El siguiente salto de tu equipo supera el incremento previsto o tu objetivo.');
+  if(Number.isFinite(goal?.kg)&&next!=null&&harder(next,goal.kg,mode)){
+    return repeat('El siguiente peso disponible supera tu marca objetivo. Consolida estas series.');
+  }
+  if(next==null){
+    const extra=recent.findLastIndex(set=>set.reps<ceiling+2&&hasReserve(set)&&set.rir>=3);
+    if(extra<0)return repeat('Mantén el peso mientras buscas un incremento más pequeño.');
+    targets[extra].reps++;
+    return guidance('Suma 1 repetición',`El equipo no ofrece un aumento pequeño. Prueba ${targets[extra].reps} repeticiones en la serie ${extra+1} con la carga actual.`,targets);
   }
   const reps=Math.max(floor,ceiling-2);
   return guidance(mode==='assist'?'Reduce la asistencia':'Prueba más carga',
@@ -105,7 +117,7 @@ export function todayRecommendation(state,item,history){
   if(!last)return exerciseRecommendation(state,item,{history});
   const work=item.sets.filter(normal), index=work.indexOf(last), next=work[index+1];
   if(!next||next.done||next.began!=null||!hasReserve(last)||!sameLoad(next.kg,last.kg)||next.reps!==last.reps)return null;
-  const {ceiling}=repRange(state,item.code);
+  const [,ceiling]=repRange(state,item.code);
   const reps=last.rir<=1?Math.max(1,last.reps-1):last.rir===4?Math.min(ceiling,last.reps+1):last.reps;
   if(reps===next.reps||(last.rir===4&&reps<last.reps))return null;
   const targets=work.map(target);

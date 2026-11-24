@@ -1,4 +1,4 @@
-import {externalVolume,harder,loadModes,modeFor} from './loads.js';
+import {externalVolume,harder,loadModes,modeFor,sameLoad} from './loads.js';
 import {btn,esc,ic} from './ui.js';
 import {progressChart} from './progress-chart.js';
 import {addDays,dayKey,dayNumber,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode,exerciseDef,roundRest} from './model.js';
@@ -49,6 +49,10 @@ export function weightChart(state,key,target){
 export function trainingSetup(item,items){
   const group=item.group?items.filter(row=>row.group===item.group):[];
   return {group:group.map(row=>row.code).join('|'),rest:group.length?roundRest(group):item.rest};
+}
+
+export function sameTrainingSetup(a,b){
+  return a&&b&&a.group===b.group&&(a.rest==null||b.rest==null||a.rest===b.rest);
 }
 
 export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard',tracking=code==='plank'?'time':'load-reps'){
@@ -135,23 +139,23 @@ function comparableSets(workout){
     const sets=(item.sets||[]).filter(set=>set.done!==false&&recorded(set)&&Number.isInteger(set.reps)&&set.reps>0);
     if(!sets.length)continue;
     const mode=item.loadMode||'standard', key=item.code+'|'+mode;
-    const row=rows.get(key)||{item,mode,sets:[]};
-    row.sets.push(...sets);
-    rows.set(key,row);
+    const previous=rows.get(key);
+    rows.set(key,{item,mode,sets:previous?[...previous.sets,...sets]:sets,
+      setup:previous?null:trainingSetup(item,workout.items)});
   }
   return rows;
 }
 
-function gainText(item,mode,now,old){
-  const total=sets=>sets.reduce((n,set)=>n+set.reps,0);
-  const equivalent=(a,b)=>Math.abs(a-b)<1e-5;
-  const delta=total(now)-total(old);
-  if(delta>0&&now.every((set,i)=>equivalent(set.kg,old[i].kg)))
+const totalReps=sets=>sets.reduce((n,set)=>n+set.reps,0);
+
+function gainText(unit,mode,now,old){
+  const delta=totalReps(now)-totalReps(old);
+  if(delta>0&&now.every((set,i)=>sameLoad(set.kg,old[i].kg)))
     return '+'+delta+' '+plural(delta,'repetición','repeticiones')+' con la misma carga';
   const sameReps=now.every((set,i)=>set.reps>=old[i].reps);
-  const harderLoad=(set,i)=>!equivalent(set.kg,old[i].kg)&&harder(set.kg,old[i].kg,mode);
-  if(!sameReps||!now.some(harderLoad)||!now.every((set,i)=>equivalent(set.kg,old[i].kg)||harderLoad(set,i)))return '';
-  const loads=sets=>[...new Set(sets.map(set=>loadLabel(set.kg,item.unit)))].join(' / ');
+  const harderLoad=(set,i)=>!sameLoad(set.kg,old[i].kg)&&harder(set.kg,old[i].kg,mode);
+  if(!sameReps||!now.some(harderLoad)||!now.every((set,i)=>sameLoad(set.kg,old[i].kg)||harderLoad(set,i)))return '';
+  const loads=sets=>[...new Set(sets.map(set=>loadLabel(set.kg,unit)))].join(' / ');
   return (mode==='assist'?'Menos asistencia':'Más carga')+' · '+loads(old)+' → '+loads(now);
 }
 
@@ -161,12 +165,12 @@ export function strengthChanges(history,start,end){
   const sessions=history.filter(w=>w.day<=end&&w.kind!=='cardio')
     .slice().sort((a,b)=>a.day.localeCompare(b.day)||(a.ended??0)-(b.ended??0));
   for(const workout of sessions){
-    for(const [key,{item,mode,sets}] of comparableSets(workout)){
+    for(const [key,{item,mode,sets,setup}] of comparableSets(workout)){
       const old=previous.get(key);
-      previous.set(key,{day:workout.day,sets});
-      if(workout.day<start||old?.sets.length!==sets.length)continue;
+      previous.set(key,{day:workout.day,sets,setup});
+      if(workout.day<start||old?.day===workout.day||old?.sets.length!==sets.length||!sameTrainingSetup(old.setup,setup))continue;
       comparisons++;
-      const text=gainText(item,mode,sets,old.sets);
+      const text=gainText(item.unit,mode,sets,old.sets);
       if(!text)continue;
       const improvement={workoutId:workout.id,day:workout.day,previousDay:old.day,exercise:item.definition?.name||item.code,
         text,previous:old.sets,current:sets};
@@ -267,6 +271,28 @@ function exerciseOptions(state,code,view){
 const liftSelect=(field,label,options,selected)=>`<label class="lift-select"><span>${label}</span><select data-field="lift-${field}">
   ${options.map(([key,text])=>`<option value="${esc(key)}" ${key===selected?'selected':''}>${esc(text)}</option>`).join('')}</select></label>`;
 
+const normalCount=row=>row.sets.filter(normalSeries).length;
+const comparableDays=(before,last)=>before.day<last.day&&sameTrainingSetup(before.setup,last.setup)&&normalCount(before)===normalCount(last);
+
+function periodComparison(rows,mode,unit){
+  const sessions=rows.map(row=>({...row,sets:row.sets.filter(normalSeries)})).filter(row=>
+    row.sets.length&&row.sets.every(set=>recorded(set)&&Number.isSafeInteger(set.reps)&&set.reps>0));
+  const last=sessions.at(-1);
+  if(!last)return '';
+  const reference=sessions.find(row=>comparableDays(row,last));
+  if(!reference)return '<p class="lift-comparison">Repite el esquema de series otro día para poder comparar.</p>';
+
+  const before=reference.sets, current=last.sets;
+  const delta=totalReps(current)-totalReps(before);
+  const gain=gainText(unit,mode,current,before);
+  const sameLoads=current.every((set,index)=>sameLoad(set.kg,before[index].kg));
+  const label=gain||(sameLoads?(delta<0?`−${-delta} ${plural(-delta,'repetición','repeticiones')} con la misma carga`:'Misma carga y total de repeticiones'):'Cambió la carga de trabajo');
+  const effort=[before.at(-1).rir,current.at(-1).rir];
+  const dates=shortDate(parseDay(reference.day))+' → '+shortDate(parseDay(last.day));
+  return `<div class="lift-comparison"><strong>${esc(label)}</strong><small>${dates} · ${current.length} ${plural(current.length,'serie normal','series normales')}</small>
+    ${effort.every(n=>Number.isInteger(n)&&n>=0&&n<=4)?`<small>Última serie · ${effort.map(n=>n===4?'4+':n).join(' → ')} rep. en reserva</small>`:''}</div>`;
+}
+
 export function exerciseProgress(state,code,view={}){
   const {options,selected,tracking,mode,rows}=exerciseOptions(state,code,view);
   const unit=view.unit||state.settings.unit;
@@ -297,9 +323,12 @@ export function exerciseProgress(state,code,view={}){
   const metrics=statMetrics(tracking,mode,!rows.length||rows.some(row=>row.stats.load!=null||row.stats.volume!=null));
   const metric=metrics.find(([key])=>key===view.metric)||metrics[0];
   const [key,label,dimension,lower]=metric, format=n=>statFormat(n,dimension,unit);
-  const points=visible.filter(row=>row.stats[key]!=null).map(row=>({day:row.day,time:row.ended,value:row.stats[key]}));
+  const measured=visible.filter(row=>row.stats[key]!=null);
+  const points=measured.map(row=>({day:row.day,time:row.ended,value:row.stats[key]}));
   const last=points.at(-1), previous=points.at(-2);
-  const delta=previous?last.value-previous.value:0, changeText=delta?format(Math.abs(delta)):'';
+  const comparable=previous&&(tracking!=='load-reps'||comparableDays(measured.at(-2),measured.at(-1)));
+  const delta=comparable?last.value-previous.value:0, changeText=delta?format(Math.abs(delta)):'';
+  const comparison=tracking==='load-reps'?periodComparison(visible,mode,unit):'';
   const recordCards=metrics.filter(([id])=>id!=='totalReps'&&id!=='totalTime').map(row=>{
     const winner=bestMetric(rows,row);
     return winner?`<div><dt>${row[1]}</dt><dd><b>${statFormat(winner.stats[row[0]],row[2],unit)}</b><time datetime="${winner.day}">${shortDate(parseDay(winner.day))}</time></dd></div>`:'';
@@ -313,6 +342,7 @@ export function exerciseProgress(state,code,view={}){
           label,format:n=>format(dimension==='weight'||dimension==='volume'?inKg(n,unit):n),digits:dimension==='time'||dimension==='reps'?0:1})}`:
         `<div class="lift-chart-empty">${ic('chart',25)}<p>${rows.length?'Sin datos para esta estadística en el periodo.':'Tu progreso aparecerá al guardar una sesión con este ejercicio.'}</p></div>`}
       ${key==='oneRep'?'<small>Estimación con series normales de hasta 10 repeticiones.</small>':key==='volume'||key==='setVolume'?'<small>Volumen = peso × repeticiones de trabajo.</small>':''}
+      ${comparison}
     </section>
     ${recordCards?`<section class="lift-card lift-personal"><div class="lift-heading"><h3>${ic('medal',19)} Récords personales</h3><small>Todo el historial</small></div>
       <dl class="lift-record-grid">${recordCards}</dl></section>`:''}</div>`;

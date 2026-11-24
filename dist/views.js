@@ -105,7 +105,9 @@ function recapResult(item,set,mode){
 function recommendationLine(item,targets,mode){
   if(!targets.length)return '';
   const first=targets[0], reps=targets.map(set=>set.reps);
-  if(!targets.every(set=>Math.abs(set.kg-first.kg)<0.00001))return '';
+  if(!targets.every(set=>Math.abs(set.kg-first.kg)<0.00001)){
+    return targets.length<=4?targets.map(set=>recapResult(item,set,mode)).join(' / '):targets.length+' series a cargas distintas';
+  }
   const series=reps.every(n=>n===first.reps)?reps.length+' × '+first.reps+' rep.':
     reps.length<=6?reps.join(' / ')+' rep.':reps.length+' series · '+Math.min(...reps)+'–'+Math.max(...reps)+' rep.';
   return recommendationLoad(item,first.kg,mode)+' · '+series;

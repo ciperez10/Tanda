@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {exerciseRecommendation} from './dist/progression.js';
-import {inKg} from './dist/model.js';
+import {addDays,dayKey,inKg} from './dist/model.js';
 
 const set=(kg,reps=12,type='normal',done=true)=>({kg,reps,type,done});
 const item={id:'planned',code:'goblet',sets:[set(0,12,'normal',false),set(0,12,'normal',false),set(0,12,'normal',false)]};
 const row=(day,sets)=>({day,ended:Date.parse(day),items:[{code:'goblet',sets}]});
 const three=(kg,reps=12,rir)=>[set(kg,reps),set(kg,reps),{...set(kg,reps),rir}];
-const state=(a,b,inc=1)=>({history:[row('2026-11-23',b),row('2026-11-20',a)],strengthTraining:{goblet:{incrementKg:inc}}});
+const relativeDay=offset=>dayKey(addDays(new Date(),offset));
+const state=(a,b,inc=1)=>({history:[row(relativeDay(-1),b),row(relativeDay(-4),a)],strengthTraining:{goblet:{incrementKg:inc}}});
 const weights=rec=>rec.targets.map(set=>set.kg);
 const reps=rec=>rec.targets.map(set=>set.reps);
 
@@ -24,7 +25,7 @@ test('dos días al objetivo y con reserva permiten un incremento real en kg o li
   assert.equal(exerciseRecommendation(s,item).title,'Prueba más carga');
   s.history[0].day=s.history[1].day;
   assert.deepEqual(weights(exerciseRecommendation(s,item)),[kg,kg,kg]);
-  s.history[0].day='2026-11-23';
+  s.history[0].day=relativeDay(-1);
   delete s.history[1].items[0].sets.at(-1).rir;
   assert.deepEqual(weights(exerciseRecommendation(s,item)),[kg,kg,kg]);
 });
@@ -41,9 +42,51 @@ test('el esfuerzo sin registrar y una caída de repeticiones frenan la progresi�
 
 test('una sesión parcial y una distribución de cargas distinta conservan el plan',()=>{
   assert.deepEqual(exerciseRecommendation(state(three(20),[set(20,12)]),item).targets,[]);
-  const varied=exerciseRecommendation(state([], [set(20),set(22),set(22)]),item);
+  const plan={...item,sets:[set(20),set(21),set(22)].map(set=>({...set,done:false}))};
+  const varied=exerciseRecommendation(state([], [set(20),set(22),set(22)]),plan);
   assert.equal(varied.title,'Mantén la distribución');
   assert.deepEqual(varied.targets,[]);
+});
+
+test('la marca de una repetición se puede medir con series de fuerza de varias reps',()=>{
+  const s=state(three(20,8,3),three(20,8,3));
+  s.strengthTraining.goblet.focus='strength';
+  s.strengthGoals={goblet:{kg:24,reps:1}};
+  const next=exerciseRecommendation(s,item);
+  assert.deepEqual(weights(next),[21,21,21]);
+  assert.deepEqual(reps(next),[6,6,6]);
+});
+
+test('cargas distintas permiten progresar solo en una serie con una referencia equivalente',()=>{
+  const before=[set(20,8),set(22,8),set(18,10)];
+  const recent=[set(20,8),{...set(22,8),rir:3},{...set(18,10),rir:2}];
+  const plan={...item,sets:before.map(set=>({...set,done:false}))};
+  const advice=exerciseRecommendation(state(before,recent),plan);
+  assert.equal(advice.title,'Suma 1 repetición');
+  assert.deepEqual(weights(advice),[20,22,18]);
+  assert.deepEqual(reps(advice),[8,9,10]);
+  before[1].kg=24;
+  assert.deepEqual(reps(exerciseRecommendation(state(before,recent),plan)),[8,8,10]);
+});
+
+test('vuelve a tomar una referencia tras varias semanas sin datos recientes',()=>{
+  const s=state(three(20,12,3),three(20,12,3));
+  s.history[0].day=relativeDay(-35);
+  s.history[1].day=relativeDay(-38);
+  const advice=exerciseRecommendation(s,item);
+  assert.equal(advice.title,'Retoma con margen');
+  assert.deepEqual(advice.targets,[]);
+  s.history[0].day=relativeDay(-1);
+  assert.equal(exerciseRecommendation(s,item).title,'Repite la carga');
+});
+
+test('cuando el salto de equipo es grande añade una rep solo cuando hay margen',()=>{
+  const s=state(three(20,12,3),three(20,12,3),5);
+  const next=exerciseRecommendation(s,item);
+  assert.deepEqual(weights(next),[20,20,20]);
+  assert.deepEqual(reps(next),[12,12,13]);
+  s.history[0].items[0].sets.at(-1).reps=14;
+  assert.deepEqual(reps(exerciseRecommendation(s,item)),[12,12,14]);
 });
 
 test('el incremento de equipo, la meta de carga y el foco se respetan',()=>{
@@ -117,7 +160,8 @@ test('el resumen de sesión conserva la última serie y muestra el próximo paso
   assert.match(routine,/Próxima sesión/);
   assert.match(routine,/data-act="apply-recommendation"/);
   assert.equal(sessionGuidance({history:[]},exercise),'');
-  const varied=sessionGuidance(state([], [set(20),set(22),set(22)]),exercise);
+  const plan={...exercise,sets:[set(20),set(22),set(23)].map(set=>({...set,done:false}))};
+  const varied=sessionGuidance(state([], [set(20),set(22),set(22)]),plan);
   assert.match(varied,/22 kg × 12/);
   assert.doesNotMatch(varied,/Usar para hoy/);
 });
@@ -204,6 +248,22 @@ test('la revisión desde un entrenamiento anterior usa solo lo registrado hasta 
   assert.doesNotMatch(html,/41 kg/);
 });
 
+test('la comparación del periodo conserva series y descanso e indica la reserva registrada',async()=>{
+  const {exerciseProgress}=await import('./dist/trends.js');
+  const s={settings:{unit:'kg'},history:[
+    row('2026-11-02',three(20,4,4)),
+    row('2026-11-08',three(20,8,3)),
+    row('2026-11-13',three(20,8,2)),
+    row('2026-11-24',three(20,9,2))
+  ]};
+  for(const w of s.history)w.items[0].rest=w.day==='2026-11-02'?60:90;
+  const today='2026-11-24';
+  const comparables=exerciseProgress(s,'goblet',{today,period:'month'});
+  assert.match(comparables,/class="lift-comparison"><strong>\+3 repeticiones con la misma carga/);
+  assert.match(comparables,/8 nov → 24 nov · 3 series normales/);
+  assert.match(comparables,/Última serie · 3 → 2 rep\. en reserva/);
+  assert.match(exerciseProgress(s,'goblet',{today,period:'week'}),/Repite el esquema de series/);
+});
 test('modo de carga, inventario y avances por sesión',async()=>{
   const {exerciseHistory,exerciseProgress,sessionGains}=await import('./dist/trends.js');
   const {externalVolume,nextLoad}=await import('./dist/loads.js');
