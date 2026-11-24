@@ -114,20 +114,17 @@ function setCount(workout){
   return Number.isFinite(workout.sets)?workout.sets:
     (workout.items||[]).reduce((total,item)=>total+(item.sets||[]).filter(set=>set.done!==false).length,0);
 }
-function sessionList({sessions,ms},gains){
+function sessionList({sessions,ms,burned},gains){
   if(!sessions.length)return '';
-  const gym=sessions.filter(w=>w.kind!=='cardio');
-  const gymTime=gym.reduce((sum,w)=>sum+(w.ms||0),0);
-  const time=sessions.length>1?'<p class="journal-training-time">'+duration(ms)+' en total'+
-    (gym.length&&gym.length!==sessions.length?' · '+duration(gymTime)+' de gimnasio':'')+'</p>':'';
-  return '<section class="journal-sessions"><h3>Ejercicio</h3>'+time+sessions.map(w=>{
+  const total=[sessions.length>1?duration(ms):'',burned>0?kcal(burned)+' activas':''].filter(Boolean).join(' · ');
+  return '<section class="journal-sessions"><div class="journal-session-head"><h3>Ejercicio</h3>'+
+    (total?'<small>'+total+'</small>':'')+'</div>'+sessions.map(w=>{
     const notes=gains.bySession.get(w.id)||[];
     const sets=w.kind==='cardio'?0:setCount(w);
     return '<div class="journal-session"><button type="button" data-act="record" data-id="'+esc(w.id)+'">'+
       '<span><strong>'+esc(w.name)+'</strong><small>'+[w.kind==='cardio'?'Cardio':'Gimnasio',duration(w.ms||0),
       sets?sets+' '+plural(sets,'serie','series'):'',
-      w.kind==='cardio'&&w.cardio?.km!=null?num(w.cardio.km,3)+' km':'',
-      Number.isFinite(w.activeKcal)?kcal(w.activeKcal)+' activas':''].filter(Boolean).join(' · ')+'</small></span>'+ic('right',15)+'</button>'+
+      w.kind==='cardio'&&w.cardio?.km!=null?num(w.cardio.km,3)+' km':''].filter(Boolean).join(' · ')+'</small></span>'+ic('right',15)+'</button>'+
       notes.map(note=>'<p class="journal-gain">'+ic('medal',15)+esc(note.exercise)+' · '+esc(note.text)+'</p>').join('')+'</div>';
   }).join('')+'</section>';
 }
@@ -163,53 +160,59 @@ function dayEnergy(d,key,reading,headline){
     `<button type="button" data-act="history-food-day" data-day="${key}"><span>Comida registrada ${ic('right',13)}</span>${foodText}</button>`;
   const parts=reading.tone==='surplus'?[consumed,spent]:[spent,consumed];
   const minus=reading.tone==='pending'?'':'<span class="journal-energy-minus" aria-hidden="true">−</span>';
+  const label=reading.tone==='deficit'?'Déficit del día':reading.tone==='surplus'?'Superávit del día':'Balance del día';
   return `<section class="journal-energy ${reading.tone}" ${headline?`aria-labelledby="day-energy-${key}"`:''}>
-    ${headline?`<h3 id="day-energy-${key}">${ic('fire',18)} ${reading.label}</h3><p class="journal-energy-reading"><strong>${reading.amount}</strong>${reading.tone==='pending'?'':`<small>${d.complete?'Estimado':'Provisional'}</small>`}</p>`:''}
+    ${headline?`<h3 id="day-energy-${key}">${ic('fire',18)} ${label}</h3><p class="journal-energy-reading"><strong>${reading.amount}</strong>${reading.tone==='pending'?'':`<small>${d.complete?'Estimado':'Provisional'}</small>`}</p>`:''}
     <div class="journal-energy-parts">${parts.join(minus)}</div>${reading.tone==='pending'?pendingBalance(d,key):''}</section>`;
 }
 function dayDetail(s,key,gains,photos,detail=true){
   const d=dayOverview(s,key), reading=dayBalanceReading(d.balance), unit=s.settings.unit;
   const weightDelta=detail&&Number.isFinite(d.weight)?weightOverview(s,key,key).change:null;
   const extras=[d.water!=null?num(d.water)+' ml de agua':'',d.steps!=null?num(d.steps,0)+' pasos':''].filter(Boolean);
-  const status=d.foodCount?(d.complete?'Diario completo':'Diario parcial'):'';
+  const status=d.foodCount&&reading.tone==='pending'?(d.complete?'Diario completo':'Diario parcial'):'';
   const weight=Number.isFinite(d.weight)?`<button type="button" class="journal-weight-row" data-act="profile-measures" data-day="${key}">
     ${ic('target',17)} <span>Peso${weightDelta!=null?`<small>${weightChange(weightDelta,unit)}</small>`:''}</span><b>${displayWeight(d.weight,unit)}</b>${ic('right',14)}</button>`:'';
   const body=dayEnergy(d,key,reading,detail)+sessionList(d,gains)+
-    (detail&&gains.comparisons&&!gains.improvements.length?'<p class="journal-training-time">Sin mejoras en las series comparables de este día.</p>':'')+
     habitDetails(d,key)+weight+previewPhotos(photos)+(extras.length?'<p class="journal-extras">'+extras.join(' · ')+'</p>':'');
-  const b=balance(d.balance);
-  const balanceLine='<span class="journal-day-balance '+b.tone+'">'+(b.amount?'<b>'+b.amount+'</b> · ':'')+b.label+
-    (b.amount&&!d.complete?' · provisional':'')+'</span>';
-  const date=esc(calendarDate(parseDay(key),true));
-  if(detail)return '<article class="journal-card" data-history-day="'+key+'"><header><h2>'+date+'</h2>'+
+  const label={deficit:'Déficit',surplus:'Superávit',even:'En equilibrio'}[reading.tone];
+  const fallback=d.knownIntake!=null?kcal(d.knownIntake)+' registradas'+(d.intake==null?' · parcial':''):d.sessions.length?duration(d.ms)+' de ejercicio':
+    Number.isFinite(d.weight)?displayWeight(d.weight,unit):extras[0]||(d.goalCount?d.achieved+' de '+d.goalCount+' hábitos':'');
+  const line=label?'<b>'+reading.amount+'</b> · '+label+(d.complete?'':' · provisional'):fallback;
+  const date=parseDay(key), short=cap(weekdayLabel.format(date))+' '+shortDate(date)+
+    (date.getFullYear()===new Date().getFullYear()?'':' '+date.getFullYear());
+  const title='<time datetime="'+key+'" title="'+esc(calendarDate(date,true))+'">'+esc(short)+'</time>';
+  if(detail)return '<article class="journal-card" data-history-day="'+key+'"><header><h2>'+title+'</h2>'+
     (status?'<span class="journal-status '+(d.complete?'complete':'')+'">'+status+'</span>':'')+'</header>'+body+'</article>';
-  return '<details class="journal-card journal-day" data-history-day="'+key+'"><summary><span><strong>'+date+'</strong>'+balanceLine+'</span></summary>'+
+  return '<details class="journal-card journal-day" data-history-day="'+key+'"><summary><span><strong>'+title+'</strong>'+
+    (line?'<span class="journal-day-balance '+reading.tone+'">'+line+'</span>':'')+'</span>'+ic('down',16)+'</summary>'+
     (status?'<p class="journal-status '+(d.complete?'complete':'')+'">'+status+'</p>':'')+body+'</details>';
 }
 
 function periodCards(s,summary){
-  const b=balance(summary.balance), unit=s.settings.unit, last=summary.weights.latest, count=summary.gym.length;
-  const card=(icon,title,amount,notes)=>'<section class="history-card"><h3>'+ic(icon,18)+title+'</h3><strong>'+amount+'</strong>'+
-    notes.map(note=>'<p>'+note+'</p>').join('')+'</section>';
+  const b=balance(summary.balance), unit=s.settings.unit, last=summary.weights.latest;
+  const card=(icon,title,amount,note='')=>'<section class="history-card"><h3>'+ic(icon,18)+title+'</h3><strong>'+amount+'</strong>'+
+    (note?'<p>'+note+'</p>':'')+'</section>';
+  const {matchedDays,matchedIntake,matchedSpent,intake,foodDays,complete,activity}=summary;
+  const coverage=matchedDays===foodDays?matchedDays+' '+plural(matchedDays,'día incluido','días incluidos'):
+    matchedDays+' de '+foodDays+' '+plural(foodDays,'día con comida','días con comida');
+  const pending=!complete?'Completa un diario para calcular el balance.':'Faltan calorías de comida o datos de gasto.';
+  const calculation=foodDays?'<details class="history-calculation"><summary><span>'+(matchedDays?'Cálculo · '+coverage:'Ver qué falta')+'</span>'+ic('down',16)+'</summary>'+
+    (matchedDays?'<dl class="history-energy"><div><dt>Comida incluida</dt><dd>'+kcal(matchedIntake)+'</dd></div>'+
+      '<div><dt>Gasto de esos días</dt><dd>'+kcal(matchedSpent)+'</dd></div></dl>':'<p>'+pending+'</p>')+
+    (matchedDays&&matchedDays<foodDays?'<small>Solo días completos con gasto estimado.</small>':'')+
+    (intake!=null&&(!matchedDays||intake!==matchedIntake)?'<p class="history-total-intake"><span>Comida del periodo</span><b>'+kcal(intake)+'</b></p>':'')+'</details>':
+    '<p>Sin comidas registradas.</p>';
+  const exerciseNote=activity.sessions?activity.sessions+' '+plural(activity.sessions,'sesión','sesiones')+
+    (summary.gym.length&&summary.gym.length<activity.sessions?' · '+duration(summary.gymMs)+' de gimnasio':''):'';
   return '<section class="panel history-balance '+b.tone+'" aria-label="Balance calórico">'+
     '<h2>'+ic('fire',19)+' Balance calórico</h2><p class="history-balance-reading">'+(b.amount?'<strong>'+b.amount+'</strong> ':'')+'<span>'+b.label+'</span></p>'+
-    '<dl class="history-energy"><div><dt>Comida del periodo</dt><dd>'+(summary.intake==null?'Sin calorías registradas':kcal(summary.intake))+'</dd></div>'+
-    '<div><dt>Gasto de días completos</dt><dd>'+(summary.matchedDays?kcal(summary.matchedSpent):'Pendiente')+'</dd></div></dl>'+
-    '<p>'+(summary.matchedDays?summary.matchedDays+' '+plural(summary.matchedDays,'día completo con gasto','días completos con gasto')+' · '+kcal(summary.matchedIntake)+' de comida en esos días.':
-      'El balance usa días de comida completos con gasto estimado.')+'</p>'+
-    (summary.foodDays?'<small>Calorías completas en '+summary.fullCalorieDays+' de '+summary.foodDays+' días registrados · '+summary.complete+' diarios completos.</small>':'')+'</section>'+
+    calculation+'</section>'+
     '<div class="panel history-cards">'+
-    card('train','Ejercicio',summary.activity.sessions?duration(summary.activity.ms):'Sin sesiones',[
-      summary.activity.sessions+' '+plural(summary.activity.sessions,'sesión','sesiones')+(summary.activity.kcal!=null?' · '+kcal(summary.activity.kcal)+(summary.activity.pending?' conocidas':' activas'):''),
-      count?'Gimnasio · '+duration(summary.gymMs)+' en '+summary.gymDays+' '+plural(summary.gymDays,'día','días'):'Gimnasio · sin sesiones',
-      count?summary.activity.sets+' series · '+summary.activity.reps+' rep.':'',
-      summary.gains.improvements.length?summary.gains.improvements.length+' '+plural(summary.gains.improvements.length,'avance de fuerza','avances de fuerza'):''
-    ].filter(Boolean))+
-    card('habits','Hábitos',summary.achieved+' '+plural(summary.achieved,'logro','logros'),[
-      summary.daysWithGoals?summary.allDoneDays+' de '+summary.daysWithGoals+' días con todos los hábitos del día cumplidos.':'Sin hábitos programados en el periodo.'
-    ])+
-    card('target','Peso',last?displayWeight(last.kg,unit):'Sin pesajes',last?[shortDate(parseDay(last.day)),weightChange(summary.weights.change,unit)]:[])+
-    (summary.photos.length?card('photo','Fotos',String(summary.photos.length),[]):'')+'</div>';
+    card('train','Ejercicio',activity.sessions?duration(activity.ms):'Sin sesiones',exerciseNote)+
+    card('habits','Hábitos',summary.daysWithGoals?summary.achieved+' '+plural(summary.achieved,'logro','logros'):'Sin hábitos',
+      summary.daysWithGoals?summary.allDoneDays+' de '+summary.daysWithGoals+' '+plural(summary.daysWithGoals,'día','días')+' con todo cumplido':'')+
+    card('target','Peso',last?displayWeight(last.kg,unit):'Sin pesajes',last?(summary.weights.change==null?shortDate(parseDay(last.day)):weightChange(summary.weights.change,unit)):'')+
+    (summary.photos.length?card('photo','Fotos',String(summary.photos.length)):'')+'</div>';
 }
 
 function improvementsCard(gains){
@@ -221,17 +224,18 @@ function improvementsCard(gains){
       shortDate(parseDay(row.previousDay))+' → '+shortDate(parseDay(row.day))+'</small></div><b>'+esc(row.text)+'</b></li>').join('')+'</ul>':'')+'</section>';
 }
 
-function weekAnalysis(s,end,ui){
+function weekAnalysis(s,{start,end},ui){
   const focus=ui.reviewFocus||(s.profile?.goalKg<s.profile?.weightKg?'cut':'strength');
-  const tabs='<div class="segmented" role="group" aria-label="Enfoque semanal">'+[['strength','Fuerza'],['cut','Definición']].map(([v,l])=>
+  const tabs='<div class="segmented history-analysis-tabs" role="group" aria-label="Comparación semanal">'+[['strength','Fuerza'],['cut','Peso y comida']].map(([v,l])=>
     btn('review-focus',l,'',focus===v?'on':'','data-value="'+v+'" aria-pressed="'+(focus===v)+'"')).join('')+'</div>';
-  return '<details class="panel history-week-detail" '+(ui.historyWeekOpen?'open':'')+'><summary>Análisis semanal</summary>'+
-    '<div class="lift-flow">'+weeklyNutritionCard(s,end)+tabs+weeklyReview(s,end,focus)+'</div></details>';
+  return '<details class="panel history-week-detail" '+(ui.historyWeekOpen?'open':'')+'><summary><span>Análisis semanal</span>'+ic('down',16)+'</summary>'+
+    '<div class="history-analysis">'+tabs+weeklyReview(s,end,focus,start)+weeklyNutritionCard(s,end)+'</div></details>';
 }
 
 const periods=[['day','Día'],['week','Semana'],['month','Mes'],['all','Todo']];
 const views=[['sessions','Resumen'],['activity','Ejercicio'],['weight','Peso'],['photos','Fotos']];
 const monthLabel=new Intl.DateTimeFormat('es-DO',{month:'long',year:'numeric'});
+const weekdayLabel=new Intl.DateTimeFormat('es-DO',{weekday:'long'});
 export const validHistoryPeriod=value=>periods.some(([key])=>key===value);
 export const validHistoryView=value=>views.some(([key])=>key===value);
 
@@ -267,10 +271,11 @@ export function historyPage(s,ui){
   const gains=summary.gains;
   const requestedPage=Math.max(0,ui.historyPage||0), page=Math.min(requestedPage,Math.max(0,Math.ceil(summary.days.length/7)-1));
   const days=summary.days.slice(page*7,page*7+7);
-  return header+periodCards(s,summary)+
+  const navigation=(page?btn('history-page','Más recientes','','button small','data-page="'+(page-1)+'"'):'')+
+    ((page+1)*7<summary.days.length?btn('history-page','Más antiguos','','button small','data-page="'+(page+1)+'"'):'');
+  const analysis=period==='week'&&range.end>=range.start?weekAnalysis(s,range,ui):'';
+  return header+periodCards(s,summary)+analysis+
     (days.length?'<section class="history-days"><h2>Días con registros</h2><div class="journal-timeline">'+
     days.map(day=>dayDetail(s,day,gains,summary.photos.filter(photo=>photo.day===day),false)).join('')+'</div>'+
-    '<div class="journal-pages">'+(page?btn('history-page','Más recientes','','button small','data-page="'+(page-1)+'"'):'')+
-    ((page+1)*7<summary.days.length?btn('history-page','Más antiguos','','button small','data-page="'+(page+1)+'"'):'')+'</div></section>':'')+
-    (period==='week'&&range.end>=range.start?weekAnalysis(s,range.end,ui):'');
+    (navigation?'<div class="journal-pages">'+navigation+'</div>':'')+'</section>':'');
 }

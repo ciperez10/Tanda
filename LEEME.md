@@ -52,7 +52,9 @@ El déficit o superávit estimado aparece en **Calorías del día**. Toca esa ci
 
 ## Historial y peso
 
-Los siete días del calendario permanecen arriba al deslizar en el teléfono. El contorno coral marca la fecha elegida y los puntos indican días con registros. En **Historial** toca una fecha para ver ese día o usa el selector junto al título. **Semana** sombrea los siete días y **Mes** muestra su nombre arriba del calendario. En **Mes**, las flechas avanzan o retroceden un mes. El resumen diario destaca el déficit o superávit total estimado e indica qué dato falta cuando está pendiente. Si el diario es parcial, el balance se marca como provisional. El balance de un periodo suma los días con diario completo, calorías registradas y gasto estimable. Los avances comparan series normales del mismo ejercicio entre sesiones.
+Los siete días del calendario permanecen arriba al deslizar en el teléfono. El contorno coral marca la fecha elegida y los puntos indican días con registros. En **Historial** toca una fecha para ver ese día o usa el selector junto al título. **Semana** sombrea los siete días y **Mes** muestra su nombre arriba del calendario. En **Mes**, las flechas avanzan o retroceden un mes. El resumen diario destaca el déficit o superávit estimado. Si el diario es parcial, el balance se marca como provisional.
+
+En **Semana**, toca **Cálculo** para ver la comida y el gasto de los días incluidos en el balance. Se incluyen días con diario completo, calorías registradas y gasto estimable. **Análisis semanal** separa **Fuerza** de **Peso y comida**. Cuando la semana sigue en curso, la comparación usa los mismos días de la semana anterior.
 
 En **Entrenar → Registrar peso** añade tu peso y, si quieres, adjunta una foto al guardar. En **Historial → Peso**, **Mi peso** muestra el último pesaje, el cambio y la gráfica del periodo. **Fotos de progreso** reúne las imágenes con su fecha y peso. Con dos fotos, toca **Comparar** para verlas lado a lado. Toca un pesaje para editarlo o su foto para verla en grande.
 

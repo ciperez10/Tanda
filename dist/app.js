@@ -963,6 +963,9 @@ document.addEventListener('click',e=>{
   if(button?.form&&button.type==='submit'&&(button.dataset.act.startsWith('food-')||button.dataset.act==='profile-weigh'))return;
   if(button&&!button.disabled&&state) handle(button).catch(saveError);
 });
+app.addEventListener('toggle',e=>{
+  if(e.target.matches('details.history-week-detail'))ui.historyWeekOpen=e.target.open;
+},true);
 async function storeFile(input) {
   const f=input.files?.[0]; if(!f)return;
   const id=input.dataset.id;

@@ -55,7 +55,8 @@ test('el balance del periodo empareja comida completa y gasto del mismo día',()
   }};
   assert.equal(Math.round(dayOverview(s,partial).balance),-1645);
   const daily=historyPage(s,{historyPeriod:'day',historyDay:partial});
-  assert.match(daily,/Déficit calórico total del día<\/h3>[\s\S]*?<strong>1,645 kcal<\/strong><small>Provisional<\/small>/);
+  assert.match(daily,/Déficit del día<\/h3>[\s\S]*?<strong>1,645 kcal<\/strong><small>Provisional<\/small>/);
+  assert.doesNotMatch(daily,/Diario parcial/);
   assert.match(daily,/Gasto total estimado<\/span><b>2,865 kcal<\/b>/);
   assert.equal(daily.match(/1,220 kcal/g)?.length,1);
   const food=foodPage(s,{foodDay:partial});
@@ -63,7 +64,7 @@ test('el balance del periodo empareja comida completa y gasto del mismo día',()
   assert.match(food,/Gasto total estimado<\/dt><dd>2,865 kcal<\/dd>/);
   assert.match(food,/Ejercicio incluido<\/dt><dd>373 kcal<\/dd>/);
   assert.doesNotMatch(food,/De los cuales, en reposo|Gasto sin ejercicio/);
-  assert.match(historyPage(s,{historyPeriod:'day',historyDay:full}),/Superávit calórico total del día<\/h3>[\s\S]*?<strong>108 kcal<\/strong><small>Estimado<\/small>/);
+  assert.match(historyPage(s,{historyPeriod:'day',historyDay:full}),/Superávit del día<\/h3>[\s\S]*?<strong>108 kcal<\/strong><small>Estimado<\/small>/);
   assert.match(historyPage(s,{historyPeriod:'day',historyDay:unknown}),/Faltan calorías en una o más comidas[\s\S]*data-complete="kcal"/);
   s.history[1].name='Sesión de fuerza';
   assert.match(historyPage(s,{historyPeriod:'day',historyDay:pending}),/Faltan las calorías activas de Sesión de fuerza[\s\S]*data-act="workout-energy" data-id="gasto-pendiente"/);
@@ -75,6 +76,13 @@ test('el balance del periodo empareja comida completa y gasto del mismo día',()
   assert.equal(result.matchedDays,1);
   assert.equal(result.matchedIntake,2600);
   assert.equal(Math.round(result.balance),108);
+  const weekly=historyPage(s,{historyPeriod:'week',historyDay:full});
+  assert.match(weekly,/<details class="history-calculation"><summary><span>Cálculo · 1 de 4 días con comida<\/span>/);
+  assert.match(weekly,/Comida incluida<\/dt><dd>2,600 kcal<\/dd>/);
+  assert.match(weekly,/Gasto de esos días<\/dt><dd>2,492 kcal<\/dd>/);
+  assert.match(weekly,/Comida del periodo<\/span><b>6,070 kcal<\/b>/);
+  assert.match(weekly,/<details class="history-plan-review">/);
+  assert.doesNotMatch(weekly,/Calorías completas en |Sin registro comparable la semana anterior|reserva sin registrar/);
 });
 
 test('la variación de un pesaje usa el anterior y excluye pesajes de después del periodo',()=>{

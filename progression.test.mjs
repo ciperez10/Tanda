@@ -198,10 +198,25 @@ test('revisión semanal: promedio solo de días completos y rendimiento con rese
   const s={settings:{unit:'kg'},history:[row('2026-11-21',[{...set(22,8),rir:2}]),row('2026-11-14',[set(20,8)])],weights:{'2026-11-19':80,'2026-11-12':81},food:{days:{
     '2026-11-20':{complete:true,entries:[{qty:2,nutrients:{kcal:900}}]},
     '2026-11-21':{complete:false,entries:[{qty:1,nutrients:{kcal:300}}]}}}};
-  assert.match(weeklyReview(s,'2026-11-23','cut'),/1 día completo · 1 parcial/);
+  assert.match(weeklyReview(s,'2026-11-23','cut'),/1 día completo/);
   assert.match(weeklyReview(s,'2026-11-23','cut').replace(/[.,]/g,''),/1800 kcal/);
   const strength=weeklyReview(s,'2026-11-23','strength');
-  assert.match(strength,/22 kg × 8 · 2 en reserva/);assert.match(strength,/20 kg × 8/);
+  assert.match(strength,/22 kg × 8<\/b><small>2 en reserva<\/small>/);assert.match(strength,/Antes · 20 kg × 8/);
+});
+test('el análisis de una semana abierta compara los mismos días de la semana anterior',async()=>{
+  const {weeklyReview}=await import('./dist/trends.js');
+  const s={settings:{unit:'kg'},history:[row('2026-11-24',[set(22,8)]),row('2026-11-22',[set(99,8)]),
+    row('2026-11-20',[set(42,8)]),row('2026-11-16',[set(18,8)])],
+    weights:{'2026-11-24':79,'2026-11-22':83,'2026-11-20':85,'2026-11-16':81},food:{days:{
+      '2026-11-23':{complete:true,entries:[{qty:1,nutrients:{kcal:1700}}]},
+      '2026-11-21':{complete:true,entries:[{qty:1,nutrients:{kcal:2100}}]}}}};
+  const strength=weeklyReview(s,'2026-11-24','strength','2026-11-23');
+  assert.match(strength,/22 kg × 8[\s\S]*Antes · 18 kg × 8/);
+  assert.doesNotMatch(strength,/99 kg|42 kg/);
+  const weightAndFood=weeklyReview(s,'2026-11-24','cut','2026-11-23');
+  assert.match(weightAndFood,/79 kg[\s\S]*Antes · 81 kg/);
+  assert.match(weightAndFood,/1,700 kcal\/día/);
+  assert.doesNotMatch(weightAndFood,/Mejores series|2,100 kcal/);
 });
 test('editar combinación desde el diario abre los ingredientes del original',async()=>{
   const {foodAction}=await import('./dist/food.js');

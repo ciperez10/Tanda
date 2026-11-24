@@ -1,4 +1,4 @@
-import {dayKey,dayNumber,parseDay,addDays,num,currentWeight,decimal,inKg,uid,weightText} from './model.js';
+import {dayKey,dayNumber,parseDay,addDays,num,currentWeight,decimal,inKg,uid,weightText,shortDate,plural} from './model.js';
 import {weightChart} from './trends.js';
 import {calibrate} from './adaptive.js';
 import {photoBlob} from './db.js';
@@ -130,13 +130,16 @@ export function weeklyNutritionCard(s,key){
   const r=weeklyNutritionDecision(s,key),t=r.target;
   const rate=n=>(n>0?'+':'')+num(n,2)+' lb/semana';
   const dates={day:'numeric',month:'short',year:'numeric'};
-  return `<section class="lift-card"><small>Meta diaria · ${parseDay(key).toLocaleDateString('es-DO',dates)}</small><h2>${positive(t.kcal)?num(t.kcal,0)+' kcal':'Pendiente'}</h2>
-  ${positive(t.base)?`<p>${num(t.base,0)} kcal de base + ${num(t.knownBurn,0)} kcal de ejercicio registrado${t.burned==null?' (parcial)':''}</p>`:''}
-  <h3>${r.title}</h3><p>Últimos 7 días cerrados · ${r.complete} completos y ${r.partial} parciales.</p><p>${esc(r.message||'Configura tu objetivo.')}</p>
+  const logged=r.complete+' '+plural(r.complete,'diario completo','diarios completos')+(r.partial?' · '+r.partial+' '+plural(r.partial,'parcial','parciales'):'');
+  return `<details class="history-plan-review"><summary><span>Revisión del plan<small>${esc(r.title)}</small></span>${ic('down',16)}</summary>
+  <div class="history-plan-content">
+  <p class="history-plan-goal"><span>Meta del ${shortDate(parseDay(key))}</span><strong>${positive(t.kcal)?num(t.kcal,0)+' kcal':'Pendiente'}</strong></p>
+  ${positive(t.base)&&t.knownBurn>0?`<small>${num(t.base,0)} kcal de base + ${num(t.knownBurn,0)} kcal de ejercicio${t.burned==null?' (parcial)':''}</small>`:''}
+  <p>7 días previos · ${logged}</p><p>${esc(r.message||'Configura tu objetivo.')}</p>
   ${r.observed!=null?`<p>Ritmo observado · ${rate(r.observed)}<br>Ritmo elegido · ${rate(r.desired)}</p>${r.desired!==0?`<small>${r.eta?'Fecha estimada si continúa la tendencia · '+parseDay(r.eta).toLocaleDateString('es-DO',dates):'Sin fecha estimada fiable con esta tendencia.'}</small>`:''}`:''}
   ${t.reason && t.reason!==r.message?`<p>${esc(t.reason)}</p>`:''}
   ${r.proposal?`<p>Con el plazo propuesto · ${num(r.proposedBase,0)} kcal/día antes del ejercicio.</p>`:''}
-  ${key===today()?`<button class="button small" data-act="profile-${r.proposal?'weekly-preview':r.title==='Proponer un ajuste'?'configure':'plan'}">${r.proposal?'Ver propuesta':'Revisar mi plan'}</button>`:''}</section>`;
+  ${key===today()?`<button class="button small" data-act="profile-${r.proposal?'weekly-preview':r.title==='Proponer un ajuste'?'configure':'plan'}">${r.proposal?'Ver propuesta':'Revisar mi plan'}</button>`:''}</div></details>`;
 }
 
 function weighedPlan(p,kg,key) {

@@ -1,31 +1,32 @@
 import {externalVolume,harder,loadModes,modeFor} from './loads.js';
 import {btn,esc,ic} from './ui.js';
 import {progressChart} from './progress-chart.js';
-import {addDays,dayKey,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode} from './model.js';
+import {addDays,dayKey,dayNumber,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode,exerciseDef} from './model.js';
 import {markedDays} from './habits.js';
 import {hasBlocks,normalSeries} from './series-blocks.js';
 
-// Weekly windows end on the selected date, so future entries never affect a review.
+function reviewDays(state,start,days,offset=0,attended){
+  const weights=[],points=[];
+  let complete=0,partial=0,kcal=0,known=0,gymDays=0;
+  for(let i=0;i<days;i++){
+    const date=dayKey(addDays(start,i)),weight=state.weights?.[date],day=state.food?.days?.[date];
+    if(Number.isFinite(weight)&&weight>0){weights.push(weight);points.push({day:i+offset,weight,date});}
+    if(attended?.has(date))gymDays++;
+    if(!day?.entries?.length)continue;
+    if(!day.complete){partial++;continue;}
+    complete++;
+    if(day.entries.every(e=>Number.isFinite(e.nutrients?.kcal)&&Number.isFinite(e.qty))){
+      kcal+=day.entries.reduce((n,e)=>n+e.qty*e.nutrients.kcal,0);known++;
+    }
+  }
+  return {start,points,complete,partial,gymDays,known,meanKcal:known?kcal/known:null,mean:weights.length?weights.reduce((a,b)=>a+b,0)/weights.length:null};
+}
+
+// The weight chart shows four trailing seven-day windows.
 export function reviewWeeks(state,key) {
   const gym=state.habits?.find(h=>h.id==='gym');
   const attended=gym?markedDays(gym,state.history||[]):new Set();
-  return Array.from({length:4},(_,w)=>{
-    const start=addDays(parseDay(key),(w-3)*7-6);
-    const weights=[],points=[];
-    let complete=0,partial=0,kcal=0,known=0,gymDays=0;
-    for(let i=0;i<7;i++){
-      const date=dayKey(addDays(start,i)),weight=state.weights?.[date],day=state.food?.days?.[date];
-      if(Number.isFinite(weight)&&weight>0){weights.push(weight);points.push({day:i+w*7,weight,date});}
-      if(attended.has(date))gymDays++;
-      if(!day?.entries?.length)continue;
-      if(!day.complete){partial++;continue;}
-      complete++;
-      if(day.entries.every(e=>Number.isFinite(e.nutrients?.kcal)&&Number.isFinite(e.qty))){
-        kcal+=day.entries.reduce((n,e)=>n+e.qty*e.nutrients.kcal,0);known++;
-      }
-    }
-    return {start,points,complete,partial,gymDays,known,meanKcal:known?kcal/known:null,mean:weights.length?weights.reduce((a,b)=>a+b,0)/weights.length:null};
-  });
+  return Array.from({length:4},(_,w)=>reviewDays(state,addDays(parseDay(key),(w-3)*7-6),7,w*7,attended));
 }
 export function weightChart(state,key,target){
   const weeks=reviewWeeks(state,key),points=weeks.flatMap(w=>w.points);
@@ -77,36 +78,49 @@ function bestSet(sets,mode){
   return sets.reduce((best,t)=>recorded(t)&&(!best || harder(t.kg,best.kg,mode) || t.kg===best.kg&&t.reps>best.reps)?t:best,null);
 }
 const loadLabel=(kg,unit)=>num(fromKg(kg,unit),2)+' '+unit;
-export function weeklyReview(state,end,focus){
-  const start=dayKey(addDays(parseDay(end),-6)),prevStart=dayKey(addDays(parseDay(end),-13));
+export function weeklyReview(state,end,focus,start=dayKey(addDays(parseDay(end),-6))){
+  const prior=addDays(parseDay(start),-7),prevStart=dayKey(prior),prevEnd=dayKey(addDays(parseDay(end),-7));
+  const unit=state.settings.unit;
+  const dates=prevStart===prevEnd?shortDate(prior):shortDate(prior)+' – '+shortDate(parseDay(prevEnd));
+  const comparison=show=>show?'<p class="history-previous">Anterior · '+dates+'</p>':'';
+  if(focus==='cut'){
+    const days=dayNumber(end)-dayNumber(start)+1;
+    const now=reviewDays(state,parseDay(start),days),before=reviewDays(state,prior,days);
+    const compared=before.mean!=null&&now.mean!=null;
+    const weigh=now.mean==null?'Sin pesajes':loadLabel(now.mean,unit);
+    const food=now.known?num(now.meanKcal,0)+' kcal/día':'Sin media';
+    const daysLogged=now.known?now.known+' '+plural(now.known,'día completo','días completos'):
+      now.complete?'Calorías pendientes':now.partial?'Diarios abiertos':'';
+    return '<dl class="history-week-stats"><div><dt>Peso medio</dt><dd><strong>'+weigh+'</strong>'+
+      (now.points.length?'<small>'+now.points.length+' '+plural(now.points.length,'pesaje','pesajes')+'</small>':'')+
+      (compared?'<small>Antes · '+loadLabel(before.mean,unit)+'</small>':'')+'</dd></div>'+
+      '<div><dt>Comida media</dt><dd><strong>'+food+'</strong>'+(daysLogged?'<small>'+daysLogged+'</small>':'')+'</dd></div></dl>'+comparison(compared);
+  }
   const byLift=new Map();
   for(const w of state.history.filter(w=>w.day>=prevStart && w.day<=end)){
+    if(w.day>prevEnd&&w.day<start)continue;
     for(const x of w.items||[]){
       if(trackingMode(x)!=='load-reps')continue;
-      const mode=x.loadMode||'standard',sets=x.sets.filter(t=>t.done!==false && recorded(t));
+      const mode=x.loadMode||'standard',sets=x.sets.filter(t=>t.done!==false&&recorded(t)&&Number.isInteger(t.reps)&&t.reps>0);
       if(!sets.length)continue;
       const key=x.code+'|'+mode;
-      if(!byLift.has(key))byLift.set(key,{name:x.definition?.name||x.code,mode,days:new Set(),now:[],before:[]});
+      const def=exerciseDef(x);
+      if(!byLift.has(key))byLift.set(key,{name:def?.name||x.code,body:/peso corporal/i.test(def?.gear||''),mode,days:new Set(),now:[],before:[]});
       const lift=byLift.get(key);
       if(w.day>=start){lift.days.add(w.day);lift.now.push(...sets);}
       else lift.before.push(...sets);
     }
   }
-  const unit=state.settings.unit;
-  const label=t=>loadLabel(t.kg,unit)+' × '+t.reps+(t.rir==null?' · reserva sin registrar':' · '+(t.rir===4?'4+':t.rir)+' en reserva');
+  const label=(t,lift)=>t.kg===0&&lift.body&&lift.mode!=='assist'?t.reps+' rep.':loadLabel(t.kg,unit)+' × '+t.reps;
   const lifts=[...byLift.values()].filter(x=>x.now.length).sort((a,b)=>b.days.size-a.days.size || b.now.length-a.now.length);
   const performance=lifts.map(x=>{
-    const before=bestSet(x.before,x.mode);
-    return '<div class="lift-card"><h3>'+esc(x.name)+'</h3><small>'+loadModes[x.mode]+' · '+x.now.length+' series normales</small><p>Esta semana · '+label(bestSet(x.now,x.mode))+'</p><small>'+(before?'Semana anterior · '+label(before):'Sin registro comparable la semana anterior')+'</small></div>';
-  }).join('')||'<p class="form-help">Sin series normales registradas esta semana.</p>';
-  let nutrition='';
-  if(focus==='cut'){
-    const [before,now]=reviewWeeks(state,end).slice(-2);
-    const kg=v=>num(v,2)+' kg';
-    nutrition='<div class="lift-card"><h3>Peso medio</h3><p>'+(now.mean==null?'Sin pesajes':kg(now.mean)+' · '+now.points.length+' '+plural(now.points.length,'pesaje','pesajes'))+'</p><small>'+(before.mean!=null?'Semana anterior · '+kg(before.mean):'Sin pesajes la semana anterior')+'</small></div>'+
-      '<div class="lift-card"><h3>Alimentación</h3><p>'+now.complete+' '+plural(now.complete,'día completo','días completos')+' · '+now.partial+' '+plural(now.partial,'parcial','parciales')+' · '+(7-now.complete-now.partial)+' sin comidas</p><small>'+(now.known?num(now.meanKcal,0)+' kcal/día de media en '+now.known+' días completos con calorías registradas':'Sin días completos con calorías para calcular la media')+'</small></div>';
-  }
-  return nutrition+'<h2>Mejor serie por ejercicio</h2>'+performance;
+    const now=bestSet(x.now,x.mode),before=bestSet(x.before,x.mode);
+    return '<li><div><strong>'+esc(x.name)+'</strong>'+(x.mode!=='standard'&&loadModes[x.mode]?'<small>'+esc(loadModes[x.mode])+'</small>':'')+
+      '</div><div><b>'+label(now,x)+'</b>'+(now.rir==null?'':'<small>'+(now.rir===4?'4+':now.rir)+' en reserva</small>')+
+      (before?'<small>Antes · '+label(before,x)+'</small>':'')+'</div></li>';
+  }).join('');
+  return '<section class="history-best"><h3>Mejores series normales</h3>'+comparison(lifts.some(lift=>lift.before.length))+
+    (performance?'<ul>'+performance+'</ul>':'<p>Sin series registradas esta semana.</p>')+'</section>';
 }
 function comparableSets(workout){
   const rows=new Map();
