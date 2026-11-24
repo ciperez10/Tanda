@@ -34,4 +34,5 @@ test('la sesión con una serie cronometrada ofrece un control visible para cance
   assert.ok(html.includes('data-act="discard" data-id="' + state.active.id + '"'));
   assert.match(html, /Cancelar entrenamiento/);
   assert.match(html, /Completar serie 1/);
+  assert.match(html, /class="button small session-add-exercise" data-act="catalog" data-context="active"[^>]*>[\s\S]*?<span>Añadir ejercicio<\/span>/);
 });

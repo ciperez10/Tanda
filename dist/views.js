@@ -86,7 +86,7 @@ function carousel(a) {
   return `<div class="exercise-scroll" aria-label="Orden de ejercicios">${grouped(a.items).map(group=>`<div class="sequence-group ${group.length>1?'super':''}" ${group.length>1?'role="group" aria-label="Superserie"':''}>${group.map(x=>{
     const active=x.id===a.selected, n=++index, complete=x.sets.length>0&&x.sets.every(set=>set.done);
     return `<button type="button" class="sequence-item ${active?'selected':''}" data-act="select-exercise" data-id="${x.id}" aria-pressed="${active}" aria-label="Ejercicio ${n}, ${esc(exerciseDef(x).name)}${complete?', completado':''}">${exerciseMedia(x)}<span class="sequence-number">${n}</span>${complete?`<i class="sequence-done">${ic('check',12)}</i>`:''}</button>`;
-  }).join('')}</div>`).join('')}${ib('catalog','plus','Añadir ejercicio','data-context="active"')}</div>`;
+  }).join('')}</div>`).join('')}</div>`;
 }
 export function sessionGuidance(state,item) {
   const history=exerciseHistory(state,item.code,modeFor(state,item),trackingMode(item));
@@ -173,7 +173,8 @@ function session(s,ui) {
     ${item?`<section class="panel session-current">
       <div class="detail-date">Ejercicio ${a.items.indexOf(item)+1} de ${a.items.length}${item.group?' · Superserie':''}</div>
       <h2>${esc(def.name)}</h2><p class="exercise-caption">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></section>
-      ${carousel(a)}
+      <div class="session-exercise-tools" role="group" aria-label="Ejercicios de la sesión">${carousel(a)}
+        ${btn('catalog','Añadir ejercicio','plus','button small session-add-exercise','data-context="active"')}</div>
       <div class="session-grid">${setsPanel(s,item,running,next)}<section class="panel current-exercise"><h2 class="technique-title">Técnica y ajustes</h2>${movement(item,ui.frame)}<div class="exercise-info">
       ${item.notes?`<div class="session-notes"><h3>Mis notas</h3><p>${esc(item.notes)}</p></div>`:''}
       ${actions(item,'active')}${trackingMode(item)==='load-reps'?`<details class="credits session-advice"><summary>Última sesión y objetivo</summary>${sessionGuidance(s,item)}

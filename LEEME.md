@@ -12,7 +12,7 @@ Diario de entrenamiento y hábitos para el iPhone. La sesión en curso se guarda
 
 En **Ejercicios** o **Añadir**, puedes buscar por nombre en español o inglés y filtrar por músculo y equipo. Las fichas de Free Exercise DB conservan sus nombres e instrucciones originales. Sus fotos se descargan al consultarlas y Tanda guarda las últimas que se abrieron.
 
-En **Entrenar**, toca un ejercicio para editar sus series, el descanso y las notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Toca **Iniciar entrenamiento** y usa la tira de imágenes para cambiar de ejercicio. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs.
+En **Entrenar**, toca un ejercicio para editar sus series, el descanso y las notas. Puedes registrar repeticiones y carga, solo una de las dos o tiempo. Toca **Iniciar entrenamiento** y usa la tira de imágenes para cambiar de ejercicio. **Añadir ejercicio** queda junto a la tira para sumar ejercicios a la sesión en curso. El número de la serie abre sus tipos y las series con carga permiten alternar entre kg y lbs.
 
 La barra inferior de la sesión muestra **Iniciar serie**, **Completar serie** u **Omitir descanso** según el momento. Usa el cronómetro para medir el tiempo activo. También puedes marcar las series de repeticiones o carga directamente. **Anotar esfuerzo** registra cuántas repeticiones más podías hacer en la última serie. **Más** permite reemplazar, reordenar o agrupar ejercicios. En una superserie, Tanda pasa al compañero pendiente antes del descanso.
 

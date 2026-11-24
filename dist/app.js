@@ -258,10 +258,17 @@ async function chooseExercise(code,d) {
       if(old.sets.some(t=>t.id===p.restSet)) {p.restEnd=null;p.restSet=null;}
     } else p.items.push(x);
     addedId=x.id;
-    if(d.context==='active'){p.selected=x.id;x.loadMode=s.strengthTraining?.[code]?.loadMode||'standard';}
+    if(d.context==='active'){
+      if(old||(!runningSeries(p)&&!(p.restEnd>Date.now())))p.selected=x.id;
+      x.loadMode=s.strengthTraining?.[code]?.loadMode||'standard';
+    }
   });
   ui.frame=1; redrawDone();
   if (addedId && d.context === 'routine') openRoutineEditor(addedId);
+  if(addedId&&d.context==='active'&&!d.replace){
+    app.querySelector('[data-act="catalog"][data-context="active"]')?.focus({preventScroll:true});
+    toast('Ejercicio añadido a la sesión.');
+  }
 }
 function openRoutineEditor(id) {
   const item = state.routine.items.find(x => x.id === id);

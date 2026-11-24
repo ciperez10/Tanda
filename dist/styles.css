@@ -140,7 +140,6 @@ h3{font-size:1rem}
 .sequence-item.selected img{opacity:1}
 .sequence-item .sequence-number{position:absolute;bottom:2px;left:3px;background:#111318f0;font-size:.75rem;min-width:18px;border-radius:5px;line-height:18px}
 .sequence-done{position:absolute;right:3px;top:3px;display:grid;place-items:center;width:18px;height:18px;border-radius:50%;background:var(--green);color:#172b20}
-.exercise-scroll>.icon-btn{align-self:center;border-style:dashed}
 .session-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px;align-items:start}
 .current-exercise{overflow:hidden}
 .movement-photo{background:#101113;position:relative;overflow:hidden}

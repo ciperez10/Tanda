@@ -342,6 +342,11 @@
   color: var(--accent);
 }
 
+.session-exercise-tools { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+.session-exercise-tools > .exercise-scroll { flex: 1; min-width: 0; margin-bottom: 0; }
+.session-add-exercise { flex: none; min-height: 44px; padding-inline: 8px; }
+.session-add-exercise .ico { color: var(--accent); width: 16px; }
+
 .exercise-caption,
 .series-count,
 .series-mode {
