@@ -4,6 +4,23 @@ import {dayOverview,historyPage,historyRange,periodOverview,recordedDates} from 
 import {foodPage} from './dist/food.js';
 import {initialState} from './dist/model.js';
 import {weightComparison,weightOverview,weightPhotoPair} from './dist/weight.js';
+import {navigateCalendar} from './dist/week-calendar.js';
+
+test('historial sombrea los siete días de Semana y muestra el mes que se consulta',()=>{
+  const s=initialState(),ui={historyPeriod:'week',historyDay:'2025-01-31'};
+  assert.equal((historyPage(s,ui).match(/class="fd-date [^"]*\bin-week\b/g)||[]).length,7);
+  ui.historyPeriod='month';
+  const january=historyPage(s,ui);
+  assert.doesNotMatch(january,/class="fd-date [^"]*\bin-week\b/);
+  assert.match(january,/calendar-month[\s\S]*?<span>Enero de 2025<\/span>/);
+  assert.match(january,/aria-label="Mes siguiente"/);
+  assert.equal(navigateCalendar(ui,'history-next'),'historial');
+  assert.equal(ui.historyDay,'2025-02-28');
+  assert.match(historyPage(s,ui),/calendar-month[\s\S]*?<span>Febrero de 2025<\/span>/);
+  ui.historyPeriod='week';
+  assert.equal(navigateCalendar(ui,'history-next'),'historial');
+  assert.equal(ui.historyDay,'2025-03-07');
+});
 
 test('historial une fechas reales y distingue cantidades pendientes y registros cero',()=>{
   const s=initialState(),key='2025-03-04';

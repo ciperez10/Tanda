@@ -48,6 +48,7 @@
   cursor: pointer;
 }
 .calendar-range .ico { color: var(--accent); }
+.calendar-range.calendar-month { color: var(--text); font-size: .9375rem; }
 .calendar-range input {
   position: absolute;
   inset: 0;
@@ -88,7 +89,16 @@
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 .fd-date.selected small, .fd-date[aria-current="date"] small { font-weight: 700; color: var(--accent); }
-.fd-date.future:not(.selected) { opacity: .65; }
+.fd-date.in-week b {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #50382f;
+  background: color-mix(in srgb, var(--accent) 23%, var(--panel));
+}
+.fd-date.future:not(.selected):not(.in-week) { opacity: .65; }
 .calendar-dot {
   display: inline-block;
   flex: none;

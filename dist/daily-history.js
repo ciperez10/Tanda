@@ -240,17 +240,16 @@ export function historyPage(s,ui){
   const period=validHistoryPeriod(ui.historyPeriod)?ui.historyPeriod:'week';
   const view=validHistoryView(ui.historyTab)?ui.historyTab:'sessions';
   const recorded=recordedDates(s), range=historyRange(period,key,recorded.at(-1),today);
-  const caption=period==='month'?cap(monthLabel.format(parseDay(key))):'';
+  const month=period==='month'?cap(monthLabel.format(parseDay(key))):'';
   const present=new Set(recorded);
-  const calendar=weekCalendar({...dates,classes:'history-calendar',status:day=>({
+  const calendar=weekCalendar({...dates,classes:'history-calendar',month,shadeWeek:period==='week',status:day=>({
     recorded:present.has(day),label:present.has(day)?'con registros':'sin registros'
   })});
   const options=periods.map(([value,label])=>`<option value="${value}" ${period===value?'selected':''}>${label}</option>`).join('');
   const select=`<select class="history-period" data-field="history-period" aria-label="Periodo del historial">${options}</select>`;
   const controls='<div class="segmented view-tabs" role="group" aria-label="Vista del historial">'+
     views.map(([value,label])=>btn('history-tab',label,'',view===value?'on':'','data-value="'+value+'" aria-pressed="'+(view===value)+'"')).join('')+'</div>';
-  const header=pageHeading('Historial',{actions:select})+calendar+controls+
-    (caption?'<p class="history-period-label">'+esc(caption)+'</p>':'');
+  const header=pageHeading('Historial',{actions:select})+calendar+controls;
   const actionDay=period==='day'?key:today;
   const logWeight=actionDay<=today?btn('profile-measures',actionDay===today?'Registrar peso de hoy':'Registrar peso','plus','button primary wide','data-day="'+actionDay+'"'):'';
   if(view==='weight')return header+weightTrend(s,{...range,actionDay:actionDay<=today?actionDay:null,today,limit:ui.historyWeightLimit||8})+weightDetails(s,range.end);
