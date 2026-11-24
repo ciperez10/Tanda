@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {finishSession,initialState,startSession} from './dist/model.js';
+import {cleanPlan,finishSession,initialState,startSession} from './dist/model.js';
 import {captureBackup,exportBackup,importBackup} from './dist/backup-files.js';
 import {chunkBytes} from './dist/backup-format.js';
 import {reconcileBackups} from './dist/backup-merge.js';
+import {waterLog,waterTotal} from './dist/water-log.js';
 import worker from './worker/index.js';
 
 function journal() {
@@ -106,6 +107,89 @@ test('priorizar un cambio en conflicto combina los demás datos de los dos equip
     assert.equal(merge.snapshot.journal.weights[date],83);
     assert.deepEqual(merge.snapshot.journal.food.days[date].entries.map(row=>[row.id,row.qty]),[['entry',amount],['pc',undefined]]);
   }
+});
+
+test('priorizar un equipo con series nuevas conserva su sesión abierta y evita duplicarla',()=>{
+  const base={format:'tanda-1',journal:journal(),files:[]};
+  const began=Date.parse('2026-11-24T16:00:00Z');
+  startSession(base.journal,began);
+  base.journal.active.items[0].sets[0].done=true;
+  const open=structuredClone(base), closed=structuredClone(base), id=open.journal.active.id;
+  open.journal.active.items[0].sets[1].done=true;
+  closed.journal.active.ended=began+120000;
+  finishSession(closed.journal,id);
+  for(const [local,remote,priority] of [[open,closed,'device'],[closed,open,'account']]){
+    const {snapshot,conflicts}=reconcileBackups(base,local,remote,priority);
+    assert.ok(conflicts.includes('entrenamiento en curso'));
+    assert.equal(snapshot.journal.active.items[0].sets.filter(set=>set.done).length,2);
+    assert.equal(snapshot.journal.history.some(row=>row.id===id),false);
+  }
+  const preferredClosed=reconcileBackups(base,open,closed,'account').snapshot.journal;
+  assert.equal(preferredClosed.active,null);
+  assert.equal(preferredClosed.history[0].items[0].sets.length,1);
+  const unchanged=structuredClone(base);
+  unchanged.journal.active.preservePreparation=true;
+  const regularClose=reconcileBackups(base,unchanged,closed,'device');
+  assert.deepEqual(regularClose.conflicts,[]);
+  assert.equal(regularClose.snapshot.journal.active,null);
+});
+
+test('cerrar la sesión conserva una preparación más reciente recibida durante el entrenamiento',()=>{
+  const base={format:'tanda-1',journal:journal(),files:[]};
+  const routine=base.journal.routine;
+  routine.templateId='exercise-plan';
+  base.journal.savedRoutines=[{id:routine.templateId,name:routine.name,items:cleanPlan(routine.items)}];
+  const training=structuredClone(base), preparing=structuredClone(base);
+  const began=Date.parse('2026-11-24T16:00:00Z');
+  startSession(training.journal,began);
+  training.journal.active.items[0].sets[0].done=true;
+  preparing.journal.routine.items[0].sets[0].kg=25;
+  const {snapshot,conflicts}=reconcileBackups(base,training,preparing);
+  assert.deepEqual(conflicts,[]);
+  assert.equal(snapshot.journal.active.preservePreparation,true);
+  assert.equal(training.journal.active.preservePreparation,undefined);
+  snapshot.journal.active.ended=began+120000;
+  finishSession(snapshot.journal,snapshot.journal.active.id);
+  assert.deepEqual(snapshot.journal.routine,preparing.journal.routine);
+  assert.equal(snapshot.journal.history[0].items[0].sets[0].kg,0);
+});
+
+test('fusiona varias tomas de agua sin duplicar registros en un reintento',()=>{
+  const date='2026-11-24',base={format:'tanda-1',journal:journal(),files:[]};
+  const day=backup=>backup.journal.food.days[date];
+  day(base).water=500;
+  const local=structuredClone(base), remote=structuredClone(base);
+  const add=(day,id,ml)=>{
+    const previous=waterLog(day), before=day.water;
+    day.waterLog={...previous,drinks:[...previous.drinks,{id,ml}]};
+    day.water=waterTotal(day.waterLog);
+    day.waterLast={id,ml,before,after:day.water};
+  };
+  add(day(local),'vaso',250);
+  add(day(local),'botella',500);
+  add(day(remote),'otro-vaso',250);
+  const {snapshot,conflicts}=reconcileBackups(base,local,remote);
+  assert.deepEqual(conflicts,[]);
+  assert.equal(day(snapshot).water,1500);
+  assert.deepEqual(day(snapshot).waterLast,{id:'botella',ml:500,before:1000,after:1500});
+  const retry=reconcileBackups(base,snapshot,remote);
+  assert.equal(day(retry.snapshot).water,1500);
+  const beforeUndo=structuredClone(snapshot), undo=structuredClone(snapshot), newDrink=structuredClone(snapshot);
+  day(undo).waterLog.drinks=day(undo).waterLog.drinks.filter(row=>row.id!=='botella');
+  day(undo).water=waterTotal(day(undo).waterLog);
+  delete day(undo).waterLast;
+  add(day(newDrink),'tercer-vaso',250);
+  const merged=reconcileBackups(beforeUndo,undo,newDrink);
+  assert.deepEqual(merged.conflicts,[]);
+  assert.equal(day(merged.snapshot).water,1250);
+  assert.equal(day(merged.snapshot).waterLog.drinks.some(drink=>drink.id==='botella'),false);
+
+  day(local).water=500;
+  day(local).waterLog={base:500,drinks:[],reset:'total-manual'};
+  delete day(local).waterLast;
+  const replaced=reconcileBackups(base,local,remote,'device');
+  assert.deepEqual(replaced.conflicts,['agua']);
+  assert.equal(day(replaced.snapshot).water,500);
 });
 
 class Bucket {

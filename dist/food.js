@@ -10,6 +10,7 @@ import {beginLabelReview,readEditorLabel,renderLabelReview,setupLabelEditor} fro
 import {nutritionLabel,nutrientById,nutrientGroups,nutrientInput,nutrients,primaryNutrients as essentials} from './nutrition-label.js';
 import {lookupProduct} from './open-food-facts.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
+import {waterLog,waterTotal} from './water-log.js';
 export {gramsPerServing,nutrients};
 const macros = essentials.slice(1).map(([id,name,u])=>[id,id==='fat'?'Grasas':name,u]);
 const featuredNutrients = ['fiber','sugar','sodium'];
@@ -393,18 +394,23 @@ async function updateWater(api,key,mode,ml,id) {
     const current=lib.days[key];
     if(mode==='undo'){
       if(!id||current?.waterLast?.id!==id||current.waterLast.after!==current.water)return;
-      current.water=current.waterLast.before;
+      const log=waterLog(current);
+      current.waterLog={...log,drinks:log.drinks.filter(drink=>drink.id!==id)};
+      current.water=waterTotal(current.waterLog);
       delete current.waterLast;
     }else if(mode==='total'){
       const day=makeDay(lib,key);
       day.water=ml;
+      day.waterLog={base:ml,drinks:[],reset:uid()};
       delete day.waterLast;
     }else{
       const before=current?.water??null, value=(before??0)+ml;
       if(!Number.isFinite(value))return;
       const day=makeDay(lib,key);
+      const log=waterLog(day), drink={id:uid(),ml};
       day.water=value;
-      day.waterLast={id:uid(),before,ml,after:value};
+      day.waterLog={...log,drinks:[...log.drinks,drink]};
+      day.waterLast={...drink,before,after:value};
     }
     madeChange=true;
   });

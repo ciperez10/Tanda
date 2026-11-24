@@ -1,4 +1,5 @@
 import {initialState} from './model.js';
+import {waterLog,waterTotal} from './water-log.js';
 
 const record = value => value != null && typeof value==='object' && !Array.isArray(value);
 const valueAt = (value,key) => Object.hasOwn(value,key)?value[key]:undefined;
@@ -15,6 +16,14 @@ export function planContent(plan) {
   const {id, items, ...details}=plan;
   return {...details,items:items.map(({id,sets,...item})=>({...item,sets:sets.map(({id,...set})=>set)}))};
 }
+
+const samePlan = (a,b) => sameData(planContent(a),planContent(b));
+function activeContent(workout){
+  if(!workout)return null;
+  const {preservePreparation,...content}=workout;
+  return content;
+}
+const sameActive = (a,b) => sameData(activeContent(a),activeContent(b));
 
 function byKey(rows,key) {
   return Object.fromEntries((rows??[]).map(row=>[key(row),row]));
@@ -63,15 +72,24 @@ export function reconcileBackups(base,local,remote,priority='account') {
     });
   }
   function mergeWater(before,mine,theirs) {
-    const water = value => ({total:value?.water??null,last:value?.waterLast});
+    const water = value => ({total:value?.water??null,last:value?.waterLast,log:value?.waterLog});
     const a=water(before), l=water(mine), r=water(theirs);
-    const added = value => value.last?.id&&value.last.before===a.total&&value.last.after===value.total&&
-      value.last.ml>0&&value.total===(a.total??0)+value.last.ml;
-    if(added(l)&&added(r)&&l.last.id!==r.last.id){
-      const total=r.total+l.last.ml;
-      return {total,last:{...l.last,before:r.total,after:total}};
-    }
-    return choose(a,l,r,'agua');
+    return choose(a,l,r,'agua',()=>{
+      const shared=waterLog(before), localLog=waterLog(mine,shared), remoteLog=waterLog(theirs,shared);
+      if([localLog,remoteLog].some(log=>log.base!==shared.base||log.reset!==shared.reset)){
+        conflicts.add('agua');
+        return priority==='device'?l:r;
+      }
+      const drinks=rows(shared.drinks,localLog.drinks,remoteLog.drinks,'agua');
+      const log={...shared,drinks}, total=waterTotal(log);
+      if(total!==null&&!Number.isFinite(total)){
+        conflicts.add('agua');
+        return priority==='device'?l:r;
+      }
+      const lastDrink=[l.last,r.last].map(last=>drinks.find(drink=>drink.id===last?.id)).find(Boolean);
+      const last=lastDrink&&{...lastDrink,before:waterTotal({...log,drinks:drinks.filter(drink=>drink.id!==lastDrink.id)}),after:total};
+      return {total,last,log};
+    });
   }
   function mealDay(before,mine,theirs) {
     const entries=rows(before?.entries,mine.entries,theirs.entries,'comidas');
@@ -80,7 +98,7 @@ export function reconcileBackups(base,local,remote,priority='account') {
     const complete=under(mine)&&under(theirs)?choose(!!before?.complete,!!mine.complete,!!theirs.complete,'comidas'):
       under(mine)?!!mine.complete:under(theirs)&&!!theirs.complete;
     return fields(before,mine,theirs,'comidas',{
-      entries:()=>entries,complete:()=>complete,water:()=>water.total,waterLast:()=>water.last
+      entries:()=>entries,complete:()=>complete,water:()=>water.total,waterLast:()=>water.last,waterLog:()=>water.log
     });
   }
   function food(before,mine,theirs) {
@@ -94,7 +112,6 @@ export function reconcileBackups(base,local,remote,priority='account') {
   const mine=local.journal, theirs=remote.journal;
   const defaults=original?null:initialState();
   function routine(before,left,right) {
-    const compare=(a,b)=>sameData(planContent(a),planContent(b));
     if(!original){
       const initial=planContent(defaults.routine);
       const empty = plan => {
@@ -104,16 +121,16 @@ export function reconcileBackups(base,local,remote,priority='account') {
       if(empty(left))return right;
       if(empty(right))return left;
     }
-    return choose(before,left,right,'rutina en uso',null,compare);
+    return choose(before,left,right,'rutina en uso',null,samePlan);
   }
   const journal=fields(original,mine,theirs,'ajustes',{
     settings:(a,l,r)=>fields(a??defaults?.settings,l,r,'ajustes'),
     routine,
-    active:(a,l,r)=>choose(a??null,l??null,r??null,'entrenamiento en curso'),
+    active:(a,l,r)=>choose(a??null,l??null,r??null,'entrenamiento en curso',null,sameActive),
     history:(a,l,r)=>rows(a,l,r,'entrenamientos').sort((p,q)=>q.day.localeCompare(p.day)||(q.ended??0)-(p.ended??0)),
     habits:(a,l,r)=>rows(a,l,r,'hábitos',{combine:habit}),
     food:(a,l,r)=>choose(a,l,r,'comidas',food),
-    savedRoutines:(a,l,r)=>rows(a,l,r,'rutinas guardadas',{equal:(p,q)=>sameData(planContent(p),planContent(q))}),
+    savedRoutines:(a,l,r)=>rows(a,l,r,'rutinas guardadas',{equal:samePlan}),
     weights:(a,l,r)=>fields(a,l,r,'peso'),
     weightPhotos:(a,l,r)=>fields(a,l,r,'fotos de peso'),
     profile:(a,l,r)=>choose(a,l,r,'perfil',l?.from&&r?.from&&l.from!==r.from?(_,p,q)=>p.from>q.from?p:q:null),
@@ -125,8 +142,21 @@ export function reconcileBackups(base,local,remote,priority='account') {
       manual:(b,x,y)=>fields(b,x,y,'pasos')
     }))
   });
-  // A completed session and its in-progress copy share an ID.
-  if(journal.active&&journal.history.some(item=>item.id===journal.active.id))journal.active=null;
+  const active=journal.active;
+  if(active&&journal.history.some(item=>item.id===active.id)){
+    const preferred=priority==='device'?mine:theirs;
+    const edited=!sameActive(active,original?.active);
+    if(edited)conflicts.add('entrenamiento en curso');
+    if(edited&&sameActive(active,preferred.active)&&!preferred.history.some(item=>item.id===active.id)){
+      // The closed copy remains in the backup catalog after conflict resolution.
+      journal.history=journal.history.filter(item=>item.id!==active.id);
+    }else journal.active=null;
+  }
+  if(journal.active){
+    const preserve=[mine,theirs].some(source=>source.active?.id===active.id&&
+      (source.active.preservePreparation||sameActive(source.active,active)&&!samePlan(source.routine,journal.routine)));
+    if(preserve)journal.active={...active,preservePreparation:true};
+  }
 
   const files=rows(base?.files,local.files,remote.files,'fotos y vídeos');
   const knownFiles=byKey(files,idOf);

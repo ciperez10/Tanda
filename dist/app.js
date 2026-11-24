@@ -399,16 +399,21 @@ function saveRecordedExerciseDraft(form){
   }else draft.added.push({...d.exercise,...config});
   openSheet(draft);
 }
+function recordTimeIssue(totalMs,restMs){
+  if(!Number.isSafeInteger(totalMs)||totalMs<=0)return 'Indica la duración total del entrenamiento.';
+  if(restMs!=null&&(!Number.isSafeInteger(restMs)||restMs<0||restMs>=totalMs)){
+    return 'El descanso debe ser menor que la duración total.';
+  }
+  return '';
+}
 async function saveRecordEditor(form){
   const d=modal, submit=form.querySelector('button[type="submit"]');
   if(d?.kind!=='record-editor'||submit.disabled)return;
   const {totalMs,restMs}=recordEditTime(form,d);
-  if(!Number.isSafeInteger(totalMs)||totalMs<=0){toast('Indica la duración total del entrenamiento.');return;}
-  if(restMs!=null&&(!Number.isSafeInteger(restMs)||restMs<0||restMs>=totalMs)){
-    toast('El descanso debe ser menor que la duración total.');return;
-  }
+  const issue=recordTimeIssue(totalMs,restMs);
+  if(issue){toast(issue);return;}
   const totalChanged=d.total!==d.initialTotal, restChanged=d.rest!==d.initialRest;
-  let saved=false, conflict=false;
+  let saved=false, conflict=false, timingIssue='';
   submit.disabled=true;
   try{
     await change(s=>{
@@ -421,6 +426,8 @@ async function saveRecordEditor(form){
         conflict=true;return;
       }
       const elapsed=totalChanged?totalMs:workout.ms, rest=restChanged?restMs:currentRest;
+      timingIssue=recordTimeIssue(elapsed,rest);
+      if(timingIssue)return;
       if(d.added.length||d.edits.size||workout.ms!==elapsed||currentRest!==rest){
         const kg=workout.bodyKg??currentWeight(s,workout.day)??s.settings.bodyKg;
         editRecordedWorkout(workout,structuredClone(d.added),elapsed,rest,kg,structuredClone(d.edits));
@@ -429,6 +436,20 @@ async function saveRecordEditor(form){
     });
     if(modal!==d)return;
     if(conflict){toast('Se guardó otro cambio en este entrenamiento. Abre el editor de nuevo para revisarlo.');return;}
+    if(timingIssue){
+      const record=recordedWorkout(state,d.id);
+      if(!record){toast('Este entrenamiento ya no está en el historial.');return;}
+      const latest=recordEditDraft(record);
+      d.originalMs=latest.originalMs;
+      d.originalRestMs=latest.originalRestMs;
+      d.initialTotal=latest.initialTotal;
+      d.initialRest=latest.initialRest;
+      if(!totalChanged)d.total=latest.total;
+      if(!restChanged)d.rest=latest.rest;
+      repaintSheet();
+      toast('Cargué los tiempos actualizados. '+timingIssue);
+      return;
+    }
     if(!saved){toast('Este entrenamiento ya no está en el historial.');return;}
     redrawDone();toast('Entrenamiento actualizado.');
   }finally{submit.disabled=false;}
