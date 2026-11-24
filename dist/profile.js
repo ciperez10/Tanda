@@ -172,7 +172,7 @@ function measures(api,key,message='') {
         <input type="file" name="weightPhoto" accept="image/*" aria-label="Foto del pesaje"></label></div>
       ${photo?'<label class="weight-remove-photo"><input type="checkbox" name="removePhoto">Quitar foto al guardar</label>':''}
       <button type="submit" class="button primary wide" data-act="profile-weigh" data-day="${key}" data-unit="${unit}">${ic('check')} Guardar pesaje</button>
-      ${message?`<p class="weight-saved" role="status">${esc(message)}</p>`:''}
+      ${message?`<p class="weight-saved" role="status">${ic('check',17)} ${esc(message)}</p>`:''}
     </form>${link?btn('weight-history','Ver pesajes y fotos','history','button wide',`data-day="${key}"`):''}</div>`);
 }
 
@@ -228,6 +228,7 @@ export async function profileAction(act,button,api) {
           if(old)photos.delete(old);
         }
       });
+      api.pulse('success');
       api.render();
       if(form.isConnected&&form.closest('dialog')?.open)measures(api,key,bytes?'Peso y foto guardados.':'Peso guardado.');
       return true;

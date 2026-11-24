@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {combineLabelReads,labelBasis,parseNutritionLabel} from './dist/label-ocr.js';
 import {decodeBarcode,isGTIN,productCode,sameBarcode} from './dist/barcode.js';
+import {nutritionLabel} from './dist/nutrition-label.js';
+import {catalogNutrition,lookupProduct} from './dist/open-food-facts.js';
 
 const require=createRequire(import.meta.url);
 const bundle=new (require('node:module').Module)();
@@ -82,6 +84,8 @@ Iron Omg 0% + Potassium 600mg 15%`;
   assert.deepEqual(labelBasis(values.serving),{measureAmount:500,measureUnit:'ml'});
   assert.deepEqual(values,{pack:1,serving:'17 fl oz (500 mL)',kcal:270,fat:8,saturated:1,trans:0,cholesterol:25,
     sodium:360,carbs:9,fiber:3,sugar:0,addedSugar:0,protein:40,vitD:2.5,calcium:400,iron:0,potassium:600});
+  assert.deepEqual(result.dailyValues,{fat:10,saturated:5,cholesterol:8,sodium:16,carbs:3,fiber:11,
+    addedSugar:0,protein:80,vitD:10,calcium:30,iron:0,potassium:15});
 });
 
 test('distingue cantidad del envase y columnas reales con bases diferentes',()=>{
@@ -100,8 +104,89 @@ test('la segunda lectura recupera nutrientes de la misma porción y aparta valor
   const first=parseNutritionLabel('Serving size 17 fl oz (500 mL)\nCalories 270\nProtein 40g\nSodium 360mg');
   const second=parseNutritionLabel('Serving size 500 ml\nCalories 270\nTotal Fat 8g\nTotal Carbohydrate 9g\nSodium 390mg');
   const merged=combineLabelReads(first,second);
-  assert.deepEqual(Object.fromEntries(merged.fields.map(({name,value})=>[name,value])),{serving:'500 ml',kcal:270,fat:8,carbs:9,protein:40});
+  assert.deepEqual(Object.fromEntries(merged.fields.map(({name,value})=>[name,value])),{serving:'17 fl oz (500 mL)',kcal:270,fat:8,carbs:9,protein:40});
   assert.deepEqual(merged.conflicts,['sodium']);
+});
+
+test('conserva la porción declarada, vitaminas en línea o separadas y cantidades no exactas',()=>{
+  const result=parseNutritionLabel(`Nutrition Facts
+About 8 servings per container
+Serving size 2/3 cup
+(55g)
+Calories 230
+Total Fat 8g 10%
+Includes 10g Added Sugars 20%
+Vitamin D 2mcg 10% Calcium 260mg 20% Iron 8mg 45% Potassium 240mg 6%
+Folate 400mcg DFE (48mcg folic acid) 100%
+Vitamin B12
+0.5mcg
+20%
+Magnesium 1,100mg 274%
+Selenium 11mcg 20%
+Vitamin A 180mcg 20%
+Vitamin E <1mg <1%
+Vitamin C 15%`);
+  assert.deepEqual(result.basis,{measureAmount:55,measureUnit:'grams'});
+  const {pack,serving,grams,...values}=Object.fromEntries(result.fields.map(({name,value})=>[name,value]));
+  assert.equal(pack,8);
+  assert.equal(grams,55);
+  assert.equal(result.approximatePack,true);
+  assert.equal(serving,'2/3 cup (55g)');
+  assert.deepEqual(values,{kcal:230,fat:8,addedSugar:10,vitD:2,calcium:260,iron:8,potassium:240,
+    folate:400,folicAcid:48,b12:.5,magnesium:1100,selenium:11});
+  assert.deepEqual(result.declared,{vitA:'180 µg',vitE:'<1 mg'});
+  assert.deepEqual(result.dailyValues,{fat:10,addedSugar:20,vitD:10,calcium:20,iron:45,potassium:6,
+    folate:100,b12:20,magnesium:274,selenium:20,vitA:20,vitE:'<1',vitC:15});
+  const html=nutritionLabel({pack,serving,nutrients:values,labelInfo:result});
+  assert.match(html,/Información nutricional/);
+  assert.match(html,/Aprox\. 8 porciones por envase/);
+  assert.match(html,/Calorías<\/strong><\/label><b>230<\/b>/);
+  assert.match(html,/Vitamina B12[\s\S]*0\.5 µg/);
+  assert.match(html,/&lt;1 mg/);
+  assert.match(html,/% Valor diario/);
+});
+
+test('no mezcla dos columnas y completa los micronutrientes tras verificar dos valores de referencia',()=>{
+  const bilingual=parseNutritionLabel('Información nutricional\nPor 100 ml\nEnergía 249 kJ / 60 kcal\nSodio 1.200 mg 52%\nVitamina B6 0,5 mg 30%');
+  assert.deepEqual(bilingual.basis,{measureAmount:100,measureUnit:'ml'});
+  assert.equal(bilingual.fields.find(field=>field.name==='sodium').value,1200);
+  assert.equal(bilingual.fields.find(field=>field.name==='b6').value,.5);
+  const duplicate=parseNutritionLabel('Serving size 30 g\nCalories 230 kcal 460 kcal\nSodium 20mg 1% 40mg 2%');
+  assert.deepEqual(duplicate.fields.map(field=>field.name),['serving','grams']);
+  const first=parseNutritionLabel('Serving size 55 g\nCalories 230\nTotal Fat 8g 10%');
+  const second=parseNutritionLabel('Calories 230\nTotal Fat 8g 11%\nZinc 5mg 45%');
+  const combined=combineLabelReads(first,second);
+  assert.equal(combined.fields.find(field=>field.name==='zinc').value,5);
+  assert.deepEqual(combined.dailyValues,{zinc:45});
+});
+
+test('Open Food Facts convierte las unidades y usa una sola base para toda la etiqueta',()=>{
+  const perServing={serving_size:'1 bottle (340.194 g)',serving_quantity:340.194,serving_quantity_unit:'g',
+    nutriments:{'energy-kcal_serving':270,proteins_serving:40,sodium_serving:.36,'vitamin-d_serving':.0000025,
+      'vitamin-b12_serving':.0000005,calcium_100g:.118,iron_serving:0}};
+  const label=catalogNutrition(perServing);
+  assert.deepEqual(label.basis,{measureAmount:340.194,measureUnit:'grams'});
+  assert.deepEqual(Object.fromEntries(label.fields.map(({name,value})=>[name,value])),{
+    serving:'1 bottle (340.194 g)',kcal:270,protein:40,sodium:360,vitD:2.5,b12:.5,iron:0});
+  const standard=catalogNutrition({serving_size:'250 ml',product_quantity_unit:'ml',nutriments:{'energy-kj_100g':418.4,
+    sugars_100g:8,proteins_serving:4}});
+  assert.deepEqual(standard.basis,{measureAmount:100,measureUnit:'ml'});
+  assert.deepEqual(standard.fields.map(({name,value})=>[name,value]),[['serving','100 ml'],['kcal',100],['sugar',8]]);
+});
+
+test('la búsqueda reintenta un GTIN equivalente y rechaza los datos de otro producto',async t=>{
+  const visited=[];
+  t.mock.method(globalThis,'fetch',async url=>{
+    visited.push(url.pathname);
+    if(visited.length===1)return new Response(null,{status:404});
+    return Response.json({status:1,product:{code:'0710779770096',product_name_es:'Batido de chocolate',brands:'Labrada',
+      serving_size:'500 ml',nutriments:{'energy-kcal_serving':270}}});
+  });
+  const result=await lookupProduct('00710779770096');
+  assert.deepEqual(visited,['/api/v2/product/00710779770096.json','/api/v2/product/0710779770096.json']);
+  assert.equal(result.name,'Batido de chocolate');
+  assert.equal(result.fields.find(field=>field.name==='kcal').value,270);
+  assert.equal(await lookupProduct('4006381333931'),null);
 });
 
 test('las lecturas por distinta cantidad se revisan antes de copiar al formulario',()=>{

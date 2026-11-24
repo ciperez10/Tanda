@@ -602,6 +602,54 @@
   font: 700 1.9rem/1.15 var(--display);
 }
 
+@media (prefers-reduced-motion: no-preference) {
+  .set-row.celebrate .set-check > span { animation: check-pop .42s ease-out; }
+}
+
+.catalog-library-row { display: grid; grid-template-columns: minmax(0,1fr) 44px; gap: 4px; align-items: center; }
+.catalog-library-row .icon-btn { color: var(--accent); }
+.plan-exercise-overview .icon-btn { margin-inline-start: auto; }
+.plan-exercise-overview > div { min-width: 0; overflow-wrap: anywhere; }
+
+.lift-description { color: var(--muted); font-size: .875rem; margin: 0 0 8px; }
+.lift-tabs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin-bottom: 10px; }
+.lift-tabs button { min-width: 0; padding-inline: 4px; font-weight: 650; }
+.lift-select { display: grid; gap: 3px; min-width: 0; color: var(--muted); font-size: .875rem; }
+.lift-select select { width: 100%; min-height: 44px; padding-inline-start: 8px; font-size: .9rem; }
+.lift-tabs + .lift-select { margin-bottom: 8px; }
+.lift-filter-row { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap: 6px; margin-bottom: 9px; }
+.lift-filter-row > :only-child { grid-column: 1 / -1; }
+.lift-stat-chart h3, .lift-personal h3 { display: flex; gap: 6px; align-items: center; }
+.lift-stat-chart h3 .ico, .lift-personal h3 .ico { color: var(--accent); }
+.lift-stat-reading { display: flex; align-items: center; justify-content: space-between; gap: 7px; }
+.lift-stat-reading small { display: block; }
+.lift-stat-reading .lift-number { color: var(--accent); }
+.lift-stat-delta { border-radius: 9px; background: var(--raised); padding: 6px 8px; color: var(--text); font-weight: 700; text-align: end; }
+.lift-stat-delta.up { color: var(--green); background: #243931; }
+.lift-chart-empty { display: grid; justify-items: center; align-content: center; min-height: 122px; padding: 10px; text-align: center; }
+.lift-chart-empty .ico { color: var(--accent); }
+.lift-record-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; margin: 0; }
+.lift-record-grid > div { padding: 7px 9px; background: var(--bg); border: 1px solid var(--line); border-radius: 10px; }
+.lift-record-grid dt { color: var(--muted); font-size: .875rem; }
+.lift-record-grid dd { margin: 0; line-height: 1.2; }
+.lift-record-grid dd b { display: block; font: 700 1.42rem/1.14 var(--display); letter-spacing: -.012em; font-variant-numeric: tabular-nums; }
+.lift-record-grid time { color: var(--muted); font-size: .875rem; }
+.lift-goal small { display: block; }
+.lift-session > .button { margin-block: 5px; }
+.lift-set-extra td { color: var(--muted); padding-top: 0; }
+.lift-guide .movement-photo { border-radius: var(--control-radius); margin-bottom: 9px; }
+.lift-guide .button { margin-right: 5px; }
+.lift-equipment summary { min-height: 44px; }
+
+.progress-plot { margin: 5px 0 8px; }
+.progress-plot svg { display: block; width: 100%; max-height: 200px; }
+.progress-plot line { stroke: var(--control-border); }
+.progress-plot polygon { fill: var(--accent); opacity: .12; }
+.progress-plot polyline { stroke: var(--accent); stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; fill: none; vector-effect: non-scaling-stroke; }
+.progress-plot circle { fill: var(--accent); stroke: var(--panel); stroke-width: 1.2; }
+.progress-plot text { fill: var(--muted); font: 11px var(--body); }
+.progress-plot figcaption { display: flex; justify-content: space-between; gap: 6px; color: var(--muted); font-size: .875rem; padding-inline-start: 12%; }
+
 .series-next > small,
 .series-next-label span,
 .series-next-label small {

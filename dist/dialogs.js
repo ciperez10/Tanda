@@ -1,7 +1,8 @@
 import {exerciseCatalog, exerciseInstructions, exerciseMedia} from './exercises.js';
 import { exerciseRecommendation } from './progression.js';
-import { latestPerformance,restContext } from './trends.js';
-import { exerciseDef, TYPES, TRACKING, clock, fromKg, num, roundRest, runningSeries, trackingMode } from './model.js';
+import {exerciseProgress,latestPerformance,restContext} from './trends.js';
+import {CATALOG,exerciseDef,TYPES,TRACKING,clock,fromKg,num,roundRest,runningSeries,trackingMode,weightText} from './model.js';
+import {loadModes} from './loads.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
 import {routineEditor} from './routine-editor.js';
@@ -34,6 +35,29 @@ function activeExerciseSettings(plan,item,attrs,ui){
     ${item.notes?`<details class="credits session-notes"><summary>Mis notas</summary><p>${esc(item.notes)}</p></details>`:''}
     ${btn('remove-exercise','Quitar de la sesión','trash','text-danger wide',attrs)}`;
 }
+function exerciseStats(s,d,ui){
+  const code=d.code, goal=s.strengthGoals?.[code], pref=s.strengthTraining?.[code]||{};
+  const active=s.active?.items.find(item=>item.code===code), routine=s.routine.items.find(item=>item.code===code);
+  const def=CATALOG[code]||s.history.flatMap(w=>w.items||[]).find(item=>item.code===code)?.definition;
+  const unit=d.unit||active?.unit||s.settings.unit;
+  const attrs=`data-code="${esc(code)}"`;
+  const guide=d.tab==='guide'?`<section class="lift-card lift-guide">
+    ${def?movement({code,definition:def},ui.frame)+exerciseInstructions(code):''}
+    <h3>Cómo registrar este ejercicio</h3><p>${TRACKING[trackingMode(active||routine||{code})].label}. Elige en Objetivo y equipo cómo anotas la carga para comparar tus sesiones.</p>
+    ${def&&!def.hidden?btn('ex-edit','Editar ficha','edit','button small',attrs):''}
+    ${routine?btn('preview','Ver en mi rutina','train','button small',`data-id="${esc(routine.id)}"`):''}</section>`:'';
+  const equipment=d.tab==='summary'?`<details class="credits lift-equipment" ${d.equipment?'open':''}><summary>Objetivo y equipo</summary><form>
+    <label class="form-line">Objetivo<select name="focus">${[['general','Condición general'],['strength','Fuerza'],['muscle','Ganar músculo']].map(([key,label])=>`<option value="${key}" ${(pref.focus||'general')===key?'selected':''}>${label}</option>`).join('')}</select></label>
+    <label class="form-line">Qué peso anotas<select name="loadMode" ${s.active?.items.some(x=>x.code===code&&x.sets.some(t=>t.done))?'disabled':''}>${Object.entries(loadModes).map(([key,label])=>`<option value="${key}" ${(pref.loadMode||'standard')===key?'selected':''}>${label}</option>`).join('')}</select></label>
+    <label class="field-label">Pesos disponibles (${unit})<input name="loads" value="${(pref.loads||[]).map(v=>weightText(v,unit)).join('; ')}" placeholder="10; 12,5; 15"><small>Separa los pesos con punto y coma. La lista tiene prioridad sobre el incremento.</small></label>
+    <label class="form-line">Incremento disponible (${unit})<input name="increment" type="number" step="any" min="0.01" value="${weightText(pref.incrementKg,unit)}" placeholder="Opcional"></label>
+    <label class="form-line">Carga objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" placeholder="Opcional"></label>
+    <label class="form-line">Repeticiones objetivo<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" placeholder="Opcional"></label>
+    <button type="button" class="button wide" data-act="strength-save" ${attrs} data-unit="${unit}">Guardar preferencias</button></form></details>`:'';
+  return sheetHeader(def?.name||'Progreso del ejercicio')+
+    `${def?.muscle||def?.gear?`<p class="lift-description">${[def.muscle,def.gear].filter(Boolean).map(esc).join(' · ')}</p>`:''}
+    ${exerciseProgress(s,code,{...d,unit,guide})}${equipment}`;
+}
 export function sheetContent(s,d,ui) {
   const plan=planFor(s,d.context), item=plan?.items.find(x=>x.id===d.id);
   const h=s.habits.find(x=>x.id===d.id);
@@ -46,6 +70,7 @@ export function sheetContent(s,d,ui) {
         + exerciseCatalog(d.replace?'replace':'choose',d.replace?item?.code:undefined);
     case 'session-exercises':
       return plan&&plan.id===d.sessionId&&plan.ended==null?sheetHeader('Cambiar ejercicio')+sessionExerciseList(plan):'';
+    case 'exercise-stats': return exerciseStats(s,d,ui);
     case 'record-editor': {
       const record=recordedWorkout(s,d.id);
       return record?sheetHeader('Editar entrenamiento')+recordEditor(record,d):'';
@@ -57,12 +82,12 @@ export function sheetContent(s,d,ui) {
     case 'preview': {
       if(!item) return '';
       const def=exerciseDef(item),rec=exerciseRecommendation(s,item);
-      return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div></div>
+      return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3><p class="form-help">${[def.gear,def.muscle].filter(Boolean).map(esc).join(' · ')}</p></div>
+      ${ib('exercise-progress','chart','Estadísticas del ejercicio',`data-code="${esc(item.code)}" data-tracking="${trackingMode(item)}"`)}</div>
       ${exerciseOrder(plan.items,item)}
       ${routineEditor({...item,...d.draft})}
       <details class="credits plan-advice"><summary>${def.openCatalog?'Técnica (inglés)':'Ver técnica'}</summary>${movement(item,1)}${exerciseInstructions(item.code)}</details>
-      <div class="exercise-actions plan-exercise-actions">${btn('exercise-progress','Progreso','history','button small',`data-code="${esc(item.code)}"`)}
-      ${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>
+      <div class="exercise-actions plan-exercise-actions">${btn('more','Más','dots','button small',attrs)}${btn('remove-exercise','Quitar','trash','button small',attrs)}</div>
       ${item.sets.some(hasBlocks)&&!item.sets.some(normalSeries)?'':`<details class="credits plan-advice"><summary>Última sesión y sugerencia</summary>
       ${latestPerformance(s,item)}
       ${rec.applicable?`<strong class="lift-prescription">${rec.sets} × ${rec.reps} rep.${rec.kg>0?' · '+num(fromKg(rec.kg,item.unit),2)+' '+item.unit:' · peso corporal'}</strong>`:''}

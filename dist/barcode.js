@@ -31,21 +31,6 @@ export function productCode(value,fromPhoto=false){
   return fromPhoto?{qr:text}:null;
 }
 
-export async function lookupProductName(code){
-  if(!isGTIN(code))return '';
-  const url=new URL(`https://world.openfoodfacts.org/api/v2/product/${code}.json`);
-  url.searchParams.set('fields','code,product_name_es,product_name');
-  const abort=new AbortController(), deadline=setTimeout(()=>abort.abort(),6000);
-  try{
-    const response=await fetch(url,{credentials:'omit',redirect:'error',signal:abort.signal,
-      headers:{'X-User-Agent':'Tanda Gym Diary (https://tanda-diario-de-gimnasio.ciperez.chatgpt.site)'}});
-    if(!response.ok)return '';
-    const data=await response.json(), product=data.product;
-    if(data.status!==1||!sameBarcode(String(product?.code??data.code??''),code))return '';
-    return [product?.product_name_es,product?.product_name].find(name=>typeof name==='string'&&name.trim())?.trim().slice(0,100)??'';
-  }finally{clearTimeout(deadline);}
-}
-
 let decoderLoading;
 export function barcodeReader(){
   if(window.ZXing)return Promise.resolve(window.ZXing);

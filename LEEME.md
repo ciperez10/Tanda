@@ -24,7 +24,7 @@ Para hacer varias tandas dentro de una sola serie, abre **Series por bloques** d
 
 Abre una sesión guardada en **Historial** y toca **Editar entrenamiento** para corregir la duración total o añadir ejercicios que ya hiciste. Puedes indicar cuánto descansaste o usar las pausas de la rutina. Tanda reparte el tiempo activo estimado entre las series y actualiza las calorías calculadas. Las calorías que anotaste se conservan.
 
-En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En la ficha de un ejercicio o en una sesión del historial, **Progreso** muestra tus series y permite fijar una meta de carga y repeticiones.
+En **Entrenar**, pulsa **Guardar como rutina** para guardar el orden, las series, las superseries y los descansos. La encontrarás por nombre en **Mis rutinas**. En **Ejercicios**, toca el icono de gráfica para abrir las estadísticas. Filtra por periodo o cambia entre peso, volumen, repeticiones y las demás estadísticas disponibles. **Historial** muestra las series de cada sesión. **Objetivo y equipo** permite fijar una meta de carga y repeticiones.
 
 En **Registrar cardio**, elige **Caminadora** para anotar los minutos, la distancia en kilómetros, las calorías activas y la inclinación en porcentaje o la elevación acumulada en metros. Las calorías que introduzcas se suman al día de la sesión.
 
@@ -36,13 +36,13 @@ Con **Añadir comida**, elige Desayuno, Almuerzo, Cena o Merienda y busca en tu 
 
 En **Agua**, toca **+250 ml** o **+500 ml** para sumar un vaso o una botella. **Otra cantidad** añade los mililitros que escribas, **Deshacer** revierte la última suma y **Editar total** corrige lo registrado para esa fecha. Toca la meta de agua para abrir su ajuste.
 
-En **Escanear → Tabla nutricional**, toma una foto o elige una de tu galería. Revisa las cantidades y la medida de la porción antes de usar los valores seleccionados. El lector de español e inglés está incluido en la descarga sin conexión. Si el código es nuevo, puedes guardarlo junto con los valores de la foto. Cuando el envase tiene un código de producto válido, **Buscar nombre en Open Food Facts** consulta el nombre con conexión. [Open Food Facts](https://world.openfoodfacts.org/)
+En **Escanear → Tabla nutricional**, toma una foto o elige una de tu galería. Revisa la porción, las calorías, los nutrientes y el porcentaje de valor diario que aparezcan en la ficha. Toca **Usar datos seleccionados** y guarda el alimento. La ficha queda disponible en **Etiqueta nutricional** al elegir una porción o abrir un registro del diario. El lector de español e inglés está incluido en la descarga sin conexión.
 
-Si la tabla está de lado o comparte la foto con otros textos, usa **Recortar o girar foto** y toca **Volver a leer**. Tanda hace una segunda lectura con más contraste si faltan datos; puedes copiar lo que encontró y completar los campos pendientes. Al cambiar la porción de un alimento guardado, revisa sus valores para que todos correspondan a la medida nueva.
+Si la tabla está de lado o comparte la foto con otros textos, usa **Recortar o girar foto** y toca **Volver a leer**. Tanda prueba otra lectura con más contraste para recuperar datos pequeños. En **Editar datos nutricionales** puedes corregir las cantidades y completar vitaminas y minerales.
 
 Puedes vincular a un alimento los QR con enlaces de la marca. Si el QR incluye un GTIN, Tanda lo usa para buscar el producto en tu biblioteca, igual que con el código de barras.
 
-En **Código de barras o QR**, **Escanear en vivo** usa la cámara trasera cuando está disponible. Encuadra el código completo y, cuando aparezca el resultado, toca **Buscar producto**. También puedes usar una foto o escribir el código del envase.
+En **Código de barras o QR**, **Escanear en vivo** usa la cámara trasera cuando está disponible. Toca **Buscar producto** para consultar tu biblioteca y, si el código es nuevo, Open Food Facts. El catálogo puede traer el nombre, la porción y los nutrientes disponibles. Confirma la medida con tu envase antes de usar la información. También puedes usar una foto o escribir el código. [Open Food Facts](https://world.openfoodfacts.org/)
 
 Pulsa **Completar día** al terminar tu registro. Añadir o quitar comida reabre el día. La media de consumo usa los días confirmados con calorías conocidas.
 
@@ -54,7 +54,7 @@ El déficit o superávit estimado aparece en **Calorías del día**. Toca el bal
 
 Los siete días del calendario permanecen arriba al deslizar en el teléfono. El contorno coral marca la fecha elegida y los puntos indican días con registros. En **Historial** toca una fecha para ver ese día o usa el selector junto al título. **Semana** sombrea los siete días y **Mes** muestra su nombre arriba del calendario. En **Mes**, las flechas avanzan o retroceden un mes. El resumen diario destaca el déficit o superávit total estimado e indica qué dato falta cuando está pendiente. Si el diario es parcial, el balance se marca como provisional. El balance de un periodo suma los días con diario completo, calorías registradas y gasto estimable. Los avances comparan series normales del mismo ejercicio entre sesiones.
 
-En **Entrenar → Registrar peso** añade tu peso y, si quieres, adjunta una foto al guardar. En **Historial → Peso** puedes consultar el cambio y la gráfica del periodo. Con dos pesajes que tengan foto, **Comparar fotos** abre las imágenes lado a lado con su fecha, su peso y la diferencia. Toca un pesaje para editarlo o su foto para verla en grande.
+En **Entrenar → Registrar peso** añade tu peso y, si quieres, adjunta una foto al guardar. En **Historial → Peso**, **Mi peso** muestra el último pesaje, el cambio y la gráfica del periodo. **Fotos de progreso** reúne las imágenes con su fecha y peso. Con dos fotos, toca **Comparar** para verlas lado a lado. Toca un pesaje para editarlo o su foto para verla en grande.
 
 ## Control de hábitos
 
@@ -62,7 +62,7 @@ Elige un día del calendario. El botón **+** registra el hábito y la marca per
 
 El gimnasio cuenta una vez por fecha. Su meta inicial es de tres días por semana. Su racha admite hasta dos días de descanso entre entrenamientos. Los hábitos personales cuentan días programados consecutivos. Puedes elegir días de la semana o del mes, una cantidad de días por semana o por mes o un intervalo de varios días.
 
-La confirmación visual respeta el ajuste de movimiento reducido. En iPhone con iOS 18 o posterior los controles de marcado emplean el interruptor háptico de Safari. El toque depende del dispositivo y sus ajustes. [WebKit](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/#switch)
+El logo se anima al abrir Tanda desde cero. La apertura y las confirmaciones visuales respetan el ajuste de movimiento reducido. En iPhone con iOS 18 o posterior, los controles de marcado de hábitos y series emplean el interruptor háptico de Safari. Puedes ajustar la vibración en **Ajustes**. [WebKit](https://webkit.org/blog/15865/webkit-features-in-safari-18-0/#switch)
 
 ## Copias de seguridad
 

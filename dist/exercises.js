@@ -2,7 +2,7 @@ import {referenceMet,activeRate,activeMinutes,technique} from './lift-catalog.js
 import {currentWeight,dayKey,num} from './model.js';
 import {CATALOG, exerciseDef, syncExerciseCatalog, tidyGroups, uid} from './model.js';
 import {readPhoto, photoBlob} from './db.js';
-import {btn, esc, ic, thumb, photo} from './ui.js';
+import {btn,esc,ib,ic,thumb,photo} from './ui.js';
 import {muscleGroups} from './training.js';
 import {openAliases, openInstructions} from './open-exercises.js';
 
@@ -79,8 +79,12 @@ function catalogEntries(excluded) {
 function catalogRows(entries, mode) {
   const edit=mode==='edit';
   const icon=edit?'edit':mode==='replace'?'replace':'plus';
-  return entries.map(([code,e])=>`<button type="button" class="catalog-row" ${edit?`data-act="ex-edit" data-code="${esc(code)}"`:`data-act="choose-exercise" data-value="${esc(code)}"`}>
-    ${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${[e.gear,e.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic(icon,17)}</button>`).join('');
+  return entries.map(([code,e])=>{
+    const attrs=`data-code="${esc(code)}"`;
+    const row=`<button type="button" class="catalog-row" ${edit?`data-act="ex-edit" ${attrs}`:`data-act="choose-exercise" data-value="${esc(code)}"`}>
+      ${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${[e.gear,e.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic(icon,17)}</button>`;
+    return edit?`<div class="catalog-library-row">${row}${ib('exercise-progress','chart','Estadísticas de '+e.name,attrs)}</div>`:row;
+  }).join('');
 }
 
 const catalogCount=(shown,total)=>total ? num(shown,0)+' de '+num(total,0)+' ejercicios' : '';
@@ -119,8 +123,9 @@ export function filterCatalog(root, more=false) {
   const rows=catalogRows(matched.slice(start,end),catalogMode);
   if(more){
     list.insertAdjacentHTML('beforeend',rows);
-    list.children[start]?.focus({preventScroll:true});
-    list.children[start]?.scrollIntoView({block:'nearest'});
+    const next=list.children[start];
+    (next?.querySelector('button')||next)?.focus({preventScroll:true});
+    next?.scrollIntoView({block:'nearest'});
   }else list.innerHTML=rows;
   catalog.dataset.shown=end;
   catalog.querySelector('[data-catalog-count]').textContent=catalogCount(end,matched.length);

@@ -23,6 +23,15 @@ img{display:block;max-width:100%}
 .sr{position:absolute;width:1px;height:1px;padding:0;margin:-1px;clip-path:inset(50%);overflow:hidden;white-space:nowrap}
 .ico{flex:none;display:inline-block;vertical-align:middle}
 .loading{padding:10vh 8vw;font-size:1.25rem}
+.app-opening{display:none}
+@media(prefers-reduced-motion:no-preference){
+  .app-opening{position:fixed;z-index:20;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 51%,#382620 0%,var(--bg) 54%);pointer-events:none;animation:opening-out 740ms ease both}
+  .app-opening>div{display:flex;align-items:center;gap:9px;animation:opening-mark 520ms cubic-bezier(.18,.7,.23,1) both}
+  .app-opening img{width:64px;height:64px;border-radius:16px}
+  .app-opening span{font:italic 800 4rem/.94 var(--display);letter-spacing:-.035em}
+  @keyframes opening-mark{from{opacity:0;transform:translateY(10px) scale(.94)}to{opacity:1;transform:translateY(0) scale(1)}}
+  @keyframes opening-out{0%,55%{opacity:1}100%{opacity:0;visibility:hidden}}
+}
 .app-header{padding-top:env(safe-area-inset-top);background:var(--bg);border-bottom:1px solid var(--line)}
 .header-inner,.content{max-width:1256px;margin:0 auto;padding-left:clamp(20px,4.5vw,64px);padding-right:clamp(20px,4.5vw,64px)}
 .header-inner{height:74px;display:grid;grid-template-columns:minmax(118px,1fr) auto minmax(118px,1fr);align-items:center;gap:18px}
@@ -355,6 +364,7 @@ dialog .movement-photo img{height:200px}
 .choice-days span{font-size:.81rem}
 #toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,15px);opacity:0;pointer-events:none;z-index:15;max-width:min(90vw,490px);width:max-content;background:#eeefec;color:#1d2225;border:1px solid #fff5;border-radius:13px;padding:11px 16px;box-shadow:0 4px 20px #0004;font-size:.91rem;transition:opacity .18s,transform .18s}
 #toast.visible{opacity:1;transform:translate(-50%,0)}
+#toast.record-toast{background:#382920;border-color:#a3735a;color:#ffdbc5;font-weight:650}
 @media(min-width:1200px){.routine-hero{min-height:294px}.week-panel{padding-top:23px}.week-range{margin-bottom:17px}.goal-bars{margin:17px 0 19px}}
 @media(max-width:860px){.header-inner{gap:24px}.top-nav{gap:15px}.dashboard{grid-template-columns:minmax(0,1.5fr) minmax(245px,1fr);gap:14px}.header-tools{gap:8px}.week-panel{padding-inline:16px}.routine-list{padding-inline:15px}.exercise-row{gap:10px}.home-main,.home-side{gap:14px}.hero-top{padding-inline:18px}.hero-content{padding-inline:20px}}
 @media(min-width:701px) and (max-width:990px){.offline-label span{display:none}.top-nav{gap:3px}.top-nav .nav-item{padding-inline:8px}}
@@ -420,11 +430,8 @@ dialog .movement-photo img{height:200px}
 .lift-card p{margin:5px 0;color:var(--muted);line-height:1.4}.lift-card small{color:var(--muted);font-size:.82rem}
 .lift-card>.button{margin-top:10px}.lift-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .lift-number{display:block;font:700 clamp(2.25rem,8vw,3.2rem)/1.05 var(--display);letter-spacing:-.025em;font-variant-numeric:tabular-nums}
-.lift-record{display:flex;gap:13px;align-items:center}.lift-record>.ico,.lift-first{color:var(--accent)}
 .lift-next{border-left:3px solid var(--accent)}.lift-prescription{font:650 1.55rem/1.2 var(--display)}
 .lift-delta{margin-top:9px;padding:7px 10px;font-size:.85rem;border-left:2px solid var(--accent);background:var(--raised)}
-.lift-graph{display:block;width:100%;max-height:145px;color:var(--accent);overflow:visible}
-.lift-graph polyline,.lift-axis{fill:none;stroke:currentColor;stroke-width:2}.lift-axis{stroke:var(--line);stroke-width:1}.lift-graph circle{fill:var(--accent);stroke:var(--panel);stroke-width:1}.lift-graph text{fill:var(--text);font:600 10px var(--body)}
 .lift-session{margin-top:8px;background:var(--raised);border-radius:9px;padding:0 10px}
 .lift-session summary{cursor:pointer;min-height:44px;line-height:1.4;padding:10px 0}.lift-session summary span{float:right;font-size:.8rem;color:var(--muted)}
 .lift-session table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:left}.lift-session th,.lift-session td{padding:7px 4px;border-top:1px solid var(--line);font-size:.85rem}.lift-session th{color:var(--muted)}.lift-session p{font-size:.8rem;margin:0;padding:7px 0 10px}

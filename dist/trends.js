@@ -1,6 +1,7 @@
 import {externalVolume,harder,loadModes,modeFor} from './loads.js';
-import {esc,ic} from './ui.js';
-import {addDays,dayKey,parseDay,shortDate,num,fromKg,TYPES,TRACKING,plural,trackingMode} from './model.js';
+import {btn,esc,ic} from './ui.js';
+import {progressChart} from './progress-chart.js';
+import {addDays,dayKey,parseDay,shortDate,num,fromKg,inKg,clock,TYPES,TRACKING,plural,trackingMode} from './model.js';
 import {markedDays} from './habits.js';
 import {setResult} from './training.js';
 import {hasBlocks,normalSeries} from './series-blocks.js';
@@ -46,12 +47,12 @@ export function weightChart(state,key,target){
   return `<section><h3>Las últimas cuatro semanas</h3>${chart}<p class="form-help">${complete+partial} de 28 días con comidas · ${complete} completos · ${partial} parciales.</p><details class="credits"><summary>Revisar alimentación, peso y gimnasio</summary>${weeks.slice().reverse().map(w=>`<p><b>${shortDate(w.start)} – ${shortDate(addDays(w.start,6))}</b><br>${w.complete} días completos · ${w.partial} parciales · ${w.gymDays} de gimnasio<br>${w.meanKcal==null?'Sin media calórica':num(w.meanKcal,0)+' kcal/día en '+w.known+' días completos con calorías'} · ${w.mean==null?'Sin pesajes':num(w.mean,2)+' kg de media ('+w.points.length+' pesajes)'}</p>`).join('')}</details></section>`;
 }
 export function exerciseHistory(state,code,mode=state.strengthTraining?.[code]?.loadMode||'standard',tracking=code==='plank'?'time':'load-reps'){
-  return state.history.slice().sort((a,b)=>a.ended-b.ended).flatMap(w=>{
+  return state.history.slice().sort((a,b)=>a.day.localeCompare(b.day)||(a.ended??0)-(b.ended??0)).flatMap(w=>{
     const usesLoad=TRACKING[tracking].load;
     const exercises=(w.items||[]).filter(x=>x.code===code && trackingMode(x)===tracking && (!usesLoad || (x.loadMode||'standard')===mode));
     const sets=exercises.flatMap(x=>x.sets.filter(t=>t.done!==false && (!TRACKING[tracking].reps || Number.isInteger(t.reps) && t.reps>0)));
     const volume=tracking==='load-reps'?sets.reduce((n,t)=>n+externalVolume(t,mode),0):0;
-    return sets.length?[{day:w.day,ended:w.ended,sets,volume,measuresRest:!w.timeEdit&&!exercises.some(item=>item.group)}]:[];
+    return sets.length?[{id:w.id,day:w.day,ended:w.ended,sets,volume,measuresRest:!w.timeEdit&&!exercises.some(item=>item.group)}]:[];
   });
 }
 const recorded=t=>normalSeries(t)&&Number.isFinite(t.kg)&&t.kg>=0;
@@ -182,44 +183,154 @@ export function latestPerformance(state,item){
     '<p>'+row.sets.length+' '+plural(row.sets.length,'serie','series')+' · '+reps+' repeticiones totales</p>'+
     (difference?'<div class="lift-delta">'+(difference>0?'+':'')+difference+' '+plural(Math.abs(difference),'repetición','repeticiones')+' a igual carga frente a la sesión anterior</div>':'');
 }
-function loadGraph(rows,unit,mode){
-  const points=rows.map(r=>({day:r.day,best:bestSet(r.sets,mode)})).filter(r=>r.best).slice(-12);
-  if(!points.length)return '';
-  const weighted=mode==='assist'||points.some(p=>p.best.kg>0);
-  const values=points.map(p=>weighted?fromKg(p.best.kg,unit):p.best.reps);
-  const min=Math.min(...values),max=Math.max(...values);
-  const coords=values.map((v,i)=>({x:values.length===1?150:25+i*250/(values.length-1),y:max===min?46:70-(v-min)/(max-min)*42}));
-  const labels=coords.map((p,i)=>{
-    const value=num(values[i],2);
-    const show=values.length<=5 || i===0 || i===values.length-1;
-    return '<circle cx="'+p.x+'" cy="'+p.y+'" r="4"><title>'+shortDate(parseDay(points[i].day))+' · '+value+(weighted?' '+unit:' rep.')+'</title></circle>'+(show?'<text x="'+p.x+'" y="'+(p.y-10)+'" text-anchor="middle">'+value+'</text>':'');
-  }).join('');
-  return '<section class="lift-card"><h3>Evolución</h3><small>'+(mode==='assist'?'Menor asistencia por sesión ('+unit+')':weighted?'Carga máxima por sesión ('+unit+')':'Máximo de repeticiones por serie')+' · series normales</small><svg class="lift-graph" viewBox="0 0 300 84" role="img" aria-label="Evolución de las últimas '+values.length+' sesiones con series normales"><path d="M20 71H280" class="lift-axis"/><polyline points="'+coords.map(p=>p.x+','+p.y).join(' ')+'"/>'+labels+'</svg><div class="lift-heading"><small>'+shortDate(parseDay(points[0].day))+'</small>'+(points.length>1?'<small>'+shortDate(parseDay(points.at(-1).day))+'</small>':'')+'</div></section>';
+const statPeriods=[['week','7 días',7],['month','30 días',30],['quarter','90 días',90],['all','Todo el historial',0]];
+const statTabs=[['summary','Estadísticas'],['history','Historial'],['guide','Guía']];
+const maxOf=values=>values.length?Math.max(...values):null;
+const minOf=values=>values.length?Math.min(...values):null;
+const sumOf=values=>values.length?values.reduce((sum,value)=>sum+value,0):null;
+const setSeconds=set=>set.recordedSeconds>0?set.recordedSeconds:
+  Number.isFinite(set.began)&&Number.isFinite(set.finished)&&set.finished>set.began?(set.finished-set.began)/1000:null;
+
+function sessionStats(row,tracking,mode){
+  const shape=TRACKING[tracking], checks=row.sets.filter(set=>(set.type||'normal')!=='warm');
+  const normals=checks.filter(normalSeries);
+  const kg=shape.load?normals.map(set=>set.kg).filter(n=>Number.isFinite(n)&&(mode==='assist'?n>=0:n>0)):[];
+  const reps=shape.reps?normals.map(set=>set.reps).filter(n=>Number.isSafeInteger(n)&&n>0):[];
+  const work=shape.reps?checks.filter(set=>Number.isSafeInteger(set.reps)&&set.reps>0):[];
+  const volume=shape.load&&mode!=='assist'?work.map(set=>externalVolume(set,mode)).filter(n=>Number.isFinite(n)&&n>0):[];
+  const estimates=tracking==='load-reps'&&!['assist','added'].includes(mode)?normals
+    .filter(set=>set.kg>0&&Number.isFinite(set.kg)&&Number.isSafeInteger(set.reps)&&set.reps>=1&&set.reps<=10)
+    .map(set=>set.kg*(set.reps===1?1:1+set.reps/30)):[];
+  const seconds=shape.time?checks.map(setSeconds).filter(n=>Number.isFinite(n)&&n>0):[];
+  return {load:mode==='assist'?minOf(kg):maxOf(kg),reps:maxOf(reps),totalReps:sumOf(work.map(set=>set.reps)),
+    volume:sumOf(volume),setVolume:maxOf(volume),oneRep:maxOf(estimates),time:maxOf(seconds),totalTime:sumOf(seconds)};
 }
-export function exerciseProgress(state,code){
-  const mode=state.strengthTraining?.[code]?.loadMode||'standard',rows=exerciseHistory(state,code,mode,'load-reps'), unit=state.settings.unit, goal=state.strengthGoals?.[code];
-  const alternatives=['reps','load','time'].map(tracking=>{
-    const history=exerciseHistory(state,code,mode,tracking);
-    const item={unit,tracking};
-    return history.length?`<section class="lift-card"><h3>${TRACKING[tracking].label}</h3>${history.slice().reverse().map(row=>`<p>${shortDate(parseDay(row.day))} · ${row.sets.map(set=>setResult(item,set)).join(' / ')}</p>`).join('')}</section>`:'';
-  }).join('');
-  const achieved=goal&&rows.find(r=>r.sets.some(t=>recorded(t)&&(mode==='assist'?t.kg<=goal.kg+1e-8:t.kg+1e-8>=goal.kg)&&t.reps>=goal.reps));
-  const status=goal?'<section class="lift-card"><h3>Meta de fuerza</h3><strong>'+loadLabel(goal.kg,unit)+' × '+goal.reps+'</strong><p>'+(achieved?'Alcanzada el '+shortDate(parseDay(achieved.day)):'Pendiente en tus series normales')+'</p></section>':'';
-  if(!rows.length)return status+(alternatives||'<p class="sheet-help">Aquí aparecerán las series de tus sesiones guardadas.</p>');
-  let mark=null, markDate;
-  const first=new Map();
-  for(const row of rows)for(const t of row.sets){
-    const key=t.kg+'|'+t.reps+'|'+(t.type||'normal'); if(!first.has(key))first.set(key,row);
-    const candidate=bestSet(mark?[mark,t]:[t],mode);if(candidate!==mark){mark=candidate;markDate=row.day;}
+function statMetrics(tracking,mode,withWeight){
+  const weight=mode==='assist'?'Menor asistencia':mode==='added'?'Mayor lastre':'Mayor peso';
+  const load=['load',weight,'weight',mode==='assist'];
+  const reps=[['reps','Reps. en una serie','reps'],['totalReps','Reps. por sesión','reps']];
+  if(tracking==='time')return [['time','Serie más larga','time'],['totalTime','Tiempo por sesión','time']];
+  if(tracking==='load')return [load];
+  if(tracking==='reps'||!withWeight)return reps;
+  if(mode==='assist')return [load,...reps];
+  return [load,['volume','Volumen por sesión','volume'],['setVolume','Volumen en una serie','volume'],
+    ...(mode==='added'?[]:[['oneRep','Máximo de 1 rep. estimado','weight']]),...reps];
+}
+const statFormat=(n,dimension,unit)=>dimension==='time'?clock(n*1000):dimension==='reps'?num(n,0)+' rep.':
+  dimension==='volume'?num(fromKg(n,unit),1)+' '+unit+'·rep.':loadLabel(n,unit);
+function bestMetric(rows,[key,,,lower]){
+  let winner;
+  for(const row of rows){
+    const n=row.stats[key], previous=winner?.stats[key];
+    if(n!=null&&(previous==null||(lower?n<previous:n>previous)))winner=row;
   }
-  const record=mark?'<section class="lift-card lift-record">'+ic('medal',34)+'<div><small>Mejor serie normal · '+loadModes[mode]+'</small><strong class="lift-number">'+setLabel(mark,unit)+'</strong><small>'+parseDay(markDate).toLocaleDateString('es-DO',{dateStyle:'long'})+'</small></div></section>':'';
-  return '<div class="lift-flow">'+record+loadGraph(rows,unit,mode)+status+'<section class="lift-card"><h3>Historial de sesiones</h3>'+rows.slice().reverse().map((r,i)=>{
-    const best=bestSet(r.sets,mode);
-    return '<details class="lift-session" '+(i===0?'open':'')+'><summary><strong>'+shortDate(parseDay(r.day))+'</strong><span>'+r.sets.length+' '+plural(r.sets.length,'serie','series')+(best?' · '+setLabel(best,unit):'')+'</span></summary><table><thead><tr><th>Serie</th><th>Carga</th><th>Rep.</th></tr></thead><tbody>'+r.sets.map((t,j)=>{
-      const blocked=hasBlocks(t),type=blocked?'Por bloques':TYPES[t.type||'normal']?.name||'Serie';
-      const rest=r.measuresRest?measuredRest(r.sets,t):null;
-      const firstDay=!blocked&&first.get(t.kg+'|'+t.reps+'|'+(t.type||'normal'))===r;
-      return '<tr><td>'+ (j+1)+(normalSeries(t)?'':' · '+esc(type))+'</td><td>'+(Number.isFinite(t.kg)?loadLabel(t.kg,unit):'—')+'</td><td>'+t.reps+(rest!=null?' · descanso '+rest+' s':'')+(t.rir!=null?' · '+(t.rir===4?'4+':t.rir)+' en reserva':'')+(firstDay?' <span class="lift-first" title="Primera sesión con esta marca" aria-label="Primera sesión con esta marca">✦</span>':'')+'</td></tr>';
-    }).join('')+'</tbody></table><p>'+(mode==='assist'?'Asistencia excluida del volumen externo':'Volumen registrado · '+loadLabel(r.volume,unit))+'</p></details>';
-  }).join('')+'</section>'+alternatives+'</div>';
+  return winner;
+}
+const variantOf=(tracking,mode)=>tracking+'|'+(TRACKING[tracking].load?mode:'standard');
+
+function exerciseOptions(state,code,view){
+  const preferred=state.active?.items.find(item=>item.code===code&&item.id===state.active.selected)||
+    state.routine?.items.find(item=>item.code===code);
+  const mode=preferred?.loadMode||state.strengthTraining?.[code]?.loadMode||'standard';
+  const initial=variantOf(view.tracking||trackingMode(preferred||{code}),view.loadMode||mode);
+  const all=new Set([initial]);
+  for(const workout of state.history)for(const item of workout.items||[]){
+    if(item.code===code&&item.sets.some(set=>set.done!==false))all.add(variantOf(trackingMode(item),item.loadMode||'standard'));
+  }
+  const options=[...all].map(value=>{
+    const [tracking,loadMode]=value.split('|');
+    return [value,TRACKING[tracking].label+(TRACKING[tracking].load?' · '+(loadModes[loadMode]||loadModes.standard):'')];
+  });
+  const rowsFor=value=>{
+    const [tracking,loadMode]=value.split('|');
+    return exerciseHistory(state,code,loadMode,tracking).filter(row=>!view.today||row.day<=view.today);
+  };
+  const selected=all.has(view.variant)?view.variant:rowsFor(initial).length?initial:
+    options.slice(1).find(([value])=>rowsFor(value).length)?.[0]||initial;
+  const [tracking,loadMode]=selected.split('|');
+  return {options,selected,tracking,mode:loadMode,rows:rowsFor(selected).map(row=>({...row,stats:sessionStats(row,tracking,loadMode)}))};
+}
+const liftSelect=(field,label,options,selected)=>`<label class="lift-select"><span>${label}</span><select data-field="lift-${field}">
+  ${options.map(([key,text])=>`<option value="${esc(key)}" ${key===selected?'selected':''}>${esc(text)}</option>`).join('')}</select></label>`;
+
+export function exerciseProgress(state,code,view={}){
+  const {options,selected,tracking,mode,rows}=exerciseOptions(state,code,view);
+  const unit=view.unit||state.settings.unit;
+  const tab=statTabs.some(([id])=>id===view.tab)?view.tab:'summary';
+  const header='<div class="segmented lift-tabs" role="group" aria-label="Vista del ejercicio">'+statTabs.map(([id,title])=>
+    btn('exercise-stats-tab',title,'',id===tab?'on':'',`data-value="${id}" aria-pressed="${id===tab}"`)).join('')+'</div>';
+  const variant=options.length>1?liftSelect('variant','Tipo de registro',options,selected):'';
+  if(tab==='guide')return header+(view.guide||'');
+  const today=view.today||rows.at(-1)?.day||dayKey(new Date()), period=statPeriods.find(([id])=>id===(view.period||'all'))||statPeriods[3];
+  const start=period[2]?dayKey(addDays(parseDay(today),1-period[2])):'';
+  const visible=rows.filter(row=>row.day>=start&&row.day<=today);
+  const periodSelect=liftSelect('period','Periodo',statPeriods,period[0]);
+  if(tab==='history'){
+    const limit=view.limit||8, latest=visible.slice(-limit).reverse(), shape=TRACKING[tracking];
+    const list=latest.map(row=>`<details class="lift-session"><summary><strong>${shortDate(parseDay(row.day))}</strong>
+      <span>${row.sets.length} ${plural(row.sets.length,'serie','series')}</span></summary><table><thead><tr><th>Serie</th>
+      ${shape.load?`<th>${mode==='assist'?'Asistencia':'Peso'}</th>`:''}${shape.reps?'<th>Rep.</th>':''}${shape.time?'<th>Tiempo</th>':''}</tr></thead>
+      <tbody>${row.sets.map((set,index)=>{
+        const type=normalSeries(set)?'':hasBlocks(set)?' · Por bloques':' · '+(TYPES[set.type]?.name||'Especial');
+        const rest=row.measuresRest?measuredRest(row.sets,set):null;
+        const extra=[rest!=null?'Descanso '+rest+' s':'',set.rir!=null?(set.rir===4?'4+':set.rir)+' en reserva':''].filter(Boolean).join(' · ');
+        return `<tr><td>${index+1}${esc(type)}</td>${shape.load?`<td>${Number.isFinite(set.kg)?loadLabel(set.kg,unit):'—'}</td>`:''}
+          ${shape.reps?`<td>${num(set.reps,0)}</td>`:''}${shape.time?`<td>${setSeconds(set)!=null?clock(setSeconds(set)*1000):'—'}</td>`:''}</tr>
+          ${extra?`<tr class="lift-set-extra"><td colspan="${shape.load&&shape.reps?3:2}">${extra}</td></tr>`:''}`;
+      }).join('')}</tbody></table>${row.id?btn('record','Ver entrenamiento','','button small',`data-id="${esc(row.id)}"`):''}</details>`).join('');
+    return `${header}${variant}<div class="lift-filter-row">${periodSelect}</div><section class="lift-card"><h3>Sesiones guardadas</h3>
+      ${list||'<p>Sin sesiones en este periodo.</p>'}${visible.length>limit?btn('exercise-history-more','Ver más sesiones','plus','button wide'):''}</section>`;
+  }
+  const metrics=statMetrics(tracking,mode,!rows.length||rows.some(row=>row.stats.load!=null||row.stats.volume!=null));
+  const metric=metrics.find(([key])=>key===view.metric)||metrics[0];
+  const [key,label,dimension,lower]=metric, format=n=>statFormat(n,dimension,unit);
+  const points=visible.filter(row=>row.stats[key]!=null).map(row=>({day:row.day,time:row.ended,value:row.stats[key]}));
+  const last=points.at(-1), previous=points.at(-2);
+  const delta=previous?last.value-previous.value:0, changeText=delta?format(Math.abs(delta)):'';
+  const recordCards=metrics.filter(([id])=>id!=='totalReps'&&id!=='totalTime').map(row=>{
+    const winner=bestMetric(rows,row);
+    return winner?`<div><dt>${row[1]}</dt><dd><b>${statFormat(winner.stats[row[0]],row[2],unit)}</b><time datetime="${winner.day}">${shortDate(parseDay(winner.day))}</time></dd></div>`:'';
+  }).join('');
+  const goal=state.strengthGoals?.[code];
+  const goalRows=goal?exerciseHistory(state,code,state.strengthTraining?.[code]?.loadMode||'standard','load-reps'):[];
+  const achieved=goalRows.find(r=>r.sets.some(t=>recorded(t)&&
+    (state.strengthTraining?.[code]?.loadMode==='assist'?t.kg<=goal.kg+1e-8:t.kg+1e-8>=goal.kg)&&t.reps>=goal.reps));
+  const goalCard=goal?`<section class="lift-card lift-goal"><h3>Meta de fuerza</h3>
+    <strong>${loadLabel(goal.kg,unit)} × ${goal.reps} rep.</strong><small>${achieved?'Alcanzada el '+shortDate(parseDay(achieved.day)):'Pendiente'}</small></section>`:'';
+  return `${header}${variant}<div class="lift-flow">
+    <section class="lift-card lift-stat-chart"><h3>${ic('chart',19)} Progreso</h3>
+      <div class="lift-filter-row">${liftSelect('metric','Estadística',metrics,metric[0])}${periodSelect}</div>
+      ${last?`<div class="lift-stat-reading"><div><small>${shortDate(parseDay(last.day))}</small><strong class="lift-number">${format(last.value)}</strong></div>
+        ${changeText?`<span class="lift-stat-delta ${(lower?delta<0:delta>0)?'up':''}">${delta<0?'−':'+'}${changeText}<small>vs. anterior</small></span>`:''}</div>
+        ${progressChart(points.map(point=>dimension==='weight'||dimension==='volume'?{...point,value:fromKg(point.value,unit)}:point),{
+          label,format:n=>format(dimension==='weight'||dimension==='volume'?inKg(n,unit):n),digits:dimension==='time'||dimension==='reps'?0:1})}`:
+        `<div class="lift-chart-empty">${ic('chart',25)}<p>${rows.length?'Sin datos para esta estadística en el periodo.':'Tu progreso aparecerá al guardar una sesión con este ejercicio.'}</p></div>`}
+      ${key==='oneRep'?'<small>Estimación con series normales de hasta 10 repeticiones.</small>':key==='volume'||key==='setVolume'?'<small>Volumen = peso × repeticiones de trabajo.</small>':''}
+    </section>
+    ${recordCards?`<section class="lift-card lift-personal"><div class="lift-heading"><h3>${ic('medal',19)} Récords personales</h3><small>Todo el historial</small></div>
+      <dl class="lift-record-grid">${recordCards}</dl></section>`:''}${goalCard}</div>`;
+}
+
+export function workoutPersonalRecords(state,workout){
+  const records=[];
+  const seen=new Set();
+  for(const item of workout.items||[]){
+    const tracking=trackingMode(item), mode=item.loadMode||'standard', variant=item.code+'|'+variantOf(tracking,mode);
+    if(seen.has(variant))continue;
+    seen.add(variant);
+    const rows=exerciseHistory(state,item.code,mode,tracking);
+    const current=rows.find(row=>row.id===workout.id);
+    const prior=rows.filter(row=>row.day<workout.day||row.day===workout.day&&row.id!==workout.id&&row.ended<workout.ended);
+    if(!current||!prior.length)continue;
+    const stats=sessionStats(current,tracking,mode), history=prior.map(row=>({...row,stats:sessionStats(row,tracking,mode)}));
+    for(const metric of statMetrics(tracking,mode,stats.load!=null||stats.volume!=null)){
+      const [key,label,dimension,lower]=metric, value=stats[key], previous=bestMetric(history,metric)?.stats[key];
+      if(value!=null&&previous!=null&&(lower?previous-value:value-previous)>1e-6&&
+        statFormat(value,dimension,state.settings.unit)!==statFormat(previous,dimension,state.settings.unit)){
+        records.push({name:item.definition?.name||item.code,label,value:statFormat(value,dimension,state.settings.unit)});
+        break;
+      }
+    }
+  }
+  return records;
 }

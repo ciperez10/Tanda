@@ -1,4 +1,5 @@
-import {dayNumber,fromKg,num,parseDay,plural,shortDate} from './model.js';
+import {fromKg,num,parseDay,plural,shortDate} from './model.js';
+import {progressChart} from './progress-chart.js';
 import {btn,calendarDate,esc,ib,ic} from './ui.js';
 
 export function weighings(state,start='',end='9999-12-31') {
@@ -36,24 +37,6 @@ export function progressPhotos(state) {
   return [...workouts,...weightPhotos].sort((a,b)=>b.day.localeCompare(a.day)||(b.ended??0)-(a.ended??0));
 }
 
-function chart(points,unit) {
-  if(points.length<2)return '';
-  const first=points[0], last=points.at(-1), days=dayNumber(last.day)-dayNumber(first.day)||1;
-  const weights=points.map(point=>fromKg(point.kg,unit));
-  const low=Math.min(...weights),high=Math.max(...weights), pad=Math.max((high-low)*.16,.5);
-  const x=day=>49+263*(dayNumber(day)-dayNumber(first.day))/days;
-  const y=weight=>14+82*(high+pad-weight)/(high-low+2*pad);
-  const guides=[high+pad,(high+low)/2,low-pad];
-  const polyline=points.map((point,i)=>`${x(point.day)},${y(weights[i])}`).join(' ');
-  return `<figure class="weight-chart">
-    <figcaption>Evolución del peso <span>${unit}</span></figcaption>
-    <svg viewBox="0 0 328 122" role="img" aria-label="${esc('Peso del '+shortDate(parseDay(first.day))+' al '+shortDate(parseDay(last.day))+'. '+weightChange(last.kg-first.kg,unit))}">
-    ${guides.map(guide=>`<line x1="45" x2="316" y1="${y(guide)}" y2="${y(guide)}"></line><text x="2" y="${y(guide)+4}">${num(guide,1)}</text>`).join('')}
-    <polyline points="${polyline}"></polyline>
-    ${points.map((point,i)=>`<circle cx="${x(point.day)}" cy="${y(weights[i])}" r="${i===points.length-1?4:2.5}"><title>${esc(shortDate(parseDay(point.day))+' · '+displayWeight(point.kg,unit))}</title></circle>`).join('')}
-    <text x="46" y="115">${shortDate(parseDay(first.day))}</text><text x="315" y="115" text-anchor="end">${shortDate(parseDay(last.day))}</text></svg></figure>`;
-}
-
 const weightDate=key=>shortDate(parseDay(key))+' '+parseDay(key).getFullYear();
 
 export function weightPhotoPair(state,start,end) {
@@ -82,33 +65,42 @@ export function weightComparison(state,selection) {
     </div></section>`;
 }
 
-export function weightTrend(state,{start,end,actionDay,today,limit=8}){
+export function weightTrend(state,{start,end,actionDay,limit=8}){
   const {points,latest,baseline,latestKnown,change}=weightOverview(state,start,end), unit=state.settings.unit;
   const earlier=points.slice(0,-1);
   const edit=Number.isFinite(state.weights?.[actionDay]);
-  const register=actionDay?btn('profile-measures',(edit?'Editar pesaje':'Registrar peso')+(actionDay===today?' de hoy':''),
-    edit?'edit':'plus','button primary',`data-day="${actionDay}"`):'';
-  const editLatest=latest&&latest.day!==actionDay?ib('profile-measures','edit','Editar el último pesaje',`data-day="${latest.day}"`):'';
-  const latestPhoto=latest?.photo?photoTile({id:latest.photo,day:latest.day,name:'pesaje'}):'';
+  const register=actionDay?btn('profile-measures',edit?'Editar pesaje':'Registrar peso',
+    edit?'edit':'plus','button primary small',`data-day="${actionDay}"`):'';
+  const editLatest=latestKnown&&latestKnown.day!==actionDay?ib('profile-measures','edit','Editar el último pesaje',`data-day="${latestKnown.day}"`):'';
   const pair=weightPhotoPair(state,start,end);
-  const compare=pair?btn('history-compare','Comparar fotos','photo','button',`data-before="${pair.before}" data-after="${pair.after}"`):'';
+  const inPeriod=weighings(state,start,end).filter(point=>point.photo);
+  const photos=pair?weighings(state).filter(point=>point.day===pair.before||point.day===pair.after):
+    inPeriod.slice(-1);
+  const photoCard=photos.length?`<section class="panel weight-photos"><div class="panel-title"><h3>${ic('photo',18)} Fotos de progreso</h3>
+    ${pair?btn('history-compare','Comparar','photo','button small',`data-before="${pair.before}" data-after="${pair.after}" aria-label="Comparar fotos"`):''}</div>
+    <div class="weight-photo-strip">${photos.map(point=>`<div>
+      ${photoTile({id:point.photo,day:point.day,name:'pesaje · '+displayWeight(point.kg,unit)},{gallery:true,label:false})}
+      <p><time datetime="${point.day}">${weightDate(point.day)}</time><strong>${displayWeight(point.kg,unit)}</strong></p></div>`).join('')}</div>
+    </section>`:'';
+  const graph=progressChart(points.map(point=>({day:point.day,value:fromKg(point.kg,unit)})),{
+    label:'Evolución de tu peso',format:value=>num(value,2)+' '+unit
+  });
   return `<div class="weight-trend">
     <section class="panel weight-overview" aria-labelledby="weight-latest-title">
-      <h2 id="weight-latest-title">${ic('target',19)} Último pesaje</h2>
+      <header class="weight-head"><h2 id="weight-latest-title">${ic('target',19)} Mi peso</h2>${register}</header>
       ${latestKnown?`<div class="weight-at-a-glance"><div>
         <p class="weight-reading"><strong>${num(fromKg(latestKnown.kg,unit),2)}</strong> <span>${unit}</span></p>
-        <time datetime="${latestKnown.day}">${weightDate(latestKnown.day)}</time></div>
-        ${latest?`<div class="weight-change"><strong>${weightChange(change,unit)}</strong>${baseline?`<small>Desde el ${weightDate(baseline.day)}</small>`:''}</div>`:''}
-      </div>`:''}
-      ${latest?'':'<p class="weight-empty">Sin pesajes en este periodo.</p>'}
-      ${register||editLatest||latestPhoto||compare?`<div class="weight-actions">${register}${editLatest}${latestPhoto}${compare}</div>`:''}
-      ${chart(points,unit)}
+        <time datetime="${latestKnown.day}">${weightDate(latestKnown.day)}</time></div>${editLatest}</div>`:''}
+      ${latest&&baseline?`<div class="weight-change">${ic(change===0?'minus':change<0?'down':'up',16)}<div><strong>${weightChange(change,unit)}</strong><small>Desde el ${weightDate(baseline.day)}</small></div></div>`:''}
+      ${graph?`<div class="weight-curve"><h3>Evolución</h3>${graph}</div>`:
+        `<p class="weight-empty">${latestKnown?'Sin pesajes en este periodo.':'Registra tu primer pesaje para ver tu progreso.'}</p>`}
     </section>
+    ${photoCard}
     ${earlier.length?`<section class="panel weight-log"><div class="panel-title"><h3>Pesajes anteriores</h3><span>${earlier.length} ${plural(earlier.length,'registro','registros')}</span></div>
       ${earlier.slice(-limit).reverse().map(point=>`<div class="weight-log-row">
         ${point.photo?photoTile({id:point.photo,day:point.day,name:'pesaje'}):''}
         <button type="button" class="weight-log-reading" data-act="profile-measures" data-day="${point.day}" aria-label="${esc('Editar pesaje del '+calendarDate(parseDay(point.day),true))}">
-        <span><strong>${displayWeight(point.kg,unit)}</strong><small>${esc(calendarDate(parseDay(point.day),true))}</small></span>${ic('edit',16)}</button>
+        <span><small>${esc(calendarDate(parseDay(point.day),true))}</small><strong>${displayWeight(point.kg,unit)}</strong></span>${ic('edit',16)}</button>
       </div>`).join('')}${earlier.length>limit?btn('history-weight-more','Mostrar más pesajes','plus','button wide'):''}</section>`:''}
     </div>`;
 }

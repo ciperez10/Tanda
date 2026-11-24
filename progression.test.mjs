@@ -146,6 +146,39 @@ test('modo de carga, inventario y avances por sesión',async()=>{
   assert.equal(nextLoad(30,s.strengthTraining.goblet,false,'assist'),32);
 });
 
+test('las estadísticas separan periodos y distinguen el trabajo registrado de los calentamientos',async()=>{
+  const {exerciseProgress,workoutPersonalRecords}=await import('./dist/trends.js');
+  const session=(id,day,rows,mode='pair')=>({id,day,ended:Date.parse(day),items:[{code:'goblet',loadMode:mode,sets:rows}]});
+  const old=session('a','2026-10-01',[set(25,8),set(150,5,'warm')]);
+  const newer=session('b','2026-11-20',[set(24,8),set(24,10)]);
+  const newest=session('c','2026-11-24',[set(26,8),set(26,10),set(300,5,'warm')]);
+  const assisted=session('assisted','2026-11-21',[set(80,20)],'assist');
+  const state={history:[newest,assisted,newer,old],settings:{unit:'kg'},strengthTraining:{goblet:{loadMode:'pair'}}};
+  const month=exerciseProgress(state,'goblet',{today:'2026-11-24',period:'month',metric:'volume'});
+  assert.match(month,/lift-number">936 kg·rep\./);
+  assert.match(month,/\+72 kg·rep\./);
+  assert.match(month,/Máximo de 1 rep\. estimado/);
+  assert.doesNotMatch(month,/300 kg|150 kg|80 kg/);
+  const weekHistory=exerciseProgress(state,'goblet',{today:'2026-11-24',tab:'history',period:'week'});
+  assert.match(weekHistory,/data-id="c"/);
+  assert.match(weekHistory,/data-id="b"/);
+  assert.doesNotMatch(weekHistory,/data-id="a"/);
+  assert.deepEqual(workoutPersonalRecords(state,newest),[{name:'goblet',label:'Mayor peso',value:'26 kg'}]);
+  assert.deepEqual(workoutPersonalRecords(state,old),[]);
+});
+
+test('los ejercicios por tiempo muestran su récord sin estimar fuerza',async()=>{
+  const {exerciseProgress,workoutPersonalRecords}=await import('./dist/trends.js');
+  const session=(id,day,seconds)=>({id,day,ended:Date.parse(day),items:[{code:'plank',tracking:'time',sets:[{done:true,recordedSeconds:seconds}]}]});
+  const old=session('a','2026-11-17',30), latest=session('b','2026-11-24',45);
+  const state={history:[latest,old],settings:{unit:'lbs'}};
+  const html=exerciseProgress(state,'plank',{today:'2026-11-24',period:'all'});
+  assert.match(html,/Serie más larga/);
+  assert.match(html,/lift-number">00:45/);
+  assert.doesNotMatch(html,/Máximo de 1 rep/);
+  assert.deepEqual(workoutPersonalRecords(state,latest),[{name:'plank',label:'Serie más larga',value:'00:45'}]);
+});
+
 test('descanso de superserie: compara únicamente el mismo ejercicio y respeta datos antiguos',async()=>{
   const {restContext,measuredRest}=await import('./dist/trends.js');
   const {cleanPlan}=await import('./dist/model.js');

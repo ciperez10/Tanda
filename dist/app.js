@@ -5,8 +5,7 @@ import { planFor, sheetContent } from './dialogs.js';
 import { offlineText, page } from './views.js';
 import { readRoutineEditor, routineSnapshot, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
 
-import {loadModes} from './loads.js';
-import {exerciseProgress} from './trends.js';
+import {workoutPersonalRecords} from './trends.js';
 import {exerciseRecommendation,useForToday,recordReserve,undoReserve} from './progression.js';
 import {cleanPlan,weightText,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
@@ -50,14 +49,14 @@ const backups = createBackups({
     try {channel?.postMessage('changed');} catch {}
   }
 });
-function toast(message) {
+function toast(message,kind='') {
   if (sheet.open) {
     let note=sheet.querySelector('.sheet-notice');
     if (!note) { note=document.createElement('p'); note.className='sheet-notice'; note.setAttribute('role','status'); sheet.append(note); }
     note.textContent=message; note.scrollIntoView({block:'nearest'}); return;
   }
   const node = document.getElementById('toast');
-  node.textContent = message; node.classList.add('visible');
+  node.textContent = message; node.classList.add('visible');node.classList.toggle('record-toast',kind==='record');
   clearTimeout(toastTimer); toastTimer = setTimeout(() => node.classList.remove('visible'), 3000);
 }
 function saveError(err) {
@@ -89,7 +88,8 @@ function moveTo(route, replace = false) {
   app.querySelector('h1[tabindex="-1"]')?.focus({preventScroll:true});
 }
 function focusSessionControl() {
-  app.querySelector('#session-dock .session-dock-body:not([hidden]) .primary')?.focus({preventScroll:true});
+  const control=app.querySelector('#session-dock .session-dock-body:not([hidden]) .primary');
+  (control?.querySelector('input')||control)?.focus({preventScroll:true});
 }
 function tick() {
   const a=state?.active, now=Date.now();
@@ -151,6 +151,10 @@ function repaintSheet() {
   if(blockForm)updateBlockEditor(blockForm);
   const recordForm=sheet.querySelector('#record-editor');
   if(recordForm)updateRecordTimePreview(recordForm,recordedWorkout(state,modal.id),modal);
+  if(modal.catalogFilters){
+    for(const [id,value] of Object.entries(modal.catalogFilters))sheet.querySelector('#'+id).value=value;
+    filterCatalog(sheet);
+  }
   respectHaptics(sheet);
   attachPhotos().catch(()=>toast('No se pudo abrir la foto de progreso.'));
 }
@@ -230,8 +234,10 @@ function notifyFlash(id) {
 function respectHaptics(root){
   if(state.settings.haptics===false)for(const input of root.querySelectorAll('input[switch]'))input.removeAttribute('switch');
 }
-function pulse(){
-  if(state.settings.haptics!==false && typeof navigator.vibrate==='function')navigator.vibrate(18);
+function pulse(kind='tap'){
+  if(state.settings.haptics!==false&&typeof navigator.vibrate==='function'){
+    navigator.vibrate(kind==='record'?[20,36,32]:kind==='success'?28:15);
+  }
 }
 async function checkHabit(input) {
   const id=input.dataset.habitCheck, key=input.dataset.day, wanted=input.checked;
@@ -457,13 +463,29 @@ async function handle(button) {
     case 'check-version': await checkVersion(); return;
     case 'retry-offline': closeSheet(); await prepareOffline(); return;
     case 'exercise-progress': {
-      const code=button.dataset.code,goal=state.strengthGoals?.[code],unit=state.active?.items.find(x=>x.code===code)?.unit||state.settings.unit;
-      const pref=state.strengthTraining?.[code]||{};
-      const routineItem=state.routine?.items.find(x=>x.code===code);
-      featureAPI.open('Progreso · '+(CATALOG[code]?.name||'Ejercicio'),exerciseProgress(state,code)+`<details class="credits" ${button.dataset.equipment?'open':''}><summary>Objetivo y equipo</summary><form><label class="form-line">Objetivo<select name="focus">${[['general','Condición general'],['strength','Fuerza'],['muscle','Ganar músculo']].map(([key,label])=>`<option value="${key}" ${(pref.focus||'general')===key?'selected':''}>${label}</option>`).join('')}</select></label>
-      <label class="form-line">Qué peso anotas<select name="loadMode" ${state.active?.items.some(x=>x.code===code && x.sets.some(t=>t.done))?'disabled':''}>${Object.entries(loadModes).map(([key,label])=>`<option value="${key}" ${(pref.loadMode||'standard')===key?'selected':''}>${label}</option>`).join('')}</select></label><label class="field-label">Pesos disponibles (${unit})<input name="loads" value="${(pref.loads||[]).map(v=>weightText(v,unit)).join('; ')}" placeholder="10; 12,5; 15"><small>Puedes cambiar el tipo antes de marcar la primera serie. Al cambiar el tipo se reinicia la meta de carga. Separa los pesos con punto y coma. La lista tiene prioridad sobre el incremento.</small></label><label class="form-line">Incremento disponible (${unit})<input name="increment" type="number" step="any" min="0.01" value="${weightText(pref.incrementKg,unit)}" placeholder="Opcional"></label>
-      <label class="form-line">Carga objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" placeholder="Opcional"></label><label class="form-line">Repeticiones objetivo<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" placeholder="Opcional"></label><button type="button" class="button wide" data-act="strength-save" data-code="${esc(code)}" data-unit="${unit}">Guardar preferencias</button></form></details>${routineItem?`<button class="button wide" data-act="preview" data-id="${esc(routineItem.id)}">Ver ejercicio en mi rutina</button>`:''}`);return;
+      const {code,tracking,loadMode,unit,equipment}=button.dataset;
+      if(!code)return;
+      const returnTo=modal?.kind==='custom'&&modal.title==='Mis ejercicios'?{...modal,
+        catalogFilters:Object.fromEntries(['catalog-search','catalog-muscle','catalog-gear'].map(id=>[id,sheet.querySelector('#'+id)?.value||'']))}:undefined;
+      openSheet({kind:'exercise-stats',code,tab:'summary',period:'month',today:dayKey(new Date()),tracking,loadMode,unit,equipment,returnTo});
+      return;
     }
+    case 'exercise-stats-tab':
+      if(modal?.kind==='exercise-stats'&&['summary','history','guide'].includes(value)){
+        modal.tab=value;
+        repaintSheet();
+        sheet.scrollTop=0;
+        sheet.querySelector('.lift-tabs .on')?.focus({preventScroll:true});
+      }
+      return;
+    case 'exercise-history-more':
+      if(modal?.kind==='exercise-stats'){
+        modal.limit=(modal.limit||8)+8;
+        const scroll=sheet.scrollTop;
+        repaintSheet();sheet.scrollTop=scroll;
+        (sheet.querySelector('[data-act="exercise-history-more"]')||sheet.querySelector('.lift-session:last-of-type summary'))?.focus({preventScroll:true});
+      }
+      return;
     case 'strength-save': {
       if(!button.form.reportValidity())return;
       const {code,unit}=button.dataset, fields=button.form.elements;
@@ -480,7 +502,11 @@ async function handle(button) {
         for(const x of s.active?.items||[])if(x.code===code && !x.sets.some(t=>t.done))x.loadMode=loadMode;
         if(goal)(s.strengthGoals??={})[code]=goal;else if(s.strengthGoals)delete s.strengthGoals[code];
       });
-      await handle({dataset:{act:'exercise-progress',code}});return;
+      if(modal?.kind==='exercise-stats'&&modal.code===code){
+        modal.equipment=true;delete modal.variant;
+        repaintSheet();toast('Preferencias guardadas.');
+      }
+      return;
     }
     case 'use-for-today': {
       let count=0;
@@ -728,21 +754,27 @@ async function handle(button) {
       render();focusSessionControl();return;
     case 'complete-series':
     case 'toggle-set': {
-      let issue='', prev=state.active?.selected;
+      let issue='', updated=false, marked=false;
+      const prev=state.active?.selected;
       const wanted=act==='complete-series'||button.checked;
       await editRow(id,set,(a,x,t)=>{
         if(t.done===wanted)return;
         const running=runningSeries(a);
         if(wanted && running && running.set!==t) { issue='Termina o cancela la serie que está en curso.'; return; }
         if(act==='complete-series'&&hasBlocks(t)){
-          if(!completeBlock(a,x,t,Number(button.dataset.block)))issue='Revisa la carga y el bloque en curso.';
+          updated=completeBlock(a,x,t,Number(button.dataset.block));
+          if(!updated)issue='Revisa la carga y el bloque en curso.';
+          marked=t.done;
           return;
         }
         if(wanted&&t.blockRun){issue='Completa los bloques con el botón inferior.';return;}
-        if(!toggleSet(a,x,t)){
+        updated=toggleSet(a,x,t);
+        if(!updated){
           issue=trackingMode(x)==='time'?'Inicia el cronómetro antes de completar la serie.':'Revisa la carga y las repeticiones de la serie.';
         } else if(!t.done)undoReserve(a,x,t);
+        else marked=true;
       });
+      if(updated){if(marked)notifyFlash(set);pulse(marked?'success':'tap');}
       if(state.active?.selected!==prev)ui.frame=1; render();
       if(issue)toast(issue);
       else if(act==='complete-series')focusSessionControl();
@@ -829,7 +861,16 @@ async function handle(button) {
       await edits;
       const a=state.active;if(!a)return;
       await change(s=>finishSession(s,a.id));
-      if(state.history.some(w=>w.id===a.id)){moveTo('registro/'+a.id,true);pulse();toast('Entrenamiento guardado en este dispositivo.');}return;
+      const saved=state.history.find(w=>w.id===a.id);
+      if(saved){
+        const records=workoutPersonalRecords(state,saved);
+        moveTo('registro/'+a.id,true);
+        pulse(records.length?'record':'success');
+        if(records.length===1)toast('Récord personal · '+records[0].name+' · '+records[0].value,'record');
+        else if(records.length>1)toast('Récords personales en '+records.length+' ejercicios.','record');
+        else toast('Entrenamiento guardado en este dispositivo.');
+      }
+      return;
     }
     case 'discard': {
       if (id && state.active?.id === id) confirmDiscard(id);
@@ -921,6 +962,15 @@ document.addEventListener('input',e=>{
 });
 document.addEventListener('change',e=>{
   const n=e.target;
+  if(/^lift-(?:metric|period|variant)$/.test(n.dataset.field||'')&&modal?.kind==='exercise-stats'){
+    const field=n.dataset.field;
+    modal[field.slice(5)]=n.value;
+    if(field!=='lift-metric')modal.limit=8;
+    const scroll=sheet.scrollTop;
+    repaintSheet();sheet.scrollTop=scroll;
+    sheet.querySelector(`[data-field="${field}"]`)?.focus({preventScroll:true});
+    return;
+  }
   if(n.name==='group-item'&&modal?.kind==='group'){
     sheet.querySelector('[data-act="apply-group"]').disabled=sheet.querySelectorAll('[name="group-item"]:checked').length<2;
     return;
@@ -966,7 +1016,10 @@ document.addEventListener('change',e=>{
   if(n.id==='catalog-muscle'||n.id==='catalog-gear'){filterCatalog(sheet);return;}
   if(n.name==='tracking' && n.form?.classList.contains('routine-exercise-editor')){updateRoutineFields(n.form);return;}
   if(n.name==='loadMode' && n.form){n.form.elements.load.value='';n.form.elements.reps.value='';n.form.elements.loads.value='';n.form.elements.increment.value='';return;}
-  if(n.matches('.touch-toggle input[data-act]')){pulse();handle(n).catch(err=>{saveError(err);render();});return;}
+  if(n.matches('.touch-toggle input[data-act]')){
+    if(!['toggle-set','complete-series'].includes(n.dataset.act))pulse();
+    handle(n).catch(err=>{saveError(err);render();});return;
+  }
   if(n.matches('[data-habit-check]')){checkHabit(n).catch(err=>{saveError(err);render();if(modal)repaintSheet();});return;}
   if(n.dataset.field==='photo'){
     photoJob=storeFile(n).catch(saveError).finally(()=>{photoJob=null;});return;

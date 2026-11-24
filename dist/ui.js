@@ -27,6 +27,7 @@ const paths = {
   search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
   edit:'<path d="m5 15 11.7-11.7 4 4L9 19l-5 1zM15 5l4 4"/>',
   camera:'<path d="M3 8h4l2-3h6l2 3h4v12H3z"/><circle cx="12" cy="13" r="3.2"/>',
+  chart:'<path d="M3 3v17h18M7 15l4-4 4 2 5-6"/><circle cx="20" cy="7" r="1"/>',
   medal:'<circle cx="12" cy="9" r="6"/><path d="m8 14-1 8 5-3 5 3-1-8"/>',
   save:'<path d="M4 3h13l3 3v15H4zM8 3v6h7V3M8 21v-6h8v6"/>',
   cloud:'<path d="M7 18a4.5 4.5 0 1 1 .5-9 5.5 5.5 0 0 1 10.4 1.1A4 4 0 0 1 18 18Z"/>',
@@ -44,7 +45,7 @@ export const btn = (action, label, icon = '', cls = 'button', attrs = '') => `<b
 export const ib = (action, icon, label, attrs = '') => `<button type="button" class="icon-btn" data-act="${action}" aria-label="${esc(label)}" title="${esc(label)}" ${attrs}>${ic(icon)}</button>`;
 export const photo = (code, n = 1) => `./assets/exercises/${Object.hasOwn(openExercises,code)?'open/':''}${code}-${n===1 && illustrated.has(code)?'ai':n}.webp`;
 export const thumb = (code, alt = '') => `<img class="thumb" src="${photo(code)}" alt="${esc(alt)}" loading="lazy" decoding="async">`;
-export const touchToggle=(attrs,checked,label,icon,cls)=>`<label class="touch-toggle ${cls}"><input type="checkbox" switch ${attrs} ${checked?'checked':''} aria-label="${esc(label)}"><span aria-hidden="true">${ic(icon)}${cls==='day-check'?' '+esc(label):''}</span></label>`;
+export const touchToggle=(attrs,checked,label,icon,cls,caption=cls==='day-check')=>`<label class="touch-toggle ${cls}"><input type="checkbox" switch ${attrs} ${checked?'checked':''} aria-label="${esc(label)}"><span aria-hidden="true">${ic(icon)}${caption?' '+esc(label):''}</span></label>`;
 export const cap = s => s.charAt(0).toLocaleUpperCase('es') + s.slice(1);
 const shortCalendar = new Intl.DateTimeFormat('es-DO',{weekday:'long',day:'numeric',month:'long'});
 const fullCalendar = new Intl.DateTimeFormat('es-DO',{dateStyle:'full'});
