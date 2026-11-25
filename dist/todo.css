@@ -139,7 +139,6 @@
 }
 .todo-list-entry[aria-pressed="true"] { border-color: #8c5b49; background: var(--accent-surface); }
 .todo-list-entry > span:nth-child(2) { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.todo-list-entry small { display: block; color: var(--muted); }
 .todo-list-entry b { color: var(--muted); font-size: .875rem; }
 .todo-list-mark { display: grid; place-items: center; flex: none; width: 31px; height: 31px; border-radius: 8px; background: var(--raised); color: var(--list-color); }
 .todo-capture-link { justify-self: start; }

@@ -149,7 +149,7 @@ export function habitsPage(state, ui) {
    ${visible.map(h=>habitCard(h,state.history,key,ui.flash)).join('') || '<div class="empty compact">No hay hábitos programados para este día.</div>'}</div>
    ${oldTasks.length ? `<details class="past-tasks"><summary>Tareas terminadas (${oldTasks.length})</summary>${oldTasks.map(h=>habitCard(h,state.history,h.days.find(d=>d>=h.start && d<=key),ui.flash)).join('')}</details>` : ''}</section></div>`;
 }
-export function habitDetail(h, state, key, flash) {
+export function habitDetail(h, state, key, flash, fromTasks=false) {
   const m = markedDays(h,state.history), logged=m.has(key), ok=succeeded(h,m,key), st=habitStreak(h,m,key);
   const act = actionLabel(h,logged);
   const expl = h.id==='gym' ? 'La racha admite hasta dos días de descanso entre entrenamientos.' : typeHelp[h.type];
@@ -160,7 +160,8 @@ export function habitDetail(h, state, key, flash) {
     ${flash===h.id ? '<div class="confetti" aria-hidden="true">'+Array.from({length:12},(_,i)=>`<i style="--i:${i}"></i>`).join('')+'</div>':''}</div>
     <b class="goal-count">${esc(h.type==='track' ? (logged?'Día registrado':'Sin registro') : goalCount(h,m,key) || (logged && h.type==='bad' ? 'Incidencia registrada' : ok ? 'Día logrado' : 'Pendiente'))}</b>
     <div class="habit-stats"><span>Racha <b>${st.current} ${plural(st.current,'día','días')}</b></span><span>Mejor racha <b>${st.best} ${plural(st.best,'día','días')}</b></span></div>
-    ${hSwitch(h,key,logged,act,ic(logged?'undo':'check')+' '+esc(act),'habit-complete')}<small class="detail-help">${esc(expl)}</small></div>`;
+    ${hSwitch(h,key,logged,act,ic(logged?'undo':'check')+' '+esc(act),'habit-complete')}<small class="detail-help">${esc(expl)}</small>
+    ${fromTasks&&h.type==='task'?btn('todo-delete','Eliminar tarea','trash','button small text-danger wide',`data-id="${esc(h.id)}" data-source="habit"`):''}</div>`;
 }
 export function newHabit(key) {
   return {id:'',name:'', description:'',type:'good',view:'simple',color:'aqua',icon:'💧',start:key,days:[],rules:[{from:key,mode:'daily'}]};

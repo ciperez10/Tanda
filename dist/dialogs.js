@@ -125,7 +125,7 @@ export function sheetContent(s,d,ui) {
       ${s.active?btn('discard','Cancelar entrenamiento','close','text-danger wide',`data-id="${esc(s.active.id)}"`):''}`;
     case 'confirm':
       return sheetHeader(d.title)+`<p class="sheet-help">${esc(d.message)}</p><div class="confirm-actions">${btn('close',esc(d.backLabel || 'Cancelar'),'','button')}${btn('confirm',esc(d.label),'','button danger')}</div>`;
-    case 'habit-detail': return h?habitDetail(h,s,d.day,ui.flash):'';
+    case 'habit-detail': return h?habitDetail(h,s,d.day,ui.flash,d.fromTasks):'';
     case 'habit-editor': return sheetHeader(h?'Editar hábito':'Crear hábito')+habitEditor(h||newHabit(d.day),d.day);
     default: return '';
   }

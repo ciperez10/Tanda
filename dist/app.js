@@ -11,7 +11,7 @@ import {cleanPlan,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
 import {todoAction,todoInput,toggleTodoSubtask} from './todo-actions.js';
 import {tickTodoReminders} from './todo-device.js';
-import {todoPreferences} from './todo-model.js';
+import {deleteTodo,todoPreferences} from './todo-model.js';
 import { cardioAction } from './cardio.js';
 import { exerciseAction, filterCatalog } from './exercises.js';
 import { profileAction } from './profile.js';
@@ -511,7 +511,7 @@ async function saveRecordEditor(form){
     redrawDone();toast('Entrenamiento actualizado.');
   }finally{submit.disabled=false;}
 }
-const featureAPI = {get state(){return state;},get route(){return path()[0];},ui,change,render,pulse,close:closeSheet,toast,open:(title,html)=>openSheet({kind:'custom',title,html})};
+const featureAPI = {get state(){return state;},get route(){return path()[0];},ui,change,render,pulse,close:closeSheet,toast,confirm,open:(title,html)=>openSheet({kind:'custom',title,html})};
 function handleFood(act,button) {
   const dayInView=button.closest?.('.comida-page')?.querySelector('.fd-date.selected')?.dataset.day;
   const key=(button.closest?.('#sheet')?modal?.foodDay:dayInView) || ui.foodDay || dayKey(new Date());
@@ -1144,10 +1144,10 @@ async function handle(button) {
     case 'record': moveTo('registro/'+id);return;
     case 'habit-new': openSheet({kind:'habit-editor',day:ui.day});return;
     case 'habit-edit': openSheet({kind:'habit-editor',id,day:day||ui.day});return;
-    case 'habit-detail': openSheet({kind:'habit-detail',id,day:day||ui.day});return;
+    case 'habit-detail': openSheet({kind:'habit-detail',id,day:day||ui.day,fromTasks:path()[0]==='pendientes'});return;
     case 'habit-remove':
       confirm('Eliminar hábito','Se eliminará este hábito y su registro de días.','Eliminar hábito',async()=>{
-        await change(s=>{if(id!=='gym')s.habits=s.habits.filter(h=>h.id!==id);});render();
+        await change(s=>{if(id!=='gym'&&!deleteTodo(s,id,'habit'))s.habits=s.habits.filter(h=>h.id!==id);});render();
       });return;
   }
 }

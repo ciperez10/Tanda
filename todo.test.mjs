@@ -4,9 +4,9 @@ import {backupFormat} from './dist/backup-format.js';
 import {captureBackup,exportBackup,importBackup} from './dist/backup-files.js';
 import {reconcileBackups} from './dist/backup-merge.js';
 import {initialState} from './dist/model.js';
-import {activeTodo,addTodo,carryTodoProgress,editTodos,matchesTodo,moveTodo,parseTodoBatch,parseTodoText,rowsForTodos,safeTaskLink,scheduledTodo,setTodoStatus,setTodoStep,sortTodos,todoCalendarFile,todoRow,todosOn} from './dist/todo-model.js';
+import {activeTodo,addTodo,carryTodoProgress,deleteTodo,deleteTodoList,editTodos,matchesTodo,moveTodo,parseTodoBatch,parseTodoText,rowsForTodos,safeTaskLink,scheduledTodo,setTodoStatus,setTodoStep,sortTodos,todoCalendarFile,todoRow,todosOn} from './dist/todo-model.js';
 import {dueTodoReminders} from './dist/todo-device.js';
-import {allTodoTasks,todoEditor,todoPage} from './dist/todo-view.js';
+import {allTodoTasks,todoEditor,todoListEditor,todoPage} from './dist/todo-view.js';
 import {navigateCalendar} from './dist/week-calendar.js';
 
 const today='2026-11-24', tomorrow='2026-11-25';
@@ -87,6 +87,70 @@ test('reprogramar una tarea transfiere el avance en curso y conserva las fechas 
   assert.deepEqual(activeTodo(task,today).progress.checked,{a:true,b:true});
 });
 
+test('eliminar una lista mueve sus tareas a Bandeja y conserva su avance',()=>{
+  const state=initialState(), db=editTodos(state);
+  const list=db.lists.find(list=>list.id==='work');
+  list.archived=true;
+  addTodo(db,{title:'Tarea guardada',listId:list.id,due:today,repeat:'daily',archived:true,steps:[{id:'step',title:'Consultar'}]},'old');
+  const task=db.tasks[0];
+  setTodoStep(task,today,'step',true);
+  const before=structuredClone(task);
+  assert.match(todoEditor(task,todoRow(task,today),db),/Eliminar tarea/);
+  assert.match(todoListEditor(list),/Eliminar lista/);
+  assert.match(todoPage(state,{todoScope:'all'}),/Tarea guardada/);
+  assert.doesNotMatch(todoPage(state,{todoScope:'all'}),/Archivadas/);
+  assert.equal(deleteTodoList(state,list.id),true);
+  assert.equal(deleteTodoList(state,list.id),false);
+  assert.deepEqual(db.deletedLists,[list.id]);
+  assert.deepEqual(db.tasks,[{...before,listId:null}]);
+  assert.equal(rowsForTodos(db.tasks,{scope:'inbox',day:today,today})[0].task.id,task.id);
+});
+
+test('una lista eliminada no reaparece al sincronizar tareas desde un equipo sin copia común',()=>{
+  const device=initialState(), account=structuredClone(device);
+  deleteTodoList(device,'work');
+  const db=editTodos(account);
+  addTodo(db,{title:'Creada sin conexión',listId:'work',due:tomorrow,priority:1},'unsynced');
+  const version=journal=>({format:backupFormat,journal,files:[]});
+  const {snapshot,conflicts}=reconcileBackups(null,version(device),version(account));
+  assert.deepEqual(conflicts,[]);
+  assert.ok(!snapshot.journal.todos.lists.some(list=>list.id==='work'));
+  assert.deepEqual(snapshot.journal.todos.deletedLists,['work']);
+  assert.deepEqual(snapshot.journal.todos.tasks,[{...db.tasks[0],listId:null}]);
+  const left=structuredClone(account), right=structuredClone(account);
+  deleteTodoList(left,'work');
+  right.todos.tasks[0].listId='personal';
+  const moved=reconcileBackups(version(account),version(left),version(right));
+  assert.deepEqual(moved.conflicts,[]);
+  assert.equal(moved.snapshot.journal.todos.tasks[0].listId,'personal');
+});
+
+test('borrar tareas se sincroniza frente a ediciones antiguas y conserva adjuntos compartidos',async()=>{
+  const initial=initialState(), db=editTodos(initial);
+  initial.habits.push({id:'old-task',name:'Tarea de Hábitos',type:'task',start:today,days:[today]});
+  initial.weightPhotos={[today]:'shared-photo'};
+  addTodo(db,{title:'Borrar',attachments:[{id:'task-photo',name:'foto.jpg'},{id:'shared-photo',name:'otra.jpg'}]},'to-delete');
+  addTodo(db,{title:'Conservar'},'keep');
+  const bytes=new Uint8Array([255,216,255,217]).buffer;
+  const {snapshot:base,chunks}=await captureBackup({journal:initial,files:[['task-photo',bytes],['shared-photo',bytes]]});
+  const device=structuredClone(base), account=structuredClone(base);
+  assert.equal(deleteTodo(device.journal,'to-delete').title,'Borrar');
+  assert.equal(deleteTodo(device.journal,'old-task','habit').name,'Tarea de Hábitos');
+  account.journal.todos.tasks[0].notes='Cambio sin conexión';
+  account.journal.habits.at(-1).days.push(tomorrow);
+  const {snapshot,conflicts}=reconcileBackups(base,device,account);
+  assert.deepEqual(conflicts,[]);
+  assert.deepEqual(snapshot.journal.todos.tasks.map(task=>task.id),['keep']);
+  assert.deepEqual(snapshot.journal.todos.deletedTasks,['old-task','to-delete']);
+  assert.ok(snapshot.journal.habits.every(habit=>habit.id!=='old-task'));
+  assert.deepEqual(snapshot.files.map(file=>file.id),['shared-photo']);
+  const restored=await importBackup(exportBackup({snapshot,chunks}));
+  assert.deepEqual(restored.journal,snapshot.journal);
+  const recovered=reconcileBackups(snapshot,snapshot,base).snapshot;
+  assert.deepEqual(recovered.journal.todos.tasks.map(task=>task.id),['to-delete','keep']);
+  assert.equal(recovered.journal.todos.deletedTasks,undefined);
+});
+
 test('la agenda salta fines de semana, ajusta fin de mes y navega en la vista mensual',()=>{
   assert.equal(scheduledTodo({due:'2026-01-31',repeat:'monthly'},'2026-02-01'),'2026-02-28');
   assert.equal(scheduledTodo({due:'2026-01-31',repeat:'monthly'},'2026-03-01',-1),'2026-02-28');
@@ -123,6 +187,9 @@ test('el calendario exporta recordatorios recurrentes y conserva la hora local',
   const state=initialState();editTodos(state).tasks.push({...task,log:{}});
   assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:10:00')).length,0);
   assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:16:00')).length,1);
+  state.todos.tasks[0].archived=true;
+  assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:16:00')).length,0);
+  delete state.todos.tasks[0].archived;
   setTodoStatus(state.todos.tasks[0],'2026-02-28','done','2026-02-28');
   assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:16:00')).length,0);
 });

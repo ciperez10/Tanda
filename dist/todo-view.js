@@ -6,7 +6,7 @@ import {activeTodo,listIcons,listsInOrder,matchesTodo,preferences,priorities,rem
 
 const monthFormat=new Intl.DateTimeFormat('es-DO',{month:'long',year:'numeric'});
 const dateFormat=new Intl.DateTimeFormat('es-DO',{weekday:'long',day:'numeric',month:'short'});
-export const scopes={day:'Hoy',next:'Próximas',inbox:'Bandeja',all:'Todas',archive:'Archivadas'};
+export const scopes={day:'Hoy',next:'Próximas',inbox:'Bandeja',all:'Todas'};
 const listColor = list => Object.hasOwn(colors,list?.color)?colors[list.color]:'var(--muted)';
 
 export function listMark(list) {
@@ -57,7 +57,7 @@ export function taskRow(row,lists,today) {
   const meta=rowMeta(row,lists,today);
   const priority=task.priority??0;
   const title=esc(task.title), label=esc((done?'Reabrir ':'Completar ')+task.title);
-  const cannotComplete=task.archived||task.source==='habit'&&row.due>today&&!done;
+  const cannotComplete=task.source==='habit'&&row.due>today&&!done;
   const edit=task.source==='habit'?`data-act="habit-detail" data-id="${esc(task.id)}" data-day="${esc(row.progress.completedOn??(row.due>today?row.due:today))}"`:
     `data-act="todo-edit" ${attrs}`;
   return `<article class="todo-row ${done?'is-done':''} ${status==='doing'?'is-doing':''}" data-task-id="${esc(task.id)}">
@@ -135,7 +135,7 @@ export function todoPage(state,ui) {
     return {recorded:count>0,tone:!open&&done?'green':'',label:count?count+' '+plural(count,'tarea','tareas'):''};
   }});
   const heading=pageHeading('Pendientes',{actions:ib('todo-search','search','Buscar tareas')+ib('todo-display','sliders','Vista y filtros')});
-  const navigation=`<div class="segmented todo-scopes" role="group" aria-label="Ver tareas">${Object.entries(scopes).filter(([id])=>id!=='archive'||scope===id)
+  const navigation=`<div class="segmented todo-scopes" role="group" aria-label="Ver tareas">${Object.entries(scopes)
     .map(([id,label])=>btn('todo-scope',id==='day'&&dates.key!==dates.today?'Día':label,'',scope===id?'on':'',
       `data-value="${id}" aria-pressed="${scope===id}"${id==='inbox'?' aria-label="Bandeja de entrada"':''}`)).join('')}</div>`;
   const open=rows.filter(row=>row.status!=='done'), done=rows.filter(row=>row.status==='done'), count=open.length;
@@ -143,12 +143,12 @@ export function todoPage(state,ui) {
   const filtered=Boolean(ui.todoPerson||ui.todoTag||ui.todoPriority!=null);
   const summary=`<section class="panel todo-summary"><div class="todo-summary-head"><div><h2>${esc(title)}</h2>
     <p>${count} ${plural(count,'pendiente','pendientes')}${done.length?` <i></i> ${done.length} ${plural(done.length,'hecha','hechas')}`:''}</p></div>
-    ${scope==='archive'?'':btn('todo-new','Añadir','plus','button primary')}</div>
+    ${btn('todo-new','Añadir','plus','button primary')}</div>
     ${rows.length&&scope==='day'?`<progress max="${rows.length}" value="${done.length}" aria-label="Progreso del día"></progress>`:''}</section>`;
   const toolbar=`<div class="todo-toolbar">${btn('todo-lists',esc(list?.name??'Listas'),'folder','button small'+(list?' todo-filter-active':''))}
     ${btn('todo-star-filter','Destacadas','star','button small'+(ui.todoStarred?' todo-filter-active':''),`aria-pressed="${!!ui.todoStarred}"`)}
     ${filtered?btn('todo-display','Filtros','sliders','button small todo-filter-active'):''}</div>`;
-  const blank=scope==='day'?'Sin tareas para este día':scope==='next'?'Sin próximas tareas':scope==='archive'?'Archivo vacío':'Sin tareas en esta vista';
+  const blank=scope==='day'?'Sin tareas para este día':scope==='next'?'Sin próximas tareas':'Sin tareas en esta vista';
   let contents;
   if(prefs.format==='board'&&rows.length)contents=board(ctx);
   else{
@@ -170,7 +170,7 @@ export function todoEditor(task,row,db,{date,list}={}) {
   const id=task?.id??'', t=task??{}, attrs=row?rowAttrs(row):'';
   const status=row?.status??'todo', repeat=t.repeat??'none', attachments=t.attachments??[];
   const steps=t.steps??[];
-  const options=listsInOrder(db).filter(list=>!list.archived||list.id===t.listId);
+  const options=listsInOrder(db);
   const selectedList=task?t.listId:list;
   const listField=`<label class="field-label">Lista<select name="listId">${option('','Sin lista',selectedList)}${options.map(item=>option(item.id,item.name,selectedList)).join('')}</select></label>`;
   const priorityField=select('priority','Prioridad',priorities,t.priority??0);
@@ -199,16 +199,16 @@ export function todoEditor(task,row,db,{date,list}={}) {
     ${submit('todo-save','Guardar tarea')}
     ${task?`<div class="todo-editor-actions">
       ${task.due&&activeTodo(task,dayKey(new Date()))?.status!=='done'?btn('todo-ical','Calendario del iPhone','download','button small',attrs):''}
-      ${!task.archived?btn('todo-order','Mover','replace','button small',attrs):''}
-      ${btn('todo-archive',task.archived?'Recuperar tarea':'Archivar','archive','button small',attrs+` data-value="${task.archived?'restore':'archive'}"`)}</div>`:''}</form>`;
+      ${btn('todo-order','Mover','replace','button small',attrs)}
+      ${btn('todo-delete','Eliminar tarea','trash','button small text-danger',attrs)}</div>`:''}</form>`;
 }
 
 export function todoListManager({db,all,dates},selected) {
-  const count=id=>all.filter(task=>!task.archived&&(task.listId??'')===id&&activeTodo(task,dates.today)?.status!=='done').length;
+  const count=id=>all.filter(task=>(task.listId??'')===id&&activeTodo(task,dates.today)?.status!=='done').length;
   return `<div class="todo-list-manager"><button type="button" class="todo-list-entry" data-act="todo-list-filter" data-value="" aria-pressed="${!selected}">
     ${listMark()}<span>Todas las listas</span>${ic('right',15)}</button>
     ${listsInOrder(db).map(list=>`<div class="todo-list-option"><button type="button" class="todo-list-entry" data-act="todo-list-filter" data-value="${esc(list.id)}" aria-pressed="${selected===list.id}">
-      ${listMark(list)}<span>${esc(list.name)}${list.archived?' <small>Archivada</small>':''}</span><b aria-label="${count(list.id)} pendientes">${count(list.id)}</b></button>
+      ${listMark(list)}<span>${esc(list.name)}</span><b aria-label="${count(list.id)} pendientes">${count(list.id)}</b></button>
       ${ib('todo-list-edit','edit','Editar lista '+list.name,`data-id="${esc(list.id)}"`)}</div>`).join('')}</div>${btn('todo-list-edit','Crear lista','plus','button primary wide')}`;
 }
 
@@ -221,11 +221,11 @@ export function todoListEditor(list={}) {
     <fieldset class="todo-swatches todo-list-icons"><legend>Icono</legend>${Object.entries(listIcons).map(([id,label])=>`<label><input type="radio" name="icon" value="${id}" ${icon===id?'checked':''} aria-label="${esc(label)}"><span>${ic(id,19)}</span></label>`).join('')}</fieldset>
     ${submit('todo-list-save','Guardar lista')}${list.id?`<div class="todo-editor-actions">${btn('todo-list-move','Subir','up','button small',`data-id="${esc(list.id)}" data-value="-1"`)}
       ${btn('todo-list-move','Bajar','down','button small',`data-id="${esc(list.id)}" data-value="1"`)}
-      ${btn('todo-list-archive',list.archived?'Recuperar lista':'Archivar lista','archive','button small',`data-id="${esc(list.id)}" data-value="${list.archived?'restore':'archive'}"`)}</div>`:''}</form>`;
+      ${btn('todo-list-delete','Eliminar lista','trash','button small text-danger',`data-id="${esc(list.id)}"`)}</div>`:''}</form>`;
 }
 
 export function todoDisplay(ctx,ui) {
-  const {prefs,all,scope}=ctx;
+  const {prefs,all}=ctx;
   const unique=values=>Object.fromEntries([...new Set(values.filter(Boolean))].sort((a,b)=>a.localeCompare(b,'es')).map(x=>[x,x]));
   const fields=Object.entries(preferences).filter(([key])=>key!=='format').map(([key,values])=>select(key,key==='sort'?'Ordenar':'Agrupar',values,prefs[key])).join('');
   return `<form id="todo-display" class="todo-form" data-format="${prefs.format}" data-group="${prefs.group}"><fieldset class="todo-format"><legend>Formato</legend>${Object.entries(preferences.format).map(([id,label])=>
@@ -236,14 +236,13 @@ export function todoDisplay(ctx,ui) {
     <div class="todo-fields">${select('filterPerson','Persona',{'':'Cualquiera',...unique(all.map(task=>task.person))},ui.todoPerson)}
     ${select('filterTag','Etiqueta',{'':'Cualquiera',...unique(all.flatMap(task=>task.tags??[]))},ui.todoTag)}</div>
     ${submit('todo-display-save','Aplicar')}
-    <div class="todo-editor-actions">${btn('todo-scope',scope==='archive'?'Volver a Hoy':'Ver archivo','archive','button small',`data-value="${scope==='archive'?'day':'archive'}"`)}
-    ${ctx.rows.some(row=>row.status!=='done'&&!row.task.archived)?btn('todo-bulk','Completar visibles','check','button small'):''}</div></form>`;
+    ${ctx.rows.some(row=>row.status!=='done'&&(row.task.source!=='habit'||row.due<=ctx.dates.today))?`<div class="todo-editor-actions">${btn('todo-bulk','Completar visibles','check','button small')}</div>`:''}</form>`;
 }
 
 export function todoSearchRows(state,query,today=dayKey(new Date())) {
   if(!query.trim())return '<p class="form-help">Busca por título, lista, persona o etiqueta.</p>';
   const db=todoData(state);
-  const matches=allTodoTasks(state).filter(task=>!task.archived&&matchesTodo(task,query,db.lists));
+  const matches=allTodoTasks(state).filter(task=>matchesTodo(task,query,db.lists));
   const rows=matches.map(task=>activeTodo(task,today)??todoRow(task));
   return rows.length?`<div class="todo-rows panel">${sortTodos(rows,'smart').map(row=>taskRow(row,db.lists,today)).join('')}</div>`:
     '<p class="form-help">No hay coincidencias.</p>';

@@ -43,7 +43,8 @@ function todoJournal(value) {
     optional(value.reminder,minutes=>[0,5,15,30,60,1440].includes(minutes))&&optional(value.tags,values=>arrayOf(values,text))&&
     optional(value.steps,rows=>arrayOf(rows,title))&&optional(value.attachments,rows=>arrayOf(rows,row=>named(row)&&id(row.id)))&&
     optional(value.log,log=>object(log)&&Object.entries(log).every(([key,row])=>(key==='once'||day(key))&&progress(row)));
-  return object(value)&&arrayOf(value.tasks,task)&&arrayOf(value.lists,row=>named(row)&&id(row.id))&&optional(value.prefs,object);
+  return object(value)&&arrayOf(value.tasks,task)&&arrayOf(value.lists,row=>named(row)&&id(row.id))&&optional(value.prefs,object)&&
+    optional(value.deletedTasks,rows=>arrayOf(rows,id))&&optional(value.deletedLists,rows=>arrayOf(rows,id));
 }
 function journalValid(journal) {
   return object(journal) && object(journal.settings) && unit(journal.settings.unit) &&

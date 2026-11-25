@@ -42,6 +42,18 @@ function mergeMap(before={},mine={},theirs={},select) {
   return Object.fromEntries(rows);
 }
 
+export function journalFileIds(journal) {
+  return new Set([
+    ...journal.history.filter(item=>item.hasPhoto).map(item=>item.id),
+    ...(journal.active?.hasPhoto?[journal.active.id]:[]),
+    ...Object.values(journal.weightPhotos??{}),
+    ...Object.values(journal.exerciseEdits??{}).map(item=>item.media?.id),
+    ...(journal.todos?.tasks??[]).flatMap(task=>(task.attachments??[]).map(file=>file.id)),
+    ...[journal.routine,journal.active,...journal.history,...(journal.savedRoutines??[])]
+      .flatMap(plan=>(plan?.items??[]).map(item=>item.definition?.media?.id))
+  ].filter(Boolean));
+}
+
 export function reconcileBackups(base,local,remote,priority='account') {
   const conflicts=new Set();
   function choose(before,mine,theirs,section,combine,equal=sameData) {
@@ -58,15 +70,15 @@ export function reconcileBackups(base,local,remote,priority='account') {
     return Object.values(mergeMap(byKey(before,key),byKey(mine,key),byKey(theirs,key),
       (a,l,r)=>choose(a,l,r,section,combine,equal)));
   }
-  function dates(before,mine,theirs) {
+  function mergeSet(before,mine,theirs) {
     const a=new Set(before), l=new Set(mine), r=new Set(theirs);
     return [...new Set([...r,...l,...a])].filter(key=>l.has(key)===a.has(key)?r.has(key):l.has(key)).sort();
   }
   function habit(before,mine,theirs) {
     const section='hábitos';
     return fields(before,mine,theirs,section,{
-      days:(a,l,r)=>mine.type==='task'||theirs.type==='task'?choose(a,l,r,section):dates(a,l,r),
-      omitted:dates,
+      days:(a,l,r)=>mine.type==='task'||theirs.type==='task'?choose(a,l,r,section):mergeSet(a,l,r),
+      omitted:mergeSet,
       start:(a,l,r)=>!before&&mine.id==='gym'?[l,r].sort()[0]:choose(a,l,r,section),
       rules:(a,l,r)=>rows(a,l,r,section,{key:dateOf}).sort(chronological)
     });
@@ -136,6 +148,19 @@ export function reconcileBackups(base,local,remote,priority='account') {
   const original=base?.journal;
   const mine=local.journal, theirs=remote.journal;
   const defaults=original?null:initialState();
+  const deletedTasks=mergeSet(original?.todos?.deletedTasks,mine.todos?.deletedTasks,theirs.todos?.deletedTasks);
+  const deletedLists=mergeSet(original?.todos?.deletedLists,mine.todos?.deletedLists,theirs.todos?.deletedLists);
+  const removedTasks=new Set(deletedTasks), removedLists=new Set(deletedLists);
+  const keptHabits=habits=>habits?.filter(habit=>habit.type!=='task'||!removedTasks.has(habit.id));
+  const keptTodos=store=>{
+    if(!store||!removedTasks.size&&!removedLists.size&&store.deletedTasks==null&&store.deletedLists==null)return store;
+    // Removing a list clears its assignment without overriding a move to another list.
+    const result={...store,lists:store.lists.filter(list=>!removedLists.has(list.id)),
+      tasks:store.tasks.filter(task=>!removedTasks.has(task.id)).map(task=>removedLists.has(task.listId)?{...task,listId:null}:task)};
+    if(deletedTasks.length)result.deletedTasks=deletedTasks;else delete result.deletedTasks;
+    if(deletedLists.length)result.deletedLists=deletedLists;else delete result.deletedLists;
+    return result;
+  };
   function routine(before,left,right) {
     if(!original){
       const initial=planContent(defaults.routine);
@@ -153,9 +178,9 @@ export function reconcileBackups(base,local,remote,priority='account') {
     routine,
     active:(a,l,r)=>choose(a??null,l??null,r??null,'entrenamiento en curso',null,sameActive),
     history:(a,l,r)=>rows(a,l,r,'entrenamientos').sort((p,q)=>q.day.localeCompare(p.day)||(q.ended??0)-(p.ended??0)),
-    habits:(a,l,r)=>rows(a,l,r,'hábitos',{combine:habit}),
+    habits:(a,l,r)=>rows(keptHabits(a),keptHabits(l),keptHabits(r),'hábitos',{combine:habit}),
     food:(a,l,r)=>choose(a,l,r,'comidas',food),
-    todos:(a,l,r)=>choose(a,l,r,'pendientes',todos),
+    todos:(a,l,r)=>choose(keptTodos(a),keptTodos(l),keptTodos(r),'pendientes',todos),
     savedRoutines:(a,l,r)=>rows(a,l,r,'rutinas guardadas',{equal:samePlan}),
     weights:(a,l,r)=>fields(a,l,r,'peso'),
     weightPhotos:(a,l,r)=>fields(a,l,r,'fotos de peso'),
@@ -184,19 +209,14 @@ export function reconcileBackups(base,local,remote,priority='account') {
     if(preserve)journal.active={...active,preservePreparation:true};
   }
 
-  const files=rows(base?.files,local.files,remote.files,'fotos y vídeos');
+  const referenced=journalFileIds(journal);
+  const removedAttachments=new Set([original,mine,theirs].flatMap(state=>(state?.todos?.tasks??[])
+    .filter(task=>removedTasks.has(task.id)).flatMap(task=>(task.attachments??[]).map(file=>file.id))));
+  const keptFiles=files=>files?.filter(file=>!removedAttachments.has(file.id)||referenced.has(file.id));
+  const files=rows(keptFiles(base?.files),keptFiles(local.files),keptFiles(remote.files),'fotos y vídeos');
   const knownFiles=byKey(files,idOf);
   const previous=byKey(remote.files,idOf), device=byKey(local.files,idOf);
-  const referenced=[
-    ...journal.history.filter(item=>item.hasPhoto).map(item=>item.id),
-    ...(journal.active?.hasPhoto?[journal.active.id]:[]),
-    ...Object.values(journal.weightPhotos??{}),
-    ...Object.values(journal.exerciseEdits??{}).map(item=>item.media?.id),
-    ...(journal.todos?.tasks??[]).flatMap(task=>(task.attachments??[]).map(file=>file.id)),
-    ...[journal.routine,journal.active,...journal.history,...(journal.savedRoutines??[])]
-      .flatMap(plan=>(plan?.items??[]).map(item=>item.definition?.media?.id))
-  ];
-  for(const id of new Set(referenced)){
+  for(const id of referenced){
     const attachment=valueAt(previous,id)??valueAt(device,id);
     if(!Object.hasOwn(knownFiles,id)&&attachment)files.push(attachment);
   }

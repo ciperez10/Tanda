@@ -1,10 +1,10 @@
 import {dayKey,uid} from './model.js';
 import {photoBlob} from './db.js';
-import {sameData} from './backup-merge.js';
+import {journalFileIds,sameData} from './backup-merge.js';
 import {colors,toggleHabit} from './habits.js';
 import {btn,esc,ic} from './ui.js';
 import {selectCalendarDay} from './week-calendar.js';
-import {addTodo,carryTodoProgress,editTodos,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoRow} from './todo-model.js';
+import {addTodo,carryTodoProgress,deleteTodo,deleteTodoList,editTodos,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoRow} from './todo-model.js';
 import {rowAttrs,scopes,submit,todoCapturePreview,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSelection} from './todo-view.js';
 import {dictateTodos,enableTodoNotifications} from './todo-device.js';
 
@@ -155,6 +155,7 @@ async function saveTask(form,api) {
         if(scheduleFields.includes(field)?scheduleChanged:!sameData(prior[field],value))task[field]=value;
       }
       if(dateChanged)occurrence=carryTodoProgress(task,key,today);
+      delete task.archived;
     }
     if(!journal.lists.some(list=>list.id===task.listId))task.listId=null;
     const steps=(task.steps??[]).flatMap(step=>{
@@ -180,7 +181,7 @@ async function saveTask(form,api) {
 }
 
 function showNewTask(api,task,today) {
-  if(api.ui.todoScope==='archive'||api.ui.todoScope==='inbox'&&task.listId){api.ui.todoScope='all';}
+  if(api.ui.todoScope==='inbox'&&task.listId)api.ui.todoScope='all';
   if(api.ui.todoScope==='next'&&!(task.due>today))api.ui.todoScope='all';
   if(!api.ui.todoScope||api.ui.todoScope==='day'){
     if(task.due)selectCalendarDay(api.ui,'pendientes',task.due);
@@ -203,7 +204,7 @@ function updateStatus(state,row,status,today) {
     return false;
   }
   const task=state.todos?.tasks.find(item=>item.id===row.task.id);
-  return task&&!task.archived&&setTodoStatus(task,row.key,status,today);
+  return task&&setTodoStatus(task,row.key,status,today);
 }
 
 export async function todoAction(act,button,api) {
@@ -214,7 +215,7 @@ export async function todoAction(act,button,api) {
   const save=async edit=>api.change((journal,photos)=>edit(editTodos(journal),photos));
   const edit=async apply=>save(store=>{const current=store.tasks.find(item=>item.id===id);if(current)apply(current,store);});
   const context=()=>todoSelection(api.state,ui);
-  const ableToComplete=row=>row.status!=='done'&&!row.task.archived&&(row.task.source!=='habit'||row.due<=today);
+  const ableToComplete=row=>row.status!=='done'&&(row.task.source!=='habit'||row.due<=today);
   const showLists=()=>api.open('Listas',todoListManager(context(),ui.todoList));
   switch(act){
     case 'todo-new':showEditor(api);return;
@@ -244,22 +245,32 @@ export async function todoAction(act,button,api) {
       if(!form.reportValidity())return;
       const name=textValue(form,'name'), color=textValue(form,'color'), icon=textValue(form,'icon'), listId=form.dataset.id||uid();
       if(!name||!Object.hasOwn(colors,color)||!Object.hasOwn(listIcons,icon))return;
-      let duplicate=false;
+      let duplicate=false, missing=false;
       await save(store=>{
+        const list=store.lists.find(list=>list.id===listId);
+        missing=Boolean(form.dataset.id&&!list);
+        if(missing)return;
         duplicate=store.lists.some(list=>list.id!==listId&&searchText(list.name)===searchText(name));
         if(duplicate)return;
-        const list=store.lists.find(list=>list.id===listId);
         if(list)Object.assign(list,{name,color,icon});
         else store.lists.push({id:listId,name,color,icon,order:Math.max(0,...store.lists.map(row=>row.order??0))+1});
       });
+      if(missing){done('Esta lista ya se eliminó.');return;}
       if(duplicate){api.toast('Ya tienes una lista con ese nombre.');return;}
       api.render();showLists();return;
     }
     case 'todo-list-move':
       await save(store=>moveTodo(store.lists,id,Number(value)));api.render();showLists();return;
-    case 'todo-list-archive':
-      await save(store=>{const list=store.lists.find(list=>list.id===id);if(list)list.archived=value==='archive';});
-      api.render();showLists();return;
+    case 'todo-list-delete':{
+      const list=db.lists.find(list=>list.id===id);
+      if(!list)return;
+      api.confirm('¿Eliminar esta lista?',`Se eliminará «${list.name}». Sus tareas pasarán a la Bandeja de entrada.`,'Eliminar lista',async()=>{
+        let removed=false;
+        await api.change(state=>{removed=deleteTodoList(state,id);},{retryAfterEdit:true});
+        if(ui.todoList===id){delete ui.todoList;ui.todoScope='inbox';}
+        api.render();api.toast(removed?'Lista eliminada. Sus tareas están en Bandeja.':'Esta lista ya se eliminó.');
+      });return;
+    }
     case 'todo-star-filter':ui.todoStarred=!ui.todoStarred;api.render();return;
     case 'todo-display':api.open('Vista y filtros',todoDisplay(context(),ui));return;
     case 'todo-display-save':{
@@ -339,12 +350,25 @@ export async function todoAction(act,button,api) {
       const ids=confirmations.get(button);
       if(!ids)return;
       await edit((current,store)=>{
-        if(moveTodo(store.tasks.filter(task=>!task.archived),id,Number(value),ids))store.prefs={...store.prefs,sort:'manual'};
+        if(moveTodo(store.tasks,id,Number(value),ids))store.prefs={...store.prefs,sort:'manual'};
       });done();return;
     }
-    case 'todo-archive':
-      if(!task)return;
-      await edit(current=>{current.archived=value==='archive';});done(value==='archive'?'Tarea archivada.':'Tarea recuperada.');return;
+    case 'todo-delete':{
+      const legacy=source==='habit'?state.habits.find(habit=>habit.id===id&&habit.type==='task'):null;
+      const title=source==='habit'?legacy?.name:task?.title;
+      if(title==null)return;
+      const details=legacy?'También se quitará de Hábitos.':'Se borrarán su avance, sus subtareas y sus adjuntos.';
+      api.confirm('¿Eliminar esta tarea?',`Se eliminará «${title}». ${details}`,'Eliminar tarea',async()=>{
+        let removed;
+        await api.change((state,photos)=>{
+          removed=deleteTodo(state,id,source);
+          if(!removed?.attachments?.length)return;
+          const referenced=journalFileIds(state);
+          for(const file of removed.attachments)if(!referenced.has(file.id))photos.delete(file.id);
+        },{retryAfterEdit:true});
+        api.render();api.toast(removed?'Tarea eliminada.':'Esta tarea ya se eliminó.');
+      });return;
+    }
     case 'todo-ical':{
       const contents=task&&todoCalendarFile(task,today);
       if(!contents)return;

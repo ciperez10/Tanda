@@ -43,9 +43,32 @@ export const listsInOrder = db => [...db.lists].sort((a,b)=>(a.order??0)-(b.orde
 const nextOrder = rows => rows.reduce((last,row)=>Math.max(last,row.order??0),0)+1;
 
 export function addTodo(db,fields,id=uid(),now=Date.now()) {
-  if(db.tasks.some(task=>task.id===id))return;
+  if(db.tasks.some(task=>task.id===id)||db.deletedTasks?.includes(id))return;
   db.tasks.push({id,...fields,listId:db.lists.some(list=>list.id===fields.listId)?fields.listId:null,
     order:nextOrder(db.tasks),created:now,log:{}});
+}
+
+function markDeleted(db,key,id) {
+  db[key]=[...new Set([...(db[key]??[]),id])].sort();
+}
+
+export function deleteTodo(state,id,source) {
+  const tasks=source==='habit'?state.habits:state.todos?.tasks;
+  const index=tasks?.findIndex(task=>task.id===id&&(source!=='habit'||task.type==='task'))??-1;
+  if(index<0)return null;
+  const [task]=tasks.splice(index,1);
+  markDeleted(editTodos(state),'deletedTasks',id);
+  return task;
+}
+
+export function deleteTodoList(state,id) {
+  const db=editTodos(state);
+  const index=db.lists.findIndex(list=>list.id===id);
+  if(index<0)return false;
+  db.lists.splice(index,1);
+  for(const task of db.tasks)if(task.listId===id)task.listId=null;
+  markDeleted(db,'deletedLists',id);
+  return true;
 }
 
 export function setTodoStatus(task,key,status,today) {
@@ -142,7 +165,7 @@ export function matchesTodo(task,query,lists) {
 
 export function rowsForTodos(tasks,{scope='day',day,today,completed=true}) {
   return tasks.flatMap(task=>{
-    if(Boolean(task.archived)!==(scope==='archive')||scope==='inbox'&&task.listId)return [];
+    if(scope==='inbox'&&task.listId)return [];
     const active=activeTodo(task,today);
     const candidates=new Map(active?[[active.key,active]]:[]);
     if(repeating(task)&&scope==='day'&&scheduledTodo(task,day)===day)candidates.set(day,todoRow(task,day));
@@ -162,7 +185,6 @@ export function rowsForTodos(tasks,{scope='day',day,today,completed=true}) {
 export function todosOn(tasks,day) {
   const totals={open:0,done:0};
   for(const task of tasks){
-    if(task.archived)continue;
     if(scheduledTodo(task,day)===day){
       if(progressFor(task,repeating(task)?day:'once').status==='done')totals.done++;
       else totals.open++;
@@ -206,7 +228,7 @@ export function parseTodoText(raw,{today=dayKey(new Date()),lists=[]}={}) {
     take(/\bprioridad (alta|media|baja)\b/i,m=>{priority=['alta','media','baja'].indexOf(m[1].toLowerCase())+1;});
   take(/(?:^|\s)\+(?:[“"]([^”"]+)[”"]|([\p{L}\p{N}_-]+))(?=\s|$|[.,])/u,m=>{person=m[1]??m[2];});
   title=title.replace(/(?:^|\s)#([\p{L}\p{N}_-]+)/gu,(_,tag)=>{
-    const list=lists.find(list=>!list.archived&&searchText(list.name)===searchText(tag.replace(/_/g,' ')));
+    const list=lists.find(list=>searchText(list.name)===searchText(tag.replace(/_/g,' ')));
     if(list&&!listId)listId=list.id;else tags.push(tag);
     return ' ';
   });
