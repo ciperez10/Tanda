@@ -1,5 +1,5 @@
 import {referenceMet,activeRate,activeMinutes} from './lift-catalog.js';
-import {currentWeight,dayKey,num} from './model.js';
+import {currentWeight,dayKey,num,plural} from './model.js';
 import {CATALOG, exerciseDef, syncExerciseCatalog, tidyGroups, uid} from './model.js';
 import {readPhoto, photoBlob} from './db.js';
 import {btn,esc,ib,ic,thumb,photo} from './ui.js';
@@ -84,23 +84,43 @@ function catalogEntries(excluded) {
   return Object.entries(CATALOG).filter(([code,exercise])=>code!==excluded && !exercise.hidden);
 }
 
-function catalogRows(entries, mode, muscle='') {
+const cardioExerciseCodes=new Map([['treadmill','treadmill'],['stationarybike','stationarybike'],['cycle','open-bicycling']]);
+function usageByExercise(mode,history){
+  const usage=new Map();
+  if(mode==='edit')return usage;
+  for(const workout of history){
+    const codes=new Set();
+    const cardioCode=cardioExerciseCodes.get(workout.cardio?.activity);
+    if(workout.kind==='cardio'&&cardioCode)codes.add(cardioCode);
+    for(const item of workout.items||[]){
+      if(item.code&&item.sets?.some(set=>set.done!==false))codes.add(item.code);
+    }
+    for(const code of codes)usage.set(code,(usage.get(code)||0)+1);
+  }
+  return usage;
+}
+
+function catalogRows(entries, mode, usage, muscle='') {
   const edit=mode==='edit';
   const icon=edit?'edit':mode==='replace'?'replace':'plus';
   return entries.map(([code,e])=>{
     const attrs=`data-code="${esc(code)}"`;
     const {primary}=catalogMuscles(code,e);
     const main=primary.some(id=>id==='cardio'||id==='other')?e.muscle:primary.map(id=>muscleLabels[id]).join(', ');
-    const secondary=muscle&&!primary.includes(muscle)?' · También trabaja '+muscleLabels[muscle].toLowerCase():'';
+    const secondary=muscle&&!primary.includes(muscle)?'También trabaja '+muscleLabels[muscle].toLowerCase():'';
+    const count=usage.get(code)||0;
+    const frequency=count?num(count,0)+' '+plural(count,'sesión','sesiones'):'';
+    const meta=[frequency,e.gear,main,secondary].filter(Boolean).join(' · ');
     const row=`<button type="button" class="catalog-row" ${edit?`data-act="ex-edit" ${attrs}`:`data-act="choose-exercise" data-value="${esc(code)}"`}>
-      ${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${esc([e.gear,main].filter(Boolean).join(' · ')+secondary)}</small></span>${ic(icon,17)}</button>`;
+      ${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong>${meta?`<small>${esc(meta)}</small>`:''}</span>${ic(icon,17)}</button>`;
     return edit?`<div class="catalog-library-row">${row}${ib('exercise-progress','chart','Estadísticas de '+e.name,attrs)}</div>`:row;
   }).join('');
 }
 
 const catalogCount=(shown,total)=>total ? num(shown,0)+' de '+num(total,0)+' ejercicios' : '';
-export function exerciseCatalog(mode, excluded='') {
-  const entries=catalogEntries(excluded);
+export function exerciseCatalog(mode, excluded='', history=[]) {
+  const usage=usageByExercise(mode,history);
+  const entries=catalogEntries(excluded).sort(([a],[b])=>(usage.get(b)||0)-(usage.get(a)||0));
   const options=values=>[...new Set(values)].sort((a,b)=>a.localeCompare(b,'es')).map(label=>'<option>'+esc(label)+'</option>').join('');
   const shown=Math.min(pageSize,entries.length);
   return `<div data-catalog-mode="${mode}" data-excluded="${esc(excluded)}" data-shown="${shown}">
@@ -112,19 +132,20 @@ export function exerciseCatalog(mode, excluded='') {
     </div>
     ${musclePicker(entries.some(([code,e])=>catalogMuscles(code,e).primary.includes('other')))}
     <p class="form-help catalog-count" role="status" data-catalog-count>${catalogCount(shown,entries.length)}</p>
-    <div class="catalog-options" id="catalog-list">${catalogRows(entries.slice(0,shown),mode)}</div>
+    <div class="catalog-options" id="catalog-list">${catalogRows(entries.slice(0,shown),mode,usage)}</div>
     <p class="empty compact" id="no-matches" ${shown?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p>
     ${btn('catalog-more','Mostrar más ejercicios','plus','button wide',`aria-controls="catalog-list" ${shown===entries.length?'hidden':''}`)}
     </div>`;
 }
 
-export function filterCatalog(root, more=false) {
+export function filterCatalog(root, history, more=false) {
   const catalog=root.querySelector('[data-catalog-mode]');
   if(!catalog)return;
   const {catalogMode,excluded,shown}=catalog.dataset;
   const query=catalog.querySelector('#catalog-search').value;
   const terms=searchTerms(query);
   const muscle=catalog.querySelector('#catalog-muscle').value, gear=catalog.querySelector('#catalog-gear').value;
+  const usage=usageByExercise(catalogMode,history);
   updateMusclePicker(catalog);
   const phrase=terms.join(' ');
   const matched=catalogEntries(excluded).flatMap(entry=>{
@@ -136,11 +157,11 @@ export function filterCatalog(root, more=false) {
     const label=normalize([name,e.gear,e.muscle,e.category,e.aliases,openAliases[code],...aliases,...labels].join(' '));
     if(!terms.every(term=>label.includes(term)))return [];
     const searchRank=!phrase?0:name===phrase?0:name.startsWith(phrase)?1:terms.every(term=>name.includes(term))?2:3;
-    return [{entry,searchRank,secondary:muscle&&!primary.includes(muscle)?1:0}];
-  }).sort((a,b)=>a.searchRank-b.searchRank||a.secondary-b.secondary).map(row=>row.entry);
+    return [{entry,count:usage.get(code)||0,searchRank,secondary:muscle&&!primary.includes(muscle)?1:0}];
+  }).sort((a,b)=>b.count-a.count||a.searchRank-b.searchRank||a.secondary-b.secondary).map(row=>row.entry);
   const start=more?Number(shown):0, end=Math.min(start+pageSize,matched.length);
   const list=catalog.querySelector('#catalog-list');
-  const rows=catalogRows(matched.slice(start,end),catalogMode,muscle);
+  const rows=catalogRows(matched.slice(start,end),catalogMode,usage,muscle);
   if(more){
     list.insertAdjacentHTML('beforeend',rows);
     const next=list.children[start];

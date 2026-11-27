@@ -221,7 +221,7 @@ function repaintSheet() {
   if(recordForm)updateRecordTimePreview(recordForm,recordedWorkout(state,modal.id),modal);
   if(modal.catalogFilters){
     for(const [id,value] of Object.entries(modal.catalogFilters))sheet.querySelector('#'+id).value=value;
-    filterCatalog(sheet);
+    filterCatalog(sheet,state.history);
   }
   respectHaptics(sheet);
   if(sheet.open)measureSheet(sheet);
@@ -844,9 +844,9 @@ async function handle(button) {
       return;
     case 'catalog':
       openSheet({kind:'catalog',context:ctx,returnTo:modal?.kind==='session-exercises'?modal:undefined});return;
-    case 'catalog-more': filterCatalog(sheet,true); return;
+    case 'catalog-more': filterCatalog(sheet,state.history,true); return;
     case 'catalog-muscle-map':case 'catalog-muscle-side':case 'catalog-muscle-pick':
-      if(controlMusclePicker(sheet,act,button))filterCatalog(sheet);
+      if(controlMusclePicker(sheet,act,button))filterCatalog(sheet,state.history);
       return;
     case 'replace': openSheet({kind:'catalog',context:ctx,id,replace:true}); return;
     case 'choose-exercise': {
@@ -1208,7 +1208,7 @@ document.addEventListener('input',e=>{
     if(node.name==='rest'||node.name==='roundRest')updatePlanRest(node.form);
     return;
   }
-  if(node.id==='catalog-search') {filterCatalog(sheet);return;}
+  if(node.id==='catalog-search') {filterCatalog(sheet,state.history);return;}
   if(node.name==='habit-name'){sheet.querySelector('#preview-name').textContent=node.value||'Mi hábito';return;}
   if(field==='workout-name') {
     const name=node.value, activeId=state.active?.id;
@@ -1276,7 +1276,7 @@ document.addEventListener('change',e=>{
     });
     return;
   }
-  if(n.id==='catalog-muscle'||n.id==='catalog-gear'){filterCatalog(sheet);return;}
+  if(n.id==='catalog-muscle'||n.id==='catalog-gear'){filterCatalog(sheet,state.history);return;}
   if(n.hasAttribute('data-active-tracking')){changeActiveTracking(n.value).catch(saveError);return;}
   if(n.name==='tracking'&&n.form?.matches('.routine-exercise-editor')){
     if(n.value==='blocks'&&n.form.id==='routine-editor'&&n.form.dataset.registration!=='blocks'){

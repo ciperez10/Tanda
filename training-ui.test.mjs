@@ -74,6 +74,25 @@ test('la primera serie propone sus valores solo a series pendientes con el mismo
   assert.equal(trackingMode(makeExercise('plank','kg')),'time');
 });
 
+test('Añadir ejercicio ordena por sesiones realizadas y cuenta cada ejercicio una vez por sesión',()=>{
+  const state=initialState();
+  const item=(code,sets)=>({code,sets});
+  const done={done:true}, pending={done:false};
+  state.history=[
+    {items:[item('bench',[done,done]),item('bench',[done]),item('dips',[pending]),item('cablecurl',[done])]},
+    {items:[item('bench',[{reps:8}]),item('treadmill',[done])]},
+    {items:[item('bench',[done])]},
+    {kind:'cardio',cardio:{activity:'treadmill'},items:[]}
+  ];
+  const catalog=sheetContent(state,{kind:'catalog',context:'routine'},ui);
+  const rows=[...catalog.matchAll(/data-act="choose-exercise" data-value="([^"]+)"[^>]*>\s*.*?<small>([^<]*)<\/small>/gs)];
+  assert.deepEqual(rows.slice(0,3).map(([,code])=>code),['bench','treadmill','cablecurl']);
+  assert.match(rows[0][2],/^3 sesiones/);
+  assert.match(rows[1][2],/^2 sesiones/);
+  assert.match(rows[2][2],/^1 sesión/);
+  assert.doesNotMatch(rows.find(([,code])=>code==='dips')[2],/sesión/);
+});
+
 test('la revisión de configuración compara valores y conserva conflictos reales de las series', () => {
   const exercise = makeExercise('bodylunge', 'lbs');
   const same = {...exercise, notes:'', sets:exercise.sets.map(({done, ...set}) => ({done,...set}))};

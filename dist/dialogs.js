@@ -50,7 +50,7 @@ export function sheetContent(s,d,ui) {
       return sheetHeader('Mis rutinas')+btn('new-template','Crear rutina','plus','button primary wide',s.active?'disabled':'')+`<div class="options">${(s.savedRoutines||[]).map(r=>`<section class="template-row"><strong>${esc(r.name)}</strong><small>${r.items.length} ejercicios</small><div>${btn('start-template','Iniciar','play','button small',`data-id="${r.id}" ${s.active||!r.items.length?'disabled':''}`)}${btn('edit-template','Editar','edit','button small',`data-id="${r.id}" ${s.active?'disabled':''}`)}${ib('delete-template','trash','Eliminar '+r.name,`data-id="${r.id}"`)}</div></section>`).join('') || '<p class="form-help">Crea tu primera rutina para añadir ejercicios.</p>'}</div>${s.active?'<p class="form-help">Cierra el entrenamiento en curso para preparar o iniciar otra rutina.</p>':''}`;
     case 'catalog':
       return sheetHeader(d.replace?'Reemplazar ejercicio':'Añadir ejercicio')
-        + exerciseCatalog(d.replace?'replace':'choose',d.replace?item?.code:undefined);
+        + exerciseCatalog(d.replace?'replace':'choose',d.replace?item?.code:undefined,s.history);
     case 'session-exercises':
       return plan&&plan.id===d.sessionId&&plan.ended==null?sheetHeader('Cambiar ejercicio')+sessionExerciseList(plan):'';
     case 'exercise-stats': return exerciseStats(s,d);
