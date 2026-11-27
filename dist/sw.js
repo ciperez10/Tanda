@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "23ad4d4a19ffaa";
+const CACHE = PREFIX + "dec7fa621475d1";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;

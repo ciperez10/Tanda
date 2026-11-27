@@ -20,7 +20,7 @@ export function offlineText(status) {
   return {ready:'Lista sin conexión', pending:'Preparando modo sin conexión', error:'Modo sin conexión pendiente'}[status];
 }
 function nav(active) {
-  return `<nav class="bottom-nav" aria-label="Secciones de Tanda">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['pendientes','tasks','Pendientes'],['historial','history','Historial']].map(([id,icon,label])=>`<button type="button" data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
+  return `<nav class="bottom-nav" aria-label="Secciones de Tanda">${[['entrenar','train','Entrenar'],['habitos','habits','Hábitos'],['comida','meal','Comida'],['pendientes','tasks','To Do'],['historial','history','Historial']].map(([id,icon,label])=>`<button type="button" data-act="nav" data-to="${id}" class="nav-item ${active===id?'active':''}" ${active===id?'aria-current="page"':''}>${ic(icon)}<span>${label}</span></button>`).join('')}</nav>`;
 }
 const counts = items => ({count:items.length, sets:items.reduce((n,x)=>n+x.sets.length,0)});
 function planSummary(item, active, grouped) {

@@ -525,7 +525,10 @@ async function handle(button) {
   if(calendar){
     if(act==='history-day')ui.historyPeriod='day';
     if(calendar==='historial')ui.historyWeightLimit=8;
-    if(calendar==='pendientes')ui.todoScope='day';
+    if(calendar==='pendientes'){
+      if(act==='todo-today')ui.todoScope='today';
+      else if(act==='todo-day'||ui.todoScope==='today')ui.todoScope='day';
+    }
     const focused=document.activeElement===button;
     render();
     if(act==='history-day')scrollToTop();
@@ -1175,7 +1178,7 @@ async function storeFile(input) {
 }
 document.addEventListener('input',e=>{
   const node=e.target, {field,id,set}=node.dataset;
-  if(state&&(node.id.startsWith('todo-')||node.form?.id==='todo-editor'||node.form?.id==='todo-display'))todoInput(node,state,ui);
+  if(state&&(node.id.startsWith('todo-')||node.form?.id==='todo-editor'||node.form?.id==='todo-display'))todoInput(node,state);
   if(node.form?.id==='record-editor'&&modal?.kind==='record-editor'){
     const workout=recordedWorkout(state,modal.id);
     if(workout)updateRecordTimePreview(node.form,workout,modal);

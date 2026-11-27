@@ -4,8 +4,8 @@ import {journalFileIds,sameData} from './backup-merge.js';
 import {colors,toggleHabit} from './habits.js';
 import {btn,esc,ic} from './ui.js';
 import {selectCalendarDay} from './week-calendar.js';
-import {addTodo,carryTodoProgress,deleteTodo,deleteTodoList,editTodos,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoRow} from './todo-model.js';
-import {rowAttrs,scopes,submit,todoCapturePreview,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSelection} from './todo-view.js';
+import {addTodo,carryTodoProgress,deleteTodo,deleteTodoList,deleteTodoSection,editTodos,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoGroupsInOrder,todoRow} from './todo-model.js';
+import {rowAttrs,scopes,submit,todoCapturePreview,todoDateFilters,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSectionEditor,todoSelection} from './todo-view.js';
 import {dictateTodos,enableTodoNotifications} from './todo-device.js';
 
 const todoForms = new WeakMap();
@@ -15,18 +15,27 @@ const textValue = (form,name) => String(form.elements.namedItem(name)?.value??''
 const checkedIds = (form,name) => new Set(new FormData(form).getAll(name));
 const scheduleFields = ['due','time','endTime','repeat','reminder'];
 
-function showEditor(api,task,row) {
-  const {db,dates,scope,list}=todoSelection(api.state,api.ui);
-  api.open(task?'Editar tarea':'Nueva tarea',todoEditor(task,row,db,{date:scope==='day'?dates.key:null,list:list?.id}));
+function showEditor(api,task,row,listId) {
+  const {db,list,section,lists}=todoSelection(api.state,api.ui);
+  if(!task&&section&&listId===undefined){
+    if(!lists.length){api.open('Nueva lista',todoListEditor(undefined,db.sections,section.id));return;}
+    if(lists.length===1)listId=lists[0].id;
+    else {
+      api.open('Elegir lista',`<div class="options">${todoGroupsInOrder(lists).map(list=>
+        btn('todo-new',esc(list.name),'folder','option',`data-list="${esc(list.id)}"`)).join('')}</div>`);
+      return;
+    }
+  }
+  api.open(task?'Editar tarea':'Nueva tarea',todoEditor(task,row,db,{list:listId===undefined?list?.id:listId}));
   const form=document.getElementById('todo-editor');
-  todoForms.set(form,{task:task?structuredClone(task):null,row,date:form.elements.due.value,list:form.elements.listId.value});
+  todoForms.set(form,{task:task?structuredClone(task):null,row,list:form.elements.listId.value});
   if(!task)form.elements.title.focus({preventScroll:true});
 }
 
-export function todoInput(node,state,ui) {
+export function todoInput(node,state) {
   if(node.form?.id==='todo-display'&&node.name==='format'&&node.checked){
     const form=node.form, group=form.elements.group;
-    if(form.dataset.format==='list'&&form.dataset.group==='date'&&group.value==='date'&&node.value==='board')group.value='status';
+    if(form.dataset.format==='list'&&form.dataset.group==='list'&&group.value==='list'&&node.value==='board')group.value='status';
     return;
   }
   if(node.id==='todo-query'){
@@ -34,12 +43,19 @@ export function todoInput(node,state,ui) {
     return;
   }
   if(node.id==='todo-capture-text'){
-    const {db,dates,list,scope}=todoSelection(state,ui),today=dates.today;
-    todoForms.set(node.form,{raw:node.value.trim(),dates,list,scope});
-    const tasks=parseTodoBatch(node.value,{today,lists:db.lists}).map(row=>({...row,listId:row.listId??list?.id??null,due:row.due??(scope==='day'?dates.key:null)}));
+    const db=todoData(state), today=dayKey(new Date()), draft=todoForms.get(node.form);
+    const listId=draft?.listId??null;
+    todoForms.set(node.form,{raw:node.value.trim(),today,listId});
+    const tasks=parseTodoBatch(node.value,{today,lists:db.lists}).map(row=>({...row,listId:row.listId??listId}));
     const preview=node.form.querySelector('.todo-capture-preview');
     preview.innerHTML=todoCapturePreview(tasks,db,today);
     node.form.querySelector('[type="submit"]').disabled=!tasks.length;
+    return;
+  }
+  if(node.form?.id==='todo-editor'&&node.name==='due'){
+    const draft=todoForms.get(node.form);
+    if(draft)draft.dateEdited=true;
+    node.form.querySelector('[data-act="todo-clear-date"]').hidden=!node.value;
     return;
   }
   if(node.form?.id!=='todo-editor'||node.name!=='title'||node.form.dataset.id)return;
@@ -48,20 +64,22 @@ export function todoInput(node,state,ui) {
   if(draft)draft.preview={raw:node.value.trim(),today};
   const parsed=parseTodoText(node.value,{today,lists:db.lists});
   const preview=node.form.querySelector('.todo-title-preview');
-  const hasDetails=parsed.title&&parsed.title!==node.value.trim()&&(parsed.due||parsed.priority||parsed.person||parsed.listId||parsed.tags.length);
+  const hasDetails=parsed.title&&parsed.title!==node.value.trim()&&(parsed.due||parsed.time||parsed.priority||parsed.person||parsed.listId||parsed.tags.length);
   if(preview){
     preview.hidden=!hasDetails;
     preview.innerHTML=hasDetails?todoCapturePreview([parsed],db,today):'';
   }
 }
 
-function openCapture(api,initial) {
+function openCapture(api,initial,listId) {
   api.open('Captura rápida',`<form id="todo-capture-form" class="todo-form"><label class="field-label">Tareas<textarea id="todo-capture-text" name="text" rows="4" maxlength="5000" placeholder="Revisar contrato el viernes a las 13:00 p2 +Álex">${esc(initial)}</textarea></label>
     <p class="form-help">Escribe una tarea por línea o di «siguiente tarea» al dictar.</p>
     ${btn('todo-dictate','Dictar','mic','button small')}<p class="todo-voice-message" role="status"></p>
     <div class="todo-capture-preview" aria-label="Vista previa"></div>${submit('todo-capture-save','Añadir tareas')}
-    ${btn('todo-new','Volver a una tarea','left','back-link')}</form>`);
-  todoInput(document.getElementById('todo-capture-text'),api.state,api.ui);
+    ${btn('todo-new','Volver a una tarea','left','back-link',listId?`data-list="${esc(listId)}"`:'data-inbox="true"')}</form>`);
+  const input=document.getElementById('todo-capture-text');
+  todoForms.set(input.form,{listId});
+  todoInput(input,api.state);
 }
 
 export async function toggleTodoSubtask(input,api) {
@@ -88,16 +106,15 @@ function editFields(form,original,db,today) {
   const referenceDay=original.preview?.raw===raw?original.preview.today:today;
   const parsed=original.task?null:parseTodoText(raw,{today:referenceDay,lists:db.lists});
   const dateInput=textValue(form,'due');
-  const due=(parsed?.due&&dateInput===original.date?parsed.due:dateInput)||null;
+  const due=(dateInput||!original.dateEdited&&parsed?.due)||null;
   const time=textValue(form,'time')||parsed?.time||null;
   const endTime=textValue(form,'endTime')||parsed?.endTime||null;
   const repeat=textValue(form,'repeat')==='none'&&parsed?.repeat?parsed.repeat:textValue(form,'repeat');
   const reminderInput=textValue(form,'reminder');
   const reminder=reminderInput===''?null:Number(reminderInput);
   if(due&&!taskDate(due)||time&&!taskTime(time)||!Object.hasOwn(repeatLabels,repeat))return {error:'Revisa la fecha y la hora.'};
-  if((time||repeat!=='none')&&!due)return {error:'Elige una fecha para la tarea.'};
   if(endTime&&(!time||!taskTime(endTime)||endTime<=time))return {error:'La hora de fin debe ir después de la hora de inicio.'};
-  if(reminder!==null&&(!Object.hasOwn(reminderLabels,reminder)||!time||!due))return {error:'Pon fecha y hora para activar el aviso.'};
+  if(reminder!==null&&!Object.hasOwn(reminderLabels,reminder))return {error:'Revisa el aviso de la tarea.'};
   const linkValue=textValue(form,'link'), link=safeTaskLink(linkValue);
   if(linkValue&&!link)return {error:'Usa un enlace que empiece con https:// o http://.'};
   const title=parsed?.title||raw;
@@ -176,22 +193,8 @@ async function saveTask(form,api) {
     saved=true;
   });
   if(!saved){api.toast('La tarea ya no está disponible.');return;}
-  if(!prior)showNewTask(api,fields,today);
-  api.close(false);api.render();api.pulse('success');api.toast('Tarea guardada.');
-}
-
-function showNewTask(api,task,today) {
-  if(api.ui.todoScope==='inbox'&&task.listId)api.ui.todoScope='all';
-  if(api.ui.todoScope==='next'&&!(task.due>today))api.ui.todoScope='all';
-  if(!api.ui.todoScope||api.ui.todoScope==='day'){
-    if(task.due)selectCalendarDay(api.ui,'pendientes',task.due);
-    else api.ui.todoScope=task.listId?'all':'inbox';
-  }
-  if(api.ui.todoList!==task.listId)delete api.ui.todoList;
-  if(!task.starred)delete api.ui.todoStarred;
-  if(api.ui.todoPriority!==(task.priority??0))delete api.ui.todoPriority;
-  if(api.ui.todoPerson!==task.person)delete api.ui.todoPerson;
-  if(!task.tags?.includes(api.ui.todoTag))delete api.ui.todoTag;
+  const visible=prior||todoSelection(api.state,api.ui).rows.some(row=>row.task.id===id);
+  api.close(false);api.render();api.pulse('success');api.toast(visible?'Tarea guardada.':'Tarea guardada. Revisa los filtros para verla.');
 }
 
 function updateStatus(state,row,status,today) {
@@ -216,15 +219,20 @@ export async function todoAction(act,button,api) {
   const edit=async apply=>save(store=>{const current=store.tasks.find(item=>item.id===id);if(current)apply(current,store);});
   const context=()=>todoSelection(api.state,ui);
   const ableToComplete=row=>row.status!=='done'&&(row.task.source!=='habit'||row.due<=today);
-  const showLists=()=>api.open('Listas',todoListManager(context(),ui.todoList));
+  const showLists=()=>api.open('Listas',todoListManager(context()));
   switch(act){
-    case 'todo-new':showEditor(api);return;
+    case 'todo-new':showEditor(api,null,null,button.dataset.inbox?null:button.dataset.list);return;
     case 'todo-edit':if(task)showEditor(api,task,row);return;
     case 'todo-save':await saveTask(button.form,api);return;
+    case 'todo-date-filter':api.open('Filtrar por fecha',todoDateFilters(context()));return;
     case 'todo-scope':
       if(!Object.hasOwn(scopes,value))return;
+      if(value==='today')selectCalendarDay(ui,'pendientes',today);
       ui.todoScope=value;
-      if(value==='inbox')delete ui.todoList;
+      done();return;
+    case 'todo-filter-day':
+      if(!selectCalendarDay(ui,'pendientes',textValue(button.form,'day')))return;
+      ui.todoScope='day';
       done();return;
     case 'todo-month-day':
       if(!selectCalendarDay(ui,'pendientes',day))return;
@@ -233,17 +241,27 @@ export async function todoAction(act,button,api) {
     case 'todo-lists':showLists();return;
     case 'todo-list-filter':
       ui.todoList=value;
-      if(value&&ui.todoScope==='inbox')ui.todoScope='all';
+      delete ui.todoSection;delete ui.todoInbox;
+      done();return;
+    case 'todo-inbox':
+      ui.todoInbox=true;
+      delete ui.todoList;delete ui.todoSection;
+      done();return;
+    case 'todo-section-filter':
+      if(!db.sections?.some(section=>section.id===value))return;
+      ui.todoSection=value;
+      delete ui.todoList;delete ui.todoInbox;
       done();return;
     case 'todo-list-edit':{
       const list=db.lists.find(list=>list.id===id);
       if(id&&!list)return;
-      api.open(list?'Editar lista':'Nueva lista',todoListEditor(list));return;
+      api.open(list?'Editar lista':'Nueva lista',todoListEditor(list,db.sections,ui.todoSection));return;
     }
     case 'todo-list-save':{
       const form=button.form;
       if(!form.reportValidity())return;
       const name=textValue(form,'name'), color=textValue(form,'color'), icon=textValue(form,'icon'), listId=form.dataset.id||uid();
+      const section=textValue(form,'sectionId'), priorSection=[...form.elements.sectionId.options].find(option=>option.defaultSelected)?.value??'';
       if(!name||!Object.hasOwn(colors,color)||!Object.hasOwn(listIcons,icon))return;
       let duplicate=false, missing=false;
       await save(store=>{
@@ -252,23 +270,69 @@ export async function todoAction(act,button,api) {
         if(missing)return;
         duplicate=store.lists.some(list=>list.id!==listId&&searchText(list.name)===searchText(name));
         if(duplicate)return;
-        if(list)Object.assign(list,{name,color,icon});
-        else store.lists.push({id:listId,name,color,icon,order:Math.max(0,...store.lists.map(row=>row.order??0))+1});
+        const sectionId=store.sections?.some(row=>row.id===section)?section:null;
+        if(list){
+          Object.assign(list,{name,color,icon});
+          if(section!==priorSection)list.sectionId=sectionId;
+        }else store.lists.push({id:listId,name,color,icon,sectionId,order:Math.max(0,...store.lists.map(row=>row.order??0))+1});
       });
       if(missing){done('Esta lista ya se eliminó.');return;}
       if(duplicate){api.toast('Ya tienes una lista con ese nombre.');return;}
       api.render();showLists();return;
     }
     case 'todo-list-move':
-      await save(store=>moveTodo(store.lists,id,Number(value)));api.render();showLists();return;
+      await save(store=>{
+        const list=store.lists.find(row=>row.id===id);
+        if(list)moveTodo(store.lists,id,Number(value),store.lists.filter(row=>(row.sectionId??null)===(list.sectionId??null)).map(row=>row.id));
+      });api.render();showLists();return;
     case 'todo-list-delete':{
       const list=db.lists.find(list=>list.id===id);
       if(!list)return;
       api.confirm('¿Eliminar esta lista?',`Se eliminará «${list.name}». Sus tareas pasarán a la Bandeja de entrada.`,'Eliminar lista',async()=>{
         let removed=false;
         await api.change(state=>{removed=deleteTodoList(state,id);},{retryAfterEdit:true});
-        if(ui.todoList===id){delete ui.todoList;ui.todoScope='inbox';}
+        if(ui.todoList===id){delete ui.todoList;ui.todoInbox=true;}
         api.render();api.toast(removed?'Lista eliminada. Sus tareas están en Bandeja.':'Esta lista ya se eliminó.');
+      });return;
+    }
+    case 'todo-section-edit':{
+      const section=db.sections?.find(row=>row.id===id);
+      if(id&&!section)return;
+      api.open(section?'Editar sección':'Nueva sección',todoSectionEditor(section,db));return;
+    }
+    case 'todo-section-save':{
+      const form=button.form, name=textValue(form,'name'), sectionId=form.dataset.id||uid();
+      if(!form.reportValidity()||!name)return;
+      const changes=[...form.querySelectorAll('input[name="list"]')].filter(input=>input.checked!==input.defaultChecked)
+        .map(input=>[input.value,input.checked]);
+      let missing=false, duplicate=false;
+      await save(store=>{
+        const sections=store.sections??=[];
+        const section=sections.find(row=>row.id===sectionId);
+        missing=Boolean(form.dataset.id&&!section);
+        duplicate=sections.some(row=>row.id!==sectionId&&searchText(row.name)===searchText(name));
+        if(missing||duplicate)return;
+        if(section)section.name=name;
+        else sections.push({id:sectionId,name,order:Math.max(0,...sections.map(row=>row.order??0))+1});
+        for(const [listId,checked] of changes){
+          const list=store.lists.find(row=>row.id===listId);
+          if(list&&(checked||list.sectionId===sectionId))list.sectionId=checked?sectionId:null;
+        }
+      });
+      if(missing){done('Esta sección ya se eliminó.');return;}
+      if(duplicate){api.toast('Ya tienes una sección con ese nombre.');return;}
+      api.render();showLists();return;
+    }
+    case 'todo-section-move':
+      await save(store=>moveTodo(store.sections??[],id,Number(value)));api.render();showLists();return;
+    case 'todo-section-delete':{
+      const section=db.sections?.find(row=>row.id===id);
+      if(!section)return;
+      api.confirm('¿Eliminar esta sección?',`Se eliminará «${section.name}». Sus listas quedarán sin sección.`,'Eliminar sección',async()=>{
+        let removed=false;
+        await api.change(state=>{removed=deleteTodoSection(state,id);},{retryAfterEdit:true});
+        if(ui.todoSection===id)delete ui.todoSection;
+        api.render();api.toast(removed?'Sección eliminada.':'Esta sección ya se eliminó.');
       });return;
     }
     case 'todo-star-filter':ui.todoStarred=!ui.todoStarred;api.render();return;
@@ -284,7 +348,12 @@ export async function todoAction(act,button,api) {
     case 'todo-search':
       api.open('Buscar tareas',`<form role="search"><label class="search-field">${ic('search',17)}<input id="todo-query" type="search" autocomplete="off" placeholder="Buscar…" aria-label="Buscar tareas"></label></form><div class="todo-search-results">${todoSearchRows(state,'')}</div>`);
       document.getElementById('todo-query').focus({preventScroll:true});return;
-    case 'todo-capture':openCapture(api,button.form?.elements.title?.value);return;
+    case 'todo-clear-date':{
+      const input=button.form?.elements.due;
+      if(!input)return;
+      input.value='';todoInput(input,state);input.focus();return;
+    }
+    case 'todo-capture':openCapture(api,button.form?.elements.title?.value,textValue(button.form,'listId')||null);return;
     case 'todo-dictate':dictateTodos(button.form);return;
     case 'todo-step-remove':{
       const row=button.closest('.todo-editor-step');
@@ -292,12 +361,10 @@ export async function todoAction(act,button,api) {
     }
     case 'todo-capture-save':{
       const input=textValue(button.form,'text'), preview=todoForms.get(button.form);
-      const {list,dates,scope}=preview?.raw===input?preview:context();
-      const parsed=parseTodoBatch(input,{today:dates.today,lists:db.lists});
+      const parsed=parseTodoBatch(input,{today:preview?.raw===input?preview.today:today,lists:db.lists});
       if(!parsed.length)return;
-      const batch=parsed.map(task=>({task:{...task,listId:task.listId??list?.id??null,due:task.due??(scope==='day'?dates.key:null)},id:uid()}));
+      const batch=parsed.map(task=>({task:{...task,listId:task.listId??preview?.listId??null},id:uid()}));
       await save(store=>batch.forEach(({task,id})=>addTodo(store,task,id)));
-      ui.todoScope='all';delete ui.todoList;delete ui.todoStarred;delete ui.todoPriority;delete ui.todoPerson;delete ui.todoTag;
       done(batch.length===1?'Tarea añadida.':batch.length+' tareas añadidas.');api.pulse('success');return;
     }
     case 'todo-priority':

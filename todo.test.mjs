@@ -4,10 +4,10 @@ import {backupFormat} from './dist/backup-format.js';
 import {captureBackup,exportBackup,importBackup} from './dist/backup-files.js';
 import {reconcileBackups} from './dist/backup-merge.js';
 import {initialState} from './dist/model.js';
-import {activeTodo,addTodo,carryTodoProgress,deleteTodo,deleteTodoList,editTodos,matchesTodo,moveTodo,parseTodoBatch,parseTodoText,rowsForTodos,safeTaskLink,scheduledTodo,setTodoStatus,setTodoStep,sortTodos,todoCalendarFile,todoRow,todosOn} from './dist/todo-model.js';
+import {activeTodo,addTodo,carryTodoProgress,deleteTodo,deleteTodoList,deleteTodoSection,editTodos,matchesTodo,moveTodo,parseTodoBatch,parseTodoText,rowsForTodos,safeTaskLink,scheduledTodo,setTodoStatus,setTodoStep,sortTodos,todoCalendarFile,todoRow,todosOn} from './dist/todo-model.js';
 import {dueTodoReminders} from './dist/todo-device.js';
-import {allTodoTasks,todoEditor,todoListEditor,todoPage} from './dist/todo-view.js';
-import {navigateCalendar} from './dist/week-calendar.js';
+import {allTodoTasks,todoEditor,todoListEditor,todoPage,todoSelection} from './dist/todo-view.js';
+import {advanceToday,navigateCalendar} from './dist/week-calendar.js';
 
 const today='2026-11-24', tomorrow='2026-11-25';
 
@@ -29,7 +29,9 @@ Comprar 2 litros de leche mañana 4pm #Compras #casa`,{today,lists});
   assert.deepEqual(rows.at(-1).tags,['casa']);
   assert.ok(matchesTodo(rows[0],'alex sara',lists));
   assert.ok(matchesTodo(rows.at(-1),'compras casa',lists));
-  assert.equal(parseTodoText('Correr a las cuatro de la mañana',{today}).due,today);
+  const withTime=parseTodoText('Correr a las cuatro de la mañana',{today});
+  assert.equal(withTime.due,null);
+  assert.equal(withTime.time,'04:00');
   assert.equal(parseTodoText('Renovar 2026-02-29',{today}).due,null);
   assert.equal(safeTaskLink('javascript:alert(1)'),'');
 });
@@ -61,10 +63,48 @@ test('editar una tarea existente respeta la fecha y la lista vacías',()=>{
   const defaults={date:today,list:'work'};
   const editor=todoEditor(task,todoRow(task),db,defaults);
   assert.match(editor,/name="due" type="date" value=""/);
-  assert.match(editor,/name="listId"><option value="" selected>Sin lista/);
+  assert.match(editor,/name="listId"><option value="" selected>Bandeja de entrada/);
   const newEditor=todoEditor(null,null,db,defaults);
-  assert.match(newEditor,/name="due" type="date" value="2026-11-24"/);
+  assert.match(newEditor,/name="due" type="date" value=""/);
   assert.match(newEditor,/<option value="work" selected>Trabajo/);
+});
+
+test('To Do muestra todas las listas y usa las fechas solo al filtrar',()=>{
+  const state=initialState(), db=editTodos(state), now=new Date(today+'T12:00:00');
+  db.prefs={group:'date'};
+  db.sections=[{id:'foundation',name:'Fundación',order:1}];
+  for(const list of db.lists)if(['work','shopping'].includes(list.id))list.sectionId='foundation';
+  addTodo(db,{...parseTodoText('Enviar correo cada día',{today}),listId:'work'},'undated');
+  addTodo(db,{title:'Comprar material',due:tomorrow,listId:'shopping'},'dated');
+  addTodo(db,{title:'Leer',listId:'personal'},'unassigned-list');
+  addTodo(db,{title:'Llamar a Luz',due:'2026-11-23',listId:'personal'},'earlier');
+
+  const task=db.tasks[0];
+  assert.equal(activeTodo(task,today).key,'once');
+  setTodoStatus(task,'once','done',today);
+  assert.deepEqual(todosOn([task],today),{open:0,done:0});
+  const visible=ui=>todoSelection(state,ui,now).rows.map(row=>row.task.id);
+  assert.equal(todoSelection(state,{},now).prefs.group,'list');
+  assert.deepEqual(visible({}),['undated','dated','unassigned-list','earlier']);
+  assert.deepEqual(visible({todoSection:'foundation'}),['undated','dated']);
+  assert.deepEqual(visible({todoSection:'foundation',todoScope:'undated'}),['undated']);
+  assert.deepEqual(visible({todoScope:'day',todoDay:tomorrow}),['dated']);
+  assert.deepEqual(visible({todoScope:'today'}),[]);
+  assert.ok(matchesTodo(db.tasks[1],'fundacion material',db.lists,db.sections));
+
+  const page=todoPage(state,{});
+  assert.match(page,/<h1[^>]*>To Do<\/h1>/);
+  assert.doesNotMatch(page,/class="calendar-dock"/);
+  const section=page.indexOf('data-todo-section="foundation"');
+  const assigned=page.indexOf('data-todo-list="shopping"');
+  const end=page.indexOf('</section></section>',assigned);
+  assert.ok(section>=0&&assigned>section&&end>assigned&&page.indexOf('data-todo-list="personal"')>end);
+  assert.match(todoPage(state,{todoScope:'day',todoDay:tomorrow}),/class="calendar-dock"/);
+  const picked={todoScope:'day',todoDay:today}, following={todoScope:'today',todoDay:today};
+  advanceToday(picked,today,tomorrow);
+  advanceToday(following,today,tomorrow);
+  assert.equal(picked.todoDay,today);
+  assert.equal(following.todoDay,tomorrow);
 });
 
 test('reprogramar una tarea transfiere el avance en curso y conserva las fechas completadas',()=>{
@@ -123,6 +163,40 @@ test('una lista eliminada no reaparece al sincronizar tareas desde un equipo sin
   const moved=reconcileBackups(version(account),version(left),version(right));
   assert.deepEqual(moved.conflicts,[]);
   assert.equal(moved.snapshot.journal.todos.tasks[0].listId,'personal');
+});
+
+test('las secciones se sincronizan y sus listas y tareas sobreviven a la eliminación',async()=>{
+  const state=initialState(), db=editTodos(state);
+  addTodo(db,{title:'Revisar donaciones',listId:'work'},'keep-task');
+  const version=journal=>({format:backupFormat,journal,files:[]});
+  const base=version(state), device=structuredClone(base), account=structuredClone(base);
+  device.journal.todos.sections=[{id:'foundation',name:'Fundación',order:1}];
+  account.journal.todos.sections=[{id:'home',name:'Casa',order:1}];
+  device.journal.todos.lists.find(list=>list.id==='work').sectionId='foundation';
+  account.journal.todos.lists.find(list=>list.id==='personal').sectionId='home';
+  const grouped=reconcileBackups(base,device,account);
+  assert.deepEqual(grouped.conflicts,[]);
+  assert.deepEqual(grouped.snapshot.journal.todos.sections.map(section=>section.id).sort(),['foundation','home']);
+  const {snapshot,chunks}=await captureBackup({journal:grouped.snapshot.journal,files:[]});
+  const restored=await importBackup(exportBackup({snapshot,chunks}));
+  assert.deepEqual(restored.journal,snapshot.journal);
+
+  const left=structuredClone(snapshot), right=structuredClone(snapshot);
+  assert.equal(deleteTodoSection(left.journal,'foundation'),true);
+  assert.equal(deleteTodoSection(left.journal,'foundation'),false);
+  right.journal.todos.lists.find(list=>list.id==='work').name='Equipo';
+  right.journal.todos.lists.find(list=>list.id==='shopping').sectionId='foundation';
+  right.journal.todos.lists.find(list=>list.id==='wishes').sectionId='home';
+  const result=reconcileBackups(snapshot,left,right);
+  const merged=result.snapshot.journal.todos, list=id=>merged.lists.find(row=>row.id===id);
+  assert.deepEqual(result.conflicts,[]);
+  assert.deepEqual(merged.sections.map(section=>section.id),['home']);
+  assert.deepEqual(merged.deletedSections,['foundation']);
+  assert.equal(list('work').name,'Equipo');
+  assert.equal(list('work').sectionId,null);
+  assert.equal(list('shopping').sectionId,null);
+  assert.equal(list('wishes').sectionId,'home');
+  assert.deepEqual(merged.tasks,db.tasks);
 });
 
 test('borrar tareas se sincroniza frente a ediciones antiguas y conserva adjuntos compartidos',async()=>{

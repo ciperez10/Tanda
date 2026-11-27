@@ -12,9 +12,9 @@ export const statuses = {todo:'Por hacer',doing:'En curso',done:'Hecha'};
 export const preferences = {
   format:{list:'Lista',board:'Panel',calendar:'Calendario'},
   sort:{smart:'Inteligente',date:'Fecha',priority:'Prioridad',name:'Nombre',manual:'Manual'},
-  group:{date:'Fecha',list:'Lista',priority:'Prioridad',status:'Estado',none:'Sin agrupar'}
+  group:{list:'Listas y secciones',priority:'Prioridad',status:'Estado',none:'Sin agrupar'}
 };
-const defaults = {format:'list',sort:'smart',group:'date',completed:true};
+const defaults = {format:'list',sort:'smart',group:'list',completed:true};
 export const priorities = ['Sin prioridad','P1 · Alta','P2 · Media','P3 · Baja'];
 export const reminderLabels = {'':'Sin aviso',0:'A la hora de la tarea',5:'5 min antes',15:'15 min antes',30:'30 min antes',60:'1 h antes',1440:'1 día antes'};
 export const taskDate = text => typeof text==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(text)&&dayKey(parseDay(text))===text;
@@ -39,7 +39,7 @@ export function todoPreferences(state) {
   return {...valid,completed:prefs.completed!==false};
 }
 export const editTodos = state => state.todos??=todoData(state);
-export const listsInOrder = db => [...db.lists].sort((a,b)=>(a.order??0)-(b.order??0)||a.name.localeCompare(b.name,'es'));
+export const todoGroupsInOrder = (rows=[]) => [...rows].sort((a,b)=>(a.order??0)-(b.order??0)||a.name.localeCompare(b.name,'es'));
 const nextOrder = rows => rows.reduce((last,row)=>Math.max(last,row.order??0),0)+1;
 
 export function addTodo(db,fields,id=uid(),now=Date.now()) {
@@ -68,6 +68,15 @@ export function deleteTodoList(state,id) {
   db.lists.splice(index,1);
   for(const task of db.tasks)if(task.listId===id)task.listId=null;
   markDeleted(db,'deletedLists',id);
+  return true;
+}
+
+export function deleteTodoSection(state,id) {
+  const db=state.todos, index=db?.sections?.findIndex(section=>section.id===id)??-1;
+  if(index<0)return false;
+  db.sections.splice(index,1);
+  for(const list of db.lists)if(list.sectionId===id)list.sectionId=null;
+  markDeleted(db,'deletedSections',id);
   return true;
 }
 
@@ -123,7 +132,7 @@ export function scheduledTodo(task,pivot,direction=1) {
   return result>=due?result:null;
 }
 
-const repeating = task => task.repeat&&task.repeat!=='none';
+const repeating = task => taskDate(task.due)&&task.repeat&&task.repeat!=='none';
 const progressFor = (task,key) => task.log?.[key]??{};
 
 export function todoRow(task,key='once') {
@@ -156,10 +165,11 @@ export function carryTodoProgress(task,key,today) {
   return next.key;
 }
 
-export function matchesTodo(task,query,lists) {
+export function matchesTodo(task,query,lists,sections=[]) {
   if(!query)return true;
-  const list=lists.find(list=>list.id===task.listId)?.name;
-  const content=searchText([task.title,task.notes,list,task.person,...(task.tags??[]),...(task.steps??[]).map(step=>step.title)].join(' '));
+  const list=lists.find(list=>list.id===task.listId);
+  const section=sections.find(section=>section.id===list?.sectionId);
+  const content=searchText([task.title,task.notes,list?.name,section?.name,task.person,...(task.tags??[]),...(task.steps??[]).map(step=>step.title)].join(' '));
   return searchText(query).split(/\s+/).every(word=>content.includes(word));
 }
 
@@ -175,9 +185,9 @@ export function rowsForTodos(tasks,{scope='day',day,today,completed=true}) {
     return [...candidates.values()].filter(row=>{
       if(row.status==='done'&&!completed)return false;
       if(scope==='next')return row.status!=='done'&&row.due>today;
-      if(scope!=='day')return true;
-      if(row.due===day||row.progress.completedOn===day)return true;
-      return day===today&&row.status!=='done'&&row.due&&row.due<today;
+      if(scope==='day')return row.due===day;
+      if(scope==='undated')return !row.due;
+      return true;
     });
   });
 }
@@ -188,7 +198,7 @@ export function todosOn(tasks,day) {
     if(scheduledTodo(task,day)===day){
       if(progressFor(task,repeating(task)?day:'once').status==='done')totals.done++;
       else totals.open++;
-    }else if(Object.values(task.log??{}).some(row=>row.status==='done'&&row.completedOn===day))totals.done++;
+    }else if(task.log?.[day]?.status==='done')totals.done++;
   }
   return totals;
 }
@@ -198,7 +208,7 @@ export function sortTodos(rows,sort) {
   const priority=(a,b)=>(a.task.priority||4)-(b.task.priority||4);
   const name=(a,b)=>a.task.title.localeCompare(b.task.title,'es',{sensitivity:'base',numeric:true});
   const manual=(a,b)=>(a.task.order??0)-(b.task.order??0);
-  const compare={date,priority,name,manual,smart:(a,b)=>Number(!!b.task.starred)-Number(!!a.task.starred)||date(a,b)||priority(a,b)};
+  const compare={date,priority,name,manual,smart:(a,b)=>Number(!!b.task.starred)-Number(!!a.task.starred)||priority(a,b)};
   return [...rows].sort((a,b)=>compare[sort](a,b)||manual(a,b)||name(a,b));
 }
 
@@ -273,7 +283,7 @@ export function parseTodoText(raw,{today=dayKey(new Date()),lists=[]}={}) {
   });
   return {
     title:title.trim().replace(/\s+/g,' ').replace(/\s*[,:;·]+$/,'').slice(0,160),
-    due:due??(time||repeat!=='none'?today:null),time,endTime,repeat,priority,person:person.slice(0,60),listId,
+    due,time,endTime,repeat,priority,person:person.slice(0,60),listId,
     tags:[...new Set(tags)].slice(0,12).map(tag=>tag.slice(0,32)),notes:'',steps:[],attachments:[],reminder:null
   };
 }
@@ -304,7 +314,7 @@ export function todoCalendarFile(task,today=dayKey(new Date()),now=new Date()) {
   const monthDay=parseDay(task.due).getDate();
   const monthly=monthDay>28?`BYMONTHDAY=${Array.from({length:monthDay-27},(_,i)=>28+i).join(',')};BYSETPOS=-1`:`BYMONTHDAY=${monthDay}`;
   const rule={daily:'FREQ=DAILY',weekdays:'FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',weekly:'FREQ=WEEKLY;BYDAY='+weekDays[parseDay(start).getDay()],monthly:'FREQ=MONTHLY;'+monthly}[task.repeat];
-  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Tanda//Pendientes//ES','BEGIN:VEVENT',`UID:${task.id}@tanda`,
+  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Tanda//To Do//ES','BEGIN:VEVENT',`UID:${task.id}@tanda`,
     `DTSTAMP:${stamp}`,task.time?`DTSTART:${date}T${icalTime(task.time)}`:`DTSTART;VALUE=DATE:${date}`,
     task.endTime?`DTEND:${date}T${icalTime(task.endTime)}`:'',rule?'RRULE:'+rule:'','SUMMARY:'+icalText(task.title),
     task.notes?'DESCRIPTION:'+icalText(task.notes):'',

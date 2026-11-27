@@ -121,7 +121,7 @@ export function reconcileBackups(base,local,remote,priority='account') {
     });
   }
   function todos(before,mine,theirs) {
-    const section='pendientes';
+    const section='To Do';
     const combineFields=(a,l,r)=>fields(a,l,r,section);
     const progress=(a,l,r)=>{
       const status=value=>({status:value?.status,completedOn:value?.completedOn});
@@ -142,6 +142,7 @@ export function reconcileBackups(base,local,remote,priority='account') {
     return fields(before,mine,theirs,section,{
       tasks:(a,l,r)=>rows(a,l,r,section,{combine:task}),
       lists:(a,l,r)=>rows(a,l,r,section,{combine:combineFields}),
+      sections:(a,l,r)=>rows(a,l,r,section,{combine:combineFields}),
       prefs:(a,l,r)=>choose(a,l,r,section,combineFields)
     });
   }
@@ -150,15 +151,18 @@ export function reconcileBackups(base,local,remote,priority='account') {
   const defaults=original?null:initialState();
   const deletedTasks=mergeSet(original?.todos?.deletedTasks,mine.todos?.deletedTasks,theirs.todos?.deletedTasks);
   const deletedLists=mergeSet(original?.todos?.deletedLists,mine.todos?.deletedLists,theirs.todos?.deletedLists);
-  const removedTasks=new Set(deletedTasks), removedLists=new Set(deletedLists);
+  const deletedSections=mergeSet(original?.todos?.deletedSections,mine.todos?.deletedSections,theirs.todos?.deletedSections);
+  const removedTasks=new Set(deletedTasks), removedLists=new Set(deletedLists), removedSections=new Set(deletedSections);
   const keptHabits=habits=>habits?.filter(habit=>habit.type!=='task'||!removedTasks.has(habit.id));
   const keptTodos=store=>{
-    if(!store||!removedTasks.size&&!removedLists.size&&store.deletedTasks==null&&store.deletedLists==null)return store;
-    // Removing a list clears its assignment without overriding a move to another list.
-    const result={...store,lists:store.lists.filter(list=>!removedLists.has(list.id)),
+    if(!store)return store;
+    // Normalize each copy before merging, so moving an item outranks clearing its deleted group.
+    const result={...store,lists:store.lists.filter(list=>!removedLists.has(list.id)).map(list=>removedSections.has(list.sectionId)?{...list,sectionId:null}:list),
       tasks:store.tasks.filter(task=>!removedTasks.has(task.id)).map(task=>removedLists.has(task.listId)?{...task,listId:null}:task)};
+    if(store.sections)result.sections=store.sections.filter(section=>!removedSections.has(section.id));
     if(deletedTasks.length)result.deletedTasks=deletedTasks;else delete result.deletedTasks;
     if(deletedLists.length)result.deletedLists=deletedLists;else delete result.deletedLists;
+    if(deletedSections.length)result.deletedSections=deletedSections;else delete result.deletedSections;
     return result;
   };
   function routine(before,left,right) {
@@ -180,7 +184,7 @@ export function reconcileBackups(base,local,remote,priority='account') {
     history:(a,l,r)=>rows(a,l,r,'entrenamientos').sort((p,q)=>q.day.localeCompare(p.day)||(q.ended??0)-(p.ended??0)),
     habits:(a,l,r)=>rows(keptHabits(a),keptHabits(l),keptHabits(r),'hábitos',{combine:habit}),
     food:(a,l,r)=>choose(a,l,r,'comidas',food),
-    todos:(a,l,r)=>choose(keptTodos(a),keptTodos(l),keptTodos(r),'pendientes',todos),
+    todos:(a,l,r)=>choose(keptTodos(a),keptTodos(l),keptTodos(r),'To Do',todos),
     savedRoutines:(a,l,r)=>rows(a,l,r,'rutinas guardadas',{equal:samePlan}),
     weights:(a,l,r)=>fields(a,l,r,'peso'),
     weightPhotos:(a,l,r)=>fields(a,l,r,'fotos de peso'),

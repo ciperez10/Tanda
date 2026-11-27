@@ -45,10 +45,10 @@ export function dictateTodos(form) {
 
 export async function enableTodoNotifications(toast) {
   const notifications=window.Notification;
-  if(!notifications){toast('Los avisos aparecen en Pendientes. Puedes exportarlos al calendario del iPhone.');return;}
+  if(!notifications){toast('Los avisos aparecen en To Do. Puedes exportarlos al calendario del iPhone.');return;}
   let allowed=false;
   try{allowed=await notifications.requestPermission()==='granted';}catch{}
-  toast(allowed?'Avisos activados mientras Tanda está abierta.':'Puedes ver los avisos en Pendientes y exportarlos al calendario.');
+  toast(allowed?'Avisos activados mientras Tanda está abierta.':'Puedes ver los avisos en To Do y exportarlos al calendario.');
 }
 
 export function dueTodoReminders(state,now=new Date()) {
@@ -87,7 +87,7 @@ export function tickTodoReminders(state,stamp=Date.now()) {
     sending.add(key);
     navigator.serviceWorker.getRegistration('./').then(async registration=>{
       if(!registration)return;
-      await registration.showNotification('Tanda · Pendientes',{
+      await registration.showNotification('Tanda · To Do',{
         body:task.title+' · '+task.time,tag:key,data:{tanda:'pendientes'},icon:'./assets/tanda-logo-192.png'
       });
       seen.add(key);

@@ -5,7 +5,7 @@ const calendars = {
   entrenar:{day:'trainDay',start:'trainStart',label:'Calendario de entrenamientos',actions:['train-prev','train-today','train-next','train-day']},
   habitos:{day:'day',start:'habitStart',label:'Calendario de hábitos',actions:['prev-week','today','next-week','select-day']},
   comida:{day:'foodDay',start:'foodStart',label:'Calendario de comidas',actions:['food-prev','food-today','food-next','food-day']},
-  pendientes:{day:'todoDay',start:'todoStart',label:'Calendario de pendientes',actions:['todo-prev','todo-today','todo-next','todo-day']},
+  pendientes:{day:'todoDay',start:'todoStart',label:'Calendario de To Do',actions:['todo-prev','todo-today','todo-next','todo-day']},
   historial:{day:'historyDay',start:'historyStart',label:'Calendario del historial',actions:['history-prev','history-today','history-next','history-day']}
 };
 const actionsByView = new Map(Object.entries(calendars).flatMap(([view,{actions}])=>actions.map((act,i)=>[act,{view,i}])));
@@ -19,6 +19,7 @@ export function calendarState(ui,view,today=dayKey(new Date())) {
 
 export function advanceToday(ui,previous,today) {
   for(const [view,{day,start}] of Object.entries(calendars)){
+    if(view==='pendientes'&&ui.todoScope==='day')continue;
     if(ui[day]&&ui[day]!==previous)continue;
     if(ui[day])ui[day]=today;
     delete ui[start];
