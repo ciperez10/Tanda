@@ -9,3 +9,51 @@
 .reserve-options { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:.35rem; margin:1rem 0; }
 .reserve-options .button { padding-inline:0; min-height:44px; }
 .reserve-caption { display:block; padding:.25rem .75rem; color:var(--muted,#b9bbc2); }
+
+.catalog-muscle-toggle { min-width: 0; min-height: 44px; text-align: start; padding-inline: 8px; }
+.catalog-muscle-toggle > span { min-width: 0; overflow-wrap: anywhere; }
+.catalog-muscle-toggle[aria-expanded="true"], .muscle-map button[aria-pressed="true"] { color: var(--accent); }
+.muscle-map { display: grid; gap: 7px; margin-block: 7px 12px; }
+.muscle-view-bar, .muscle-view-switch, .muscle-extra { display: flex; align-items: center; gap: 5px; }
+.muscle-view-bar { justify-content: space-between; }
+.muscle-extra { flex-wrap: wrap; }
+.muscle-map .button { min-height: 44px; }
+.muscle-map .button[aria-pressed="true"] { background: var(--accent-surface); border-color: var(--accent); }
+.muscle-map-body {
+  position: relative;
+  height: clamp(380px, 54svh, 466px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--card-radius);
+  background: radial-gradient(ellipse at center, #323238, #17181d 75%);
+}
+.muscle-map-visual {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  height: 100%;
+  aspect-ratio: 3 / 4;
+  max-width: 100%;
+  overflow: hidden;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.muscle-map-visual img { width: 200%; max-width: none; height: 100%; }
+.muscle-map-body[data-muscle-view="back"] img { transform: translateX(-50%); }
+.muscle-pin {
+  position: absolute;
+  top: var(--pin-y);
+  min-height: 44px;
+  padding: 2px 0 5px;
+  transform: translateY(-100%);
+  border-bottom: 1px solid #b5adb0;
+  font-size: .84rem;
+  font-weight: 650;
+}
+.muscle-pin.left { left: 6px; width: calc(var(--pin-x) - 6px); text-align: left; }
+.muscle-pin.right { right: 6px; width: calc(100% - var(--pin-x) - 6px); text-align: right; }
+.muscle-pin span { padding: 3px 5px; border-radius: 5px; background: #1b1b22ed; }
+.muscle-pin::after { content: ''; position: absolute; bottom: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+.muscle-pin.left::after { right: -4px; }
+.muscle-pin.right::after { left: -4px; }
+.muscle-pin:hover, .muscle-pin[aria-pressed="true"] { border-color: var(--accent); }

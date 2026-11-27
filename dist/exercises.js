@@ -3,7 +3,7 @@ import {currentWeight,dayKey,num} from './model.js';
 import {CATALOG, exerciseDef, syncExerciseCatalog, tidyGroups, uid} from './model.js';
 import {readPhoto, photoBlob} from './db.js';
 import {btn,esc,ib,ic,thumb,photo} from './ui.js';
-import {muscleGroups} from './training.js';
+import {catalogMuscles,muscleLabels,musclePicker,updateMusclePicker} from './muscle-catalog.js';
 import {openAliases} from './open-exercises.js';
 
 const urls = new Map();
@@ -57,6 +57,14 @@ function energyInfo(code,e,state,key=dayKey(new Date())){
 const pageSize=24;
 const stopWords=new Set(['de','del','el','la','los','las','en','al','con','y','a']);
 const normalize = text => String(text??'').toLocaleLowerCase('es').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const searchTerms=text=>(normalize(text).match(/[\p{L}\p{N}]+/gu)||[]).filter(term=>!stopWords.has(term));
+const movementAliases=[
+  [/\brows?\b|\browing\b/,'remo remos'],[/\bpull[ -]?ups?\b|\bchin[ -]?ups?\b/,'dominada dominadas'],
+  [/\bpulldowns?\b/,'jalón jalones'],[/\bsquats?\b/,'sentadilla sentadillas'],[/\bdeadlifts?\b/,'peso muerto'],
+  [/\bpush[ -]?ups?\b/,'flexión flexiones lagartijas'],[/\bdips?\b/,'fondos'],[/\blunges?\b/,'zancada zancadas desplantes'],
+  [/\blateral raises?\b/,'elevación lateral elevaciones'],[/\bfront raises?\b/,'elevación frontal elevaciones'],
+  [/\btreadmill\b/,'cinta caminadora'],[/\b(?:bicycling|bike)\b/,'bicicleta'],[/\belliptical\b/,'elíptica']
+];
 const equipmentGroups = [
   ['Mancuernas',/\bmancuernas?\b/],
   ['Barra',/\bbarra\b(?! z\b)/],
@@ -76,13 +84,16 @@ function catalogEntries(excluded) {
   return Object.entries(CATALOG).filter(([code,exercise])=>code!==excluded && !exercise.hidden);
 }
 
-function catalogRows(entries, mode) {
+function catalogRows(entries, mode, muscle='') {
   const edit=mode==='edit';
   const icon=edit?'edit':mode==='replace'?'replace':'plus';
   return entries.map(([code,e])=>{
     const attrs=`data-code="${esc(code)}"`;
+    const {primary}=catalogMuscles(code,e);
+    const main=primary.some(id=>id==='cardio'||id==='other')?e.muscle:primary.map(id=>muscleLabels[id]).join(', ');
+    const secondary=muscle&&!primary.includes(muscle)?' · También trabaja '+muscleLabels[muscle].toLowerCase():'';
     const row=`<button type="button" class="catalog-row" ${edit?`data-act="ex-edit" ${attrs}`:`data-act="choose-exercise" data-value="${esc(code)}"`}>
-      ${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${[e.gear,e.muscle].filter(Boolean).map(esc).join(' · ')}</small></span>${ic(icon,17)}</button>`;
+      ${exerciseMedia({code,definition:e})}<span><strong>${esc(e.name)}</strong><small>${esc([e.gear,main].filter(Boolean).join(' · ')+secondary)}</small></span>${ic(icon,17)}</button>`;
     return edit?`<div class="catalog-library-row">${row}${ib('exercise-progress','chart','Estadísticas de '+e.name,attrs)}</div>`:row;
   }).join('');
 }
@@ -95,9 +106,11 @@ export function exerciseCatalog(mode, excluded='') {
   return `<div data-catalog-mode="${mode}" data-excluded="${esc(excluded)}" data-shown="${shown}">
     <div class="exercise-filters">
       <label class="search-field">${ic('search')}<input type="search" id="catalog-search" aria-label="Buscar ejercicio" placeholder="Ejercicio, músculo o equipo"></label>
-      <select id="catalog-muscle" aria-label="Filtrar por grupo muscular"><option value="">Todos los músculos</option>${options(entries.flatMap(([,e])=>muscleGroups(e.muscle)))}</select>
+      <input type="hidden" id="catalog-muscle" value="">
+      ${btn('catalog-muscle-map','Todos los músculos','target','button small catalog-muscle-toggle','aria-controls="catalog-muscle-map" aria-expanded="false"')}
       <select id="catalog-gear" aria-label="Filtrar por equipo"><option value="">Todo el equipo</option>${options(entries.flatMap(([,e])=>gearGroups(e.gear)))}</select>
     </div>
+    ${musclePicker(entries.some(([code,e])=>catalogMuscles(code,e).primary.includes('other')))}
     <p class="form-help catalog-count" role="status" data-catalog-count>${catalogCount(shown,entries.length)}</p>
     <div class="catalog-options" id="catalog-list">${catalogRows(entries.slice(0,shown),mode)}</div>
     <p class="empty compact" id="no-matches" ${shown?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p>
@@ -110,17 +123,24 @@ export function filterCatalog(root, more=false) {
   if(!catalog)return;
   const {catalogMode,excluded,shown}=catalog.dataset;
   const query=catalog.querySelector('#catalog-search').value;
-  const terms=(normalize(query).match(/[\p{L}\p{N}]+/gu)||[]).filter(term=>!stopWords.has(term));
+  const terms=searchTerms(query);
   const muscle=catalog.querySelector('#catalog-muscle').value, gear=catalog.querySelector('#catalog-gear').value;
-  const matched=catalogEntries(excluded).filter(([code,e])=>{
-    if(muscle&&!muscleGroups(e.muscle).includes(muscle))return false;
-    if(gear&&!gearGroups(e.gear).includes(gear))return false;
-    const label=normalize([e.name,e.gear,e.muscle,e.category,e.aliases,openAliases[code]].join(' '));
-    return terms.every(term=>label.includes(term));
-  });
+  updateMusclePicker(catalog);
+  const phrase=terms.join(' ');
+  const matched=catalogEntries(excluded).flatMap(entry=>{
+    const [code,e]=entry, {primary,secondary}=catalogMuscles(code,e);
+    if(muscle&&!primary.includes(muscle)&&!secondary.includes(muscle))return [];
+    if(gear&&!gearGroups(e.gear).includes(gear))return [];
+    const name=searchTerms(e.name).join(' '), labels=[...primary,...secondary].map(id=>muscleLabels[id]);
+    const aliases=movementAliases.filter(([pattern])=>pattern.test(name)).map(([,alias])=>alias);
+    const label=normalize([name,e.gear,e.muscle,e.category,e.aliases,openAliases[code],...aliases,...labels].join(' '));
+    if(!terms.every(term=>label.includes(term)))return [];
+    const searchRank=!phrase?0:name===phrase?0:name.startsWith(phrase)?1:terms.every(term=>name.includes(term))?2:3;
+    return [{entry,searchRank,secondary:muscle&&!primary.includes(muscle)?1:0}];
+  }).sort((a,b)=>a.searchRank-b.searchRank||a.secondary-b.secondary).map(row=>row.entry);
   const start=more?Number(shown):0, end=Math.min(start+pageSize,matched.length);
   const list=catalog.querySelector('#catalog-list');
-  const rows=catalogRows(matched.slice(start,end),catalogMode);
+  const rows=catalogRows(matched.slice(start,end),catalogMode,muscle);
   if(more){
     list.insertAdjacentHTML('beforeend',rows);
     const next=list.children[start];
@@ -146,7 +166,7 @@ function editor(code,api){
     ${(e.cardio||e.timed)?'':'<label class="field-label">Repeticiones iniciales por serie<input type="number" name="defaultReps" min="1" step="1" value="'+(e.reps??10)+'"></label>'}<label class="field-label">Calorías activas por minuto<input name="rate" inputmode="decimal" placeholder="kcal/min" value="${e.rate??''}"></label><p class="form-help">Usa una tasa personal de referencia o divide las calorías activas medidas entre los minutos de actividad.</p>
     ${energyInfo(code,e,api.state)}<label class="field-label">Foto o vídeo<input name="file" type="file" accept="image/*,video/*"></label>
     ${e.media?`<label><input type="checkbox" name="original"> ${e.custom?'Quitar archivo':'Recuperar imágenes originales'}</label>`:''}
-    ${creating?'':`<div class="exercise-actions">${btn('exercise-progress','Estadísticas','chart','button small',attrs)}${btn('exercise-preferences','Preferencias','gear','button small',attrs)}</div>`}
+    ${creating?'':`<div class="exercise-actions">${btn('exercise-progress','Estadísticas','chart','button small',attrs)}</div>`}
     ${btn('ex-save','Guardar ficha','check','button primary wide',attrs)}${creating?'':btn('ex-delete','Eliminar del catálogo','trash','text-danger wide',attrs)}</div>`);
 }
 function pruneMedia(s,store,id){

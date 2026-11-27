@@ -1,5 +1,5 @@
 import {harder,modeFor,nextLoad,sameLoad} from './loads.js';
-import {dayKey,dayNumber,exercisePosition,isBodyweightExercise,plural,recordedSetSeconds,runningSeries,TRACKING,trackingMode} from './model.js';
+import {dayKey,dayNumber,exerciseDef,exercisePosition,isBodyweightExercise,plural,recordedSetSeconds,runningSeries,TRACKING,trackingMode} from './model.js';
 import {exerciseHistory,sameTrainingSetup,trainingSetup} from './trends.js';
 import {hasBlocks,hasReserve,matchesPlannedSeries,normalSeries as normal} from './series-blocks.js';
 
@@ -14,9 +14,13 @@ const guidance = (title,reason,targets=[]) => ({title,reason,targets});
 const uniformLoad = sets => sets.every(set=>sameLoad(set.kg,sets[0].kg));
 const sameLoads = (a,b) => a.length===b.length&&a.every((set,index)=>sameLoad(set.kg,b[index].kg));
 
-function repRange(state,code){
-  const focus=state.strengthTraining?.[code]?.focus;
-  return Object.hasOwn(ranges,focus)?ranges[focus]:ranges.general;
+function repRange(state,item){
+  const focus=state.strengthTraining?.[item.code]?.focus;
+  if(Object.hasOwn(ranges,focus))return ranges[focus];
+  const reps=exerciseDef(item).reps;
+  if(reps>12)return [Math.max(8,reps-3),reps];
+  if(reps>=4&&reps<=6)return ranges.strength;
+  return ranges.general;
 }
 
 function exercisePlan(state,item,workout){
@@ -68,14 +72,14 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
     return guidance('Repite los bloques','Mantén las repeticiones y las pausas de cada bloque para comparar el esfuerzo.');
   }
   const preference=state.strengthTraining?.[code]||{}, goal=state.strengthGoals?.[code];
-  const [floor,ceiling]=repRange(state,code);
+  const [floor,ceiling]=repRange(state,item);
   const recent=last.sets.filter(normal);
   if(!recent.length){
     return guidance('Falta una serie de trabajo','Registra una serie completa para comparar tu progreso.');
   }
   const plan=exercisePlan(state,item,workout);
   if(!sameTrainingSetup(last.setup,trainingSetup(item,plan),{upcoming:true})){
-    return guidance('Mantén tu plan','Registra una sesión con este equipo, recorrido y descanso para tener una referencia.');
+    return guidance('Mantén tu plan','Registra una sesión comparable con el descanso previsto para tener una referencia.');
   }
   if(!matchesPlannedSeries(last,recent.length)){
     const work=plural(recent.length,'serie de trabajo','series de trabajo');
@@ -146,19 +150,19 @@ export function exerciseRecommendation(state,item,{history,workout,day=workout?.
     return repeat('Repite el objetivo en otra sesión y anota el esfuerzo de la última serie.');
   }
   if(kg===0)return repeat('Ya completas el rango con tu peso corporal. Puedes preparar una variante más difícil cuando repitas estas series con buena técnica.');
-  if(workout&&mode!==(preference.loadMode||'standard')){
+  if(workout&&preference.loadMode&&mode!==preference.loadMode){
     return repeat('Revisa la forma de registrar esta carga antes de cambiarla.');
   }
-  if(!preference.loads?.length&&!(preference.incrementKg>0)){
-    return repeat('Indica el incremento que ofrece tu equipo para calcular el siguiente peso.');
-  }
-  const next=nextLoad(kg,preference,true,mode);
+  const observed=rows.filter(row=>row.day>=last.day?row===last:dayNumber(row.day)>=earliest&&sameTrainingSetup(row.setup,last.setup))
+    .flatMap(row=>row.sets.filter(set=>normal(set)&&valid(set)).map(set=>set.kg));
+  const limits=preference.loads?.length||preference.incrementKg>0?preference:{loads:observed};
+  const next=nextLoad(kg,limits,true,mode);
   if(Number.isFinite(goal?.kg)&&next!=null&&harder(next,goal.kg,mode)){
     return repeat('El siguiente peso disponible supera tu marca objetivo. Consolida estas series.');
   }
   if(next==null){
     const extra=recent.findLastIndex(set=>set.reps<ceiling+2&&hasReserve(set)&&set.rir>=3);
-    if(extra<0)return repeat('Mantén el peso mientras buscas un incremento más pequeño.');
+    if(extra<0)return repeat('Mantén la carga. Tanda usará un incremento pequeño cuando haya uno en tus registros comparables.');
     targets[extra].reps++;
     return guidance('Suma 1 repetición',`El equipo no ofrece un aumento pequeño. Prueba ${targets[extra].reps} repeticiones en la serie ${extra+1} con la carga actual.`,targets);
   }
@@ -191,7 +195,7 @@ export function todayRecommendation(state,item,history){
   if(!last)return exerciseRecommendation(state,item,{history});
   const work=item.sets.filter(normal), index=work.indexOf(last), next=work[index+1];
   if(!next||next.done||next.began!=null||!hasReserve(last)||tracking.load&&!sameLoad(next.kg,last.kg)||next.reps!==last.reps)return null;
-  const [,ceiling]=repRange(state,item.code);
+  const [,ceiling]=repRange(state,item);
   const reps=last.rir<=1?Math.max(1,last.reps-1):last.rir===4?Math.min(ceiling,last.reps+1):last.reps;
   if(reps===next.reps||(last.rir===4&&reps<last.reps))return null;
   const targets=work.map(set=>target(set,tracking.load));

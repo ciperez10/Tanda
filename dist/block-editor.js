@@ -14,7 +14,7 @@ export function blockEditor(item,context){
   const pending=item.sets.filter(canConfigureSeries), configured=pending.find(hasBlocks);
   const blocks=(configured||item.sets.find(hasBlocks))?.blocks||exampleBlocks;
   return `<form id="block-editor"><p class="sheet-help">${esc(exerciseDef(item).name)}</p>
-    <label class="form-line">${context==='active'?'Series pendientes':'Series'}<input name="seriesCount" type="number" inputmode="numeric" min="1" max="1000" step="1" required value="${configured?pending.length:2}"></label>
+    <label class="form-line">${context==='active'?'Series pendientes':'Series'}<input name="seriesCount" type="number" inputmode="numeric" min="1" max="1000" step="1" required value="${pending.length||2}"></label>
     <div class="block-head" aria-hidden="true"><span>Bloque</span><span>Reps.</span><span>Pausa después (s)</span></div>
     <div class="block-rows">${blocks.map(blockRow).join('')}</div>
     ${btn('block-add','Añadir bloque','plus','button wide')}

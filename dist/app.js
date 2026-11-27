@@ -1,9 +1,10 @@
-import { syncExerciseCatalog, CATALOG, ROUTINES, TRACKING, TYPES, addDays, beginSeries, clearSeriesTiming, clock, completeBlock, configureBlocks, currentWeight, dayKey, decimal, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, runningSeries, setGroup, startSession, tidyGroups, toggleSet, totals, trackingMode, uid } from './model.js';
+import { syncExerciseCatalog, CATALOG, ROUTINES, TRACKING, TYPES, addDays, beginSeries, clearSeriesTiming, clock, completeBlock, configureBlocks, configureTracking, currentWeight, dayKey, decimal, finishSession, inKg, makeExercise, makeRoutine, makeSet, moveBlock, parseDay, roundRest, runningSeries, setGroup, startSession, tidyGroups, toggleSet, totals, trackingMode, uid, weightText } from './model.js';
 import { changeState, isStorageInterrupted, photoBlob, readPhoto, readState } from './db.js';
 import { addRule, colors, markedDays, newHabit, ruleFields, toggleHabit, typeHelp } from './habits.js';
 import { planFor, sheetContent } from './dialogs.js';
 import { page } from './views.js';
-import { readExerciseConditions, readRoutineEditor, routineSnapshot, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
+import { blockTrackingMode, copyPlanSeriesInput, readRoutineEditor, routineSnapshot, trackingChoice, updatePlanRest, updateRoutineFields, updateRoutineRows } from './routine-editor.js';
+import {modeFor} from './loads.js';
 
 import {workoutPersonalRecords} from './trends.js';
 import {exerciseRecommendation,pendingFinalReserve,recommendationChanges,recommendationKey,useForToday,recordReserve,undoReserve} from './progression.js';
@@ -14,6 +15,7 @@ import {tickTodoReminders} from './todo-device.js';
 import {deleteTodo,todoPreferences} from './todo-model.js';
 import { cardioAction } from './cardio.js';
 import { exerciseAction, filterCatalog } from './exercises.js';
+import {controlMusclePicker} from './muscle-catalog.js';
 import { profileAction } from './profile.js';
 import { stepsAction } from './steps.js';
 import { btn, esc, ib } from './ui.js';
@@ -24,7 +26,7 @@ import { advanceToday, navigateCalendar, selectCalendarDay } from './week-calend
 import { validHistoryPeriod, validHistoryView } from './daily-history.js';
 import { progressPhotos, weightComparison } from './weight.js';
 import { changeBlockRows, readBlockEditor, updateBlockEditor, updateBlockTotal } from './block-editor.js';
-import { canConfigureSeries, hasBlocks, normalSeries } from './series-blocks.js';
+import { canConfigureSeries, copyFirstSeriesValue, hasBlocks, normalSeries } from './series-blocks.js';
 import {exerciseOrder} from './routine-order.js';
 import {correctRecordedExercise,editRecordedWorkout,recordedWorkout,recordDraftItems,recordEditDraft,recordEditTime,updateRecordTimePreview} from './record-editor.js';
 
@@ -258,10 +260,6 @@ function dismissSheet(){
   else closeSheet();
 }
 sheet.addEventListener('cancel',e=>{e.preventDefault();dismissSheet();});
-sheet.addEventListener('invalid',e=>{
-  const options=e.target.closest('.plan-options');
-  if(options)options.open=true;
-},true);
 sheet.addEventListener('click',e=>{
   if(e.target!==sheet) return;
   const b=sheet.getBoundingClientRect();
@@ -302,6 +300,35 @@ async function editRow(id,set,fn) {
   await editPlan('active',id,(a,x)=>{
     const row=x.sets.find(t=>t.id===set); if(row) fn(a,x,row);
   });
+}
+const seriesInputOrder=new WeakMap();
+let seriesInputSequence=0;
+async function editSeriesInput(node){
+  const {field,id,set}=node.dataset, property=field==='weight'?'kg':'reps';
+  const raw=decimal(node.value), valid=raw!=null&&(field==='weight'||Number.isSafeInteger(raw)&&raw>0);
+  const previous=decimal(node.dataset.previousValue??node.defaultValue);
+  const stamp=++seriesInputSequence;
+  seriesInputOrder.set(node,stamp);
+  node.setAttribute('aria-invalid',String(!valid));
+  if(valid)node.dataset.previousValue=String(raw);
+  let copies;
+  await editRow(id,set,(a,x,t)=>{
+    const converted=n=>n!=null&&field==='weight'?inKg(n,x.unit):n;
+    const value=valid?converted(raw):null;
+    copies=copyFirstSeriesValue(x,t,property,t[property]??converted(previous),value);
+    t[property]=value;
+    if(!valid&&t.done){t.done=false;clearSeriesTiming(a,t);undoReserve(a,x,t);}
+  });
+  if(!copies?.length)return;
+  const byId=new Map(copies.map(row=>[row.id,row]));
+  const item=state.active?.items.find(row=>row.id===id);
+  for(const input of app.querySelectorAll('input[data-field="'+field+'"]')){
+    const row=byId.get(input.dataset.set);
+    if(!row||!item||input.dataset.id!==id||(seriesInputOrder.get(input)??0)>stamp)continue;
+    input.value=field==='weight'?weightText(row.kg,item.unit):String(row.reps);
+    input.dataset.previousValue=input.value;
+    input.setAttribute('aria-invalid','false');
+  }
 }
 
 function hasPreparedChanges(state){
@@ -346,6 +373,7 @@ async function chooseExercise(code,d) {
   await editPlan(d.context,d.replace?d.id:null,(p,old,s)=>{
     if(d.context==='active'&&d.returnTo?.sessionId&&p.id!==d.returnTo.sessionId)return;
     const x=makeExercise(code,old?.unit||s.settings.unit,s);
+    if(d.context==='active')x.loadMode=modeFor(s,x);
     if(old) {
       Object.assign(x,{id:old.id,group:old.group,rest:old.rest,roundRest:old.roundRest});
       p.items[p.items.indexOf(old)]=x;
@@ -354,7 +382,6 @@ async function chooseExercise(code,d) {
     addedId=x.id;
     if(d.context==='active'){
       if(old||(!runningSeries(p)&&!(p.restEnd>Date.now())))p.selected=x.id;
-      x.loadMode=s.strengthTraining?.[code]?.loadMode||'standard';
     }
   });
   redrawDone();
@@ -373,6 +400,12 @@ function routineReturnTo(form) {
   if(modal?.kind!=='preview'||form?.id!=='routine-editor')return;
   return {...modal,draft:readRoutineEditor(form)??modal.draft,optionsOpen:form.querySelector('.plan-options').open};
 }
+function applyRoutineConfig(plan,item,config){
+  Object.assign(item,config);
+  if(item.group&&Number.isInteger(config.roundRest)){
+    for(const partner of plan.items)if(partner.group===item.group)partner.roundRest=config.roundRest;
+  }
+}
 async function saveRoutineEditor(form) {
   const d = modal, submit = form.querySelector('button[type="submit"]');
   if (d?.kind !== 'preview' || submit.disabled) return;
@@ -380,9 +413,9 @@ async function saveRoutineEditor(form) {
   if (!config) { toast('Revisa las repeticiones y la carga de cada serie.'); return; }
   submit.disabled = true;
   try {
-    await editPlan('routine',d.id,(_,item) => {
+    await editPlan('routine',d.id,(plan,item) => {
       if (routineSnapshot(item) !== d.snapshot) return;
-      Object.assign(item,config);
+      applyRoutineConfig(plan,item,config);
     },{retryAfterEdit:true});
     const item = state.routine.items.find(x => x.id === d.id);
     const currentSnapshot = item && routineSnapshot(item);
@@ -415,7 +448,27 @@ async function saveRoutineEditor(form) {
     submit.disabled = false;
   }
 }
-const pendingBlocks=item=>JSON.stringify(item.sets.filter(canConfigureSeries).map(set=>[set.id,set.blocks]));
+const pendingBlocks=item=>JSON.stringify([trackingMode(item),item.sets.filter(canConfigureSeries).map(set=>[set.id,set.blocks])]);
+function openRoutineBlocks(form){
+  if(!form?.reportValidity())return;
+  const returnTo=routineReturnTo(form), item=state.routine.items.find(row=>row.id===returnTo?.id);
+  if(!item||!returnTo.draft)return;
+  openSheet({kind:'series-blocks',context:'routine',id:item.id,tracking:blockTrackingMode(item,returnTo.draft.tracking),returnTo});
+}
+function openActiveBlocks(item,returnTo){
+  const tracking=blockTrackingMode(item);
+  if(!item.sets.some(canConfigureSeries)||tracking!==trackingMode(item)&&!item.sets.every(canConfigureSeries))return;
+  openSheet({kind:'series-blocks',context:'active',id:item.id,tracking,sessionId:state.active.id,pending:pendingBlocks(item),returnTo});
+}
+async function changeActiveTracking(mode){
+  const editor=modal, active=state.active;
+  const item=editor?.kind==='more'&&active?.ended==null&&active?.items.find(row=>row.id===editor.id);
+  if(!item)return;
+  if(mode==='blocks'){openActiveBlocks(item,editor);return;}
+  await editPlan('active',item.id,(_,row)=>configureTracking(row,mode));
+  render();
+  if(modal===editor){repaintSheet();sheet.querySelector('[data-active-tracking]')?.focus({preventScroll:true});}
+}
 async function saveBlockEditor(form,clear=false){
   const d=modal, submit=form.querySelector('button[type="submit"]');
   if(d?.kind!=='series-blocks'||submit.disabled)return;
@@ -425,20 +478,22 @@ async function saveBlockEditor(form,clear=false){
   submit.disabled=true;
   try{
     await editPlan(d.context,d.id,(plan,item)=>{
+      const routine=d.context==='routine';
       if(d.context==='active'&&(plan.id!==d.sessionId||pendingBlocks(item)!==d.pending))return;
-      if(d.returnTo&&routineSnapshot(item)!==d.returnTo.snapshot)return;
-      const exercise=d.returnTo?{...item,...structuredClone(d.returnTo.draft)}:item;
+      if(routine&&routineSnapshot(item)!==d.returnTo.snapshot)return;
+      const exercise=structuredClone({...item,...(routine?d.returnTo.draft:{})});
+      if(d.tracking!==trackingMode(exercise)&&!configureTracking(exercise,d.tracking))return;
       if(clear){
         for(const set of exercise.sets.filter(canConfigureSeries))delete set.blocks;
         saved=true;
       }else saved=configureBlocks(exercise,config.blocks,config.count);
-      if(saved&&exercise!==item)Object.assign(item,exercise);
+      if(saved)applyRoutineConfig(plan,item,exercise);
     });
     if(modal!==d)return;
-    if(!saved){toast('La configuración cambió. Vuelve a abrir Series por bloques.');return;}
+    if(!saved){toast('La configuración cambió. Vuelve a abrir el registro por bloques.');return;}
     redrawDone();
     if(d.context==='routine')openRoutineEditor(d.id);
-    toast(clear?'Series normales guardadas.':'Series por bloques guardadas.');
+    toast(clear?'Series normales guardadas.':'Bloques guardados.');
   }finally{submit.disabled=false;}
 }
 function saveRecordedExerciseDraft(form){
@@ -637,36 +692,6 @@ async function handle(button) {
         (sheet.querySelector('[data-act="exercise-history-more"]')||sheet.querySelector('.lift-session:last-of-type summary'))?.focus({preventScroll:true});
       }
       return;
-    case 'exercise-preferences': {
-      const {code,unit}=button.dataset;
-      if(code)openSheet({kind:'exercise-preferences',code,unit,returnTo:routineReturnTo(button.form)??modal});
-      return;
-    }
-    case 'strength-save': {
-      const editor=modal;
-      if(editor?.kind!=='exercise-preferences'||editor.code!==button.dataset.code)return;
-      if(!button.form.reportValidity())return;
-      const {code,unit}=button.dataset, fields=button.form.elements;
-      if(Boolean(fields.load.value)!==Boolean(fields.reps.value)){toast('Para guardar una marca objetivo, indica la carga y las repeticiones.');return;}
-      const goal=fields.load.value?{kg:inKg(fields.load.valueAsNumber,unit),reps:fields.reps.valueAsNumber}:null;
-      const loadMode=fields.loadMode.value;
-      const raw=fields.loads.value.trim();
-      const numbers=raw?raw.split(';').map(v=>decimal(v)):[];
-      if(numbers.some(v=>v==null || v<0)){toast('Revisa los pesos y sepáralos con punto y coma.');return;}
-      const loads=[...new Set(numbers.map(v=>inKg(v,unit)))].sort((a,b)=>a-b);
-      const focus=fields.focus.value, incrementKg=fields.increment.value?inKg(fields.increment.valueAsNumber,unit):null;
-      await change(s=>{
-        (s.strengthTraining??={})[code]={focus,incrementKg,loads,loadMode};
-        for(const x of s.active?.items||[])if(x.code===code && !x.sets.some(t=>t.done))x.loadMode=loadMode;
-        if(goal)(s.strengthGoals??={})[code]=goal;else if(s.strengthGoals)delete s.strengthGoals[code];
-      });
-      render();
-      if(modal===editor){
-        dismissSheet();
-        toast('Preferencias guardadas.');
-      }
-      return;
-    }
     case 'use-for-today': {
       let count=0;
       await editPlan('active',id,(plan,x,s)=>{if(plan.selected===id&&!runningSeries(plan))count=useForToday(s,x,button.dataset.recommendation);});
@@ -677,11 +702,11 @@ async function handle(button) {
       if(editor?.kind!=='preview'||editor.id!==id||!TRACKING[form?.dataset.tracking]?.reps)return;
       const rows=[...form.querySelectorAll('[data-plan-set]')];
       const exercise=state.routine.items.find(x=>x.id===id);
-      if(!exercise||rows.length!==exercise.sets.length||rows.some((row,i)=>row.dataset.planSet!==exercise.sets[i].id)||
-          [...form.querySelectorAll('[data-plan-field]:enabled, [data-exercise-condition]')].some(input=>input.value!==input.defaultValue)){
+      if(!exercise||form.dataset.registration!==trackingChoice(exercise)||rows.length!==exercise.sets.length||rows.some((row,i)=>row.dataset.planSet!==exercise.sets[i].id)||
+          [...form.querySelectorAll('[data-plan-field]:enabled')].some(input=>input.value!==input.defaultValue)){
         toast('Guarda la configuración antes de aplicar la sugerencia.');return;
       }
-      const rest=form.elements.rest?.value, optionsOpen=form.querySelector('.plan-options').open;
+      const rest=(form.elements.rest||form.elements.roundRest)?.value, optionsOpen=form.querySelector('.plan-options').open;
       let applied=false;
       await editPlan('routine',id,(plan,x,s)=>{
         if(routineSnapshot(x)!==editor.snapshot)return false;
@@ -699,8 +724,8 @@ async function handle(button) {
         editor.optionsOpen=optionsOpen;
         const scroll=sheet.scrollTop;
         repaintSheet();
-        const restInput=sheet.querySelector('[name="rest"]'), recap=sheet.querySelector('.session-last');
-        if(restInput&&rest!=null)restInput.value=rest;
+        const restInput=sheet.querySelector('[name="rest"], [name="roundRest"]'), recap=sheet.querySelector('.session-last');
+        if(restInput&&rest!=null){restInput.value=rest;updatePlanRest(restInput.form);}
         if(recap){recap.open=true;recap.querySelector('summary').focus({preventScroll:true});}
         sheet.scrollTop=scroll;
       }
@@ -820,12 +845,15 @@ async function handle(button) {
     case 'catalog':
       openSheet({kind:'catalog',context:ctx,returnTo:modal?.kind==='session-exercises'?modal:undefined});return;
     case 'catalog-more': filterCatalog(sheet,true); return;
+    case 'catalog-muscle-map':case 'catalog-muscle-side':case 'catalog-muscle-pick':
+      if(controlMusclePicker(sheet,act,button))filterCatalog(sheet);
+      return;
     case 'replace': openSheet({kind:'catalog',context:ctx,id,replace:true}); return;
     case 'choose-exercise': {
       const d=modal; if(!d||!CATALOG[value]||CATALOG[value].hidden)return;
       if(d.context==='record'&&d.returnTo?.kind==='record-editor'){
         const exercise=makeExercise(value,state.settings.unit,state);
-        exercise.loadMode=state.strengthTraining?.[value]?.loadMode||'standard';
+        exercise.loadMode=modeFor(state,exercise);
         openSheet({kind:'record-exercise',exercise,returnTo:d.returnTo});
         return;
       }
@@ -837,27 +865,6 @@ async function handle(button) {
     }
     case 'preview': openRoutineEditor(id); return;
     case 'more': openSheet({kind:'more',id,context:ctx}); return;
-    case 'exercise-conditions': {
-      if(ctx==='active'&&item?.sets.every(canConfigureSeries)){
-        openSheet({kind:'exercise-conditions',context:ctx,id,sessionId:state.active.id,returnTo:modal});
-      }
-      return;
-    }
-    case 'save-exercise-conditions': {
-      const editor=modal;
-      if(editor?.kind!=='exercise-conditions'||!button.form.reportValidity())return;
-      const conditions=readExerciseConditions(button.form);
-      let saved=false;
-      await editPlan('active',editor.id,(plan,exercise)=>{
-        if(plan.id!==editor.sessionId||!exercise.sets.every(canConfigureSeries))return;
-        Object.assign(exercise,conditions);
-        saved=true;
-      });
-      render();
-      if(modal===editor)dismissSheet();
-      toast(saved?'Equipo y recorrido guardados.':'La sesión cambió. Revisa el ejercicio.');
-      return;
-    }
     case 'routine-order':
       if(planFor(state,ctx)?.items.length>1)openSheet({kind:'routine-order',context:ctx,sessionId:state.active?.id,returnTo:modal?.kind==='session-exercises'?modal:undefined});
       return;
@@ -946,13 +953,13 @@ async function handle(button) {
       else {render();if(button.closest('#session-dock'))focusSessionControl();}return;
     }
     case 'unit': await editPlan('active',id,(_,x)=>{if(['kg','lbs'].includes(value)) x.unit=value;});render();return;
+    case 'plan-rest-preset':{
+      const rest=button.form.elements.rest||button.form.elements.roundRest;
+      rest.value=value;updatePlanRest(button.form);return;
+    }
     case 'series-blocks': {
-      if(!item)return;
-      if(ctx==='routine'&&modal?.kind==='preview'&&button.form){
-        if(!button.form.reportValidity())return;
-        const draft=readRoutineEditor(button.form);
-        if(draft&&TRACKING[draft.tracking].reps)openSheet({kind:'series-blocks',context:ctx,id,returnTo:{...modal,draft,optionsOpen:true}});
-      }else if(TRACKING[trackingMode(item)].reps)openSheet({kind:'series-blocks',context:ctx,id,sessionId:state.active?.id,pending:pendingBlocks(item)});
+      if(ctx==='routine')openRoutineBlocks(button.form);
+      else if(item)openActiveBlocks(item,modal);
       return;
     }
     case 'block-add':case 'block-remove': changeBlockRows(button);return;
@@ -1021,13 +1028,24 @@ async function handle(button) {
       if(recorded){pulse('tap');toast('Esfuerzo registrado.');}
       return;
     }
-    case 'rest-config': openSheet({kind:'rest-config',context:ctx,id,seconds:item.rest});return;
+    case 'rest-config':{
+      if(!item)return;
+      const members=item.group?planFor(state,ctx).items.filter(x=>x.group===item.group):[];
+      const shared=members.length>1;
+      openSheet({kind:'rest-config',context:ctx,id,group:item.group??null,shared,
+        seconds:shared?roundRest(members):roundRest([item]),returnTo:modal});
+      return;
+    }
     case 'rest-step':
     case 'rest-preset':
       modal.seconds=Math.min(3600,Math.max(0,act==='rest-step'?modal.seconds+Number(value):Number(value)));
       sheet.querySelector('#rest-value').textContent=clock(modal.seconds*1000);return;
     case 'rest-save': {
-      const d=modal;await editPlan(d.context,d.id,(p,x)=>{x.rest=d.seconds;});redrawDone(); return;
+      const d=modal;
+      await editPlan(d.context,d.id,(p,x)=>{
+        if((x.group??null)===d.group)applyRoutineConfig(p,x,d.shared?{roundRest:d.seconds}:{rest:d.seconds});
+      });
+      redrawDone();return;
     }
     case 'adjust-rest':
     case 'skip-rest':
@@ -1177,7 +1195,7 @@ async function storeFile(input) {
   render();toast('Foto guardada.');
 }
 document.addEventListener('input',e=>{
-  const node=e.target, {field,id,set}=node.dataset;
+  const node=e.target, {field}=node.dataset;
   if(state&&(node.id.startsWith('todo-')||node.form?.id==='todo-editor'||node.form?.id==='todo-display'))todoInput(node,state);
   if(node.form?.id==='record-editor'&&modal?.kind==='record-editor'){
     const workout=recordedWorkout(state,modal.id);
@@ -1185,20 +1203,18 @@ document.addEventListener('input',e=>{
     return;
   }
   if(node.form?.id==='block-editor'){updateBlockTotal(node.form);return;}
+  if(node.form?.matches('.routine-exercise-editor')){
+    if(node.dataset.planField)copyPlanSeriesInput(node);
+    if(node.name==='rest'||node.name==='roundRest')updatePlanRest(node.form);
+    return;
+  }
   if(node.id==='catalog-search') {filterCatalog(sheet);return;}
   if(node.name==='habit-name'){sheet.querySelector('#preview-name').textContent=node.value||'Mi hábito';return;}
   if(field==='workout-name') {
     const name=node.value, activeId=state.active?.id;
     change(s=>{if(s.active?.id===activeId)s.active.name=name;}).catch(saveError);return;
   }
-  if(field!=='weight'&&field!=='reps')return;
-  const raw=decimal(node.value), valid=raw!=null && (field==='weight' || Number.isSafeInteger(raw)&&raw>0);
-  node.setAttribute('aria-invalid',String(!valid));
-  editRow(id,set,(a,x,t)=>{
-    if(field==='weight') t.kg=valid?inKg(raw,x.unit):null;
-    else t.reps=valid?raw:null;
-    if(!valid&&t.done){t.done=false;clearSeriesTiming(a,t);undoReserve(a,x,t);}
-  }).catch(saveError);
+  if(field==='weight'||field==='reps')editSeriesInput(node).catch(saveError);
 });
 document.addEventListener('change',e=>{
   const n=e.target;
@@ -1261,8 +1277,13 @@ document.addEventListener('change',e=>{
     return;
   }
   if(n.id==='catalog-muscle'||n.id==='catalog-gear'){filterCatalog(sheet);return;}
-  if(n.name==='tracking' && n.form?.classList.contains('routine-exercise-editor')){updateRoutineFields(n.form);return;}
-  if(n.name==='loadMode' && n.form){n.form.elements.load.value='';n.form.elements.reps.value='';n.form.elements.loads.value='';n.form.elements.increment.value='';return;}
+  if(n.hasAttribute('data-active-tracking')){changeActiveTracking(n.value).catch(saveError);return;}
+  if(n.name==='tracking'&&n.form?.matches('.routine-exercise-editor')){
+    if(n.value==='blocks'&&n.form.id==='routine-editor'&&n.form.dataset.registration!=='blocks'){
+      n.value=n.form.dataset.registration;openRoutineBlocks(n.form);
+    }else updateRoutineFields(n.form);
+    return;
+  }
   if(n.matches('.touch-toggle input[data-act]')){
     if(!['toggle-set','complete-series'].includes(n.dataset.act))pulse();
     handle(n).catch(err=>{saveError(err);render();});return;

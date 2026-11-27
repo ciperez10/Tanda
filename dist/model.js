@@ -36,7 +36,7 @@ export const ROUTINES = [
   { name: 'Tren superior', ids: ['bench', 'row', 'shoulder', 'curl'] },
   { name: 'Cuerpo completo', ids: ['goblet', 'pushup', 'row', 'rdl'] }
 ];
-import {externalVolume} from './loads.js';
+import {externalVolume,modeFor} from './loads.js';
 export const TYPES = {
   normal: { name: 'Normal', mark: 'N', detail: 'La serie habitual de trabajo.' },
   warm:   { name: 'Calentamiento', mark: 'W', detail: 'Una serie de preparación.' },
@@ -51,7 +51,7 @@ export const TRACKING = {
 };
 export function trackingMode(item) {
   if (Object.hasOwn(TRACKING, item.tracking)) return item.tracking;
-  const definition = ORIGINAL[item.code];
+  const definition = exerciseDef(item);
   return item.code === 'plank' || definition?.cardio || definition?.timed ? 'time' : 'load-reps';
 }
 export const uid = () => crypto.randomUUID();
@@ -70,10 +70,15 @@ export function makeSet(reps, kg = 0, type = 'normal') {
 }
 export function makeExercise(code, unit, state) {
   const definition = {...ORIGINAL[code], ...state?.exerciseEdits?.[code]};
-  const timedBlock = definition.cardio || definition.timed;
-  const sets = Array.from({ length: timedBlock ? 1 : 3 }, () => makeSet(definition.reps));
+  const timedBlock = code==='plank'||definition.cardio||definition.timed;
+  const previous=state?.history?.find(workout=>workout.items?.some(item=>item.code===code))?.items.find(item=>item.code===code);
+  const loadMode=modeFor(state??{},{code,definition});
+  const bodyweight=/peso corporal/i.test(definition.gear||'')&&!['assist','added'].includes(loadMode);
+  const tracking=previous?trackingMode(previous):timedBlock?'time':bodyweight?'reps':'load-reps';
+  const sets = Array.from({ length: timedBlock&&code!=='plank' ? 1 : 3 }, () => makeSet(definition.reps));
   if (code === 'plank') for (const set of sets) set.targetSeconds = 30;
-  return { id: uid(), code, definition, unit, rest: timedBlock ? 0 : 90, group: null, sets };
+  const rest=validRest(previous?.rest)?previous.rest:timedBlock&&code!=='plank'?0:90;
+  return { id: uid(), code, definition, unit, tracking, rest, group: null, sets };
 }
 export function makeRoutine(template, unit, state) {
   return { name: template.name, items: template.ids.filter(code => !state?.exerciseEdits?.[code]?.hidden).map(code => makeExercise(code, unit, state)) };
@@ -118,10 +123,22 @@ export function configureBlocks(item, rows, count){
   }
   return true;
 }
+export function configureTracking(item,mode){
+  const tracking=TRACKING[mode];
+  const pending=item.sets.filter(canConfigureSeries);
+  if(!tracking||!pending.length||mode!==trackingMode(item)&&pending.length!==item.sets.length)return false;
+  item.tracking=mode;
+  for(const set of pending){
+    delete set.blocks;
+    if(tracking.reps&&(!Number.isSafeInteger(set.reps)||set.reps<1))set.reps=exerciseDef(item).reps||10;
+    if(tracking.load&&!Number.isFinite(set.kg))set.kg=0;
+  }
+  return true;
+}
 export function startSession(state, now = Date.now(), plan = state.routine) {
   if (state.active || !plan.items.length) return;
   const items = cleanPlan(plan.items);
-  for(const item of items)item.loadMode=state.strengthTraining?.[item.code]?.loadMode||'standard';
+  for(const item of items)item.loadMode=modeFor(state,item);
   state.active = {
     id: uid(), templateId:plan.templateId, name:plan.name, items, selected:items[0].id,
     ...(plan!==state.routine?{preservePreparation:true}:{}),

@@ -169,7 +169,19 @@ test('el incremento de equipo, la meta de carga y el foco se respetan',()=>{
   s.strengthTraining.goblet.focus='strength';
   assert.deepEqual(reps(exerciseRecommendation(s,item)),[6,6,6]);
   delete s.strengthTraining.goblet.incrementKg;
-  assert.match(exerciseRecommendation(s,item).reason,/incremento.*equipo/);
+  assert.match(exerciseRecommendation(s,item).reason,/incremento.*registros comparables/);
+});
+
+test('la recomendación usa la siguiente carga pequeña ya registrada sin pedir preferencias',()=>{
+  const s=state(three(20,12,3),three(20,12,3));
+  delete s.strengthTraining;
+  s.history.push(row(relativeDay(-8),three(22,10,3)));
+  const next=exerciseRecommendation(s,item);
+  assert.equal(next.title,'Prueba más carga');
+  assert.deepEqual(weights(next),[22,22,22]);
+  s.history[2].items[0].rest=60;
+  s.history[0].items[0].rest=s.history[1].items[0].rest=90;
+  assert.equal(exerciseRecommendation(s,item).title,'Suma 1 repetición');
 });
 
 test('dominadas: conserva cuatro series y añade una sola repetición si hay margen',()=>{
@@ -234,7 +246,7 @@ test('el historial muestra la reserva y distingue los bloques sin carga y la pla
   assert.match(html,/Registra la carga/);
   assert.match(html,/Tiempo sin registrar/);
   assert.match(html,/Registra el tiempo/);
-  assert.match(html,/Peso corporal · 6 rep\. · 2 en reserva/);
+  assert.match(html,/6 rep\. · 2 en reserva/);
   curl.sets[0].kg=inKg(15,'lbs');
   assert.equal(advice(curl).title,'Repite los bloques');
   plank.sets[0].recordedSeconds=30;

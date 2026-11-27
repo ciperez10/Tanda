@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {CATALOG, makeExercise, trackingMode} from './dist/model.js';
 import {openAliases, openExercises} from './dist/open-exercises.js';
+import {catalogMuscles,muscleLabels,musclePicker} from './dist/muscle-catalog.js';
 import {photo} from './dist/ui.js';
 
 test('las 876 fichas abiertas se incorporan o reutilizan un ejercicio de Tanda', () => {
@@ -28,6 +29,24 @@ test('las 876 fichas abiertas se incorporan o reutilizan un ejercicio de Tanda',
   assert.equal(trackingMode(cardio), 'time');
   assert.equal(cardio.sets.length, 1);
   assert.equal(cardio.rest, 0);
+});
+
+test('el mapa clasifica todo el catálogo y distingue músculos principales, secundarios y cardio',()=>{
+  for(const [code,exercise] of Object.entries(CATALOG)){
+    const {primary,secondary}=catalogMuscles(code,exercise);
+    assert.ok(primary.length&&primary.every(id=>id!=='other'&&Object.hasOwn(muscleLabels,id)),code);
+    assert.ok(secondary.every(id=>Object.hasOwn(muscleLabels,id)&&!primary.includes(id)),code);
+  }
+  assert.deepEqual(catalogMuscles('bench',CATALOG.bench).primary,['chest']);
+  assert.ok(catalogMuscles('bench',CATALOG.bench).secondary.includes('triceps'));
+  assert.deepEqual(catalogMuscles('pulldown',CATALOG.pulldown).primary,['lats']);
+  assert.deepEqual(catalogMuscles('open-decline-oblique-crunch',CATALOG['open-decline-oblique-crunch']).primary,['obliques']);
+  assert.ok(catalogMuscles('treadmill',CATALOG.treadmill).secondary.includes('calves'));
+  assert.deepEqual(catalogMuscles('adductormachine',CATALOG.adductormachine).primary,['adductors']);
+  assert.deepEqual(catalogMuscles('abductormachine',CATALOG.abductormachine).primary,['abductors','glutes']);
+  assert.deepEqual(catalogMuscles('open-elliptical-trainer',CATALOG['open-elliptical-trainer']).primary,['cardio']);
+  assert.match(musclePicker(),/data-muscle-view="front"/);
+  assert.match(musclePicker(),/data-muscle-view="back"/);
 });
 
 test('la app descarga el catálogo al instalarse y guarda las fotos que se consultan', async () => {

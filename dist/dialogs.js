@@ -1,10 +1,9 @@
 import {exerciseCatalog,exerciseMedia} from './exercises.js';
-import {exerciseProgress,restContext,strengthGoalDay} from './trends.js';
-import {CATALOG,exerciseDef,TYPES,TRACKING,clock,parseDay,roundRest,shortDate,trackingMode,weightText} from './model.js';
-import {loadModes} from './loads.js';
+import {exerciseProgress,restContext} from './trends.js';
+import {CATALOG,exerciseDef,TYPES,clock,roundRest,trackingMode} from './model.js';
 import { habitDetail, habitEditor, newHabit } from './habits.js';
 import { btn, esc, ib, ic } from './ui.js';
-import {exerciseConditionFields,routineEditor} from './routine-editor.js';
+import {exerciseTrackingField,routineEditor,trackingChoice} from './routine-editor.js';
 import {offlineText,sessionExerciseList,sessionGuidance} from './views.js';
 import {backupStatusText} from './backups.js';
 import {blockEditor} from './block-editor.js';
@@ -20,19 +19,18 @@ function exerciseOptions(item,attrs){
   const code=`data-code="${esc(item.code)}" data-unit="${esc(item.unit)}"`;
   const mode=item.loadMode?` data-load-mode="${esc(item.loadMode)}"`:'';
   return option('exercise-progress','Estadísticas','','chart',`${code} data-tracking="${trackingMode(item)}"${mode}`)+
-    option('exercise-preferences','Preferencias de entrenamiento','','gear',code)+
     option('ex-edit','Editar ficha del ejercicio','','edit',code)+option('replace','Reemplazar ejercicio','','replace',attrs);
 }
 function activeExerciseSettings(plan,item,attrs){
   const def=exerciseDef(item);
   const members=item.group?plan.items.filter(x=>x.group===item.group):[];
   const grouped=members.length>1, seconds=grouped?roundRest(members):item.rest;
-  const rest=grouped?option('group','Descanso entre rondas',clock(seconds*1000),'timer',`data-id="${esc(members[0].id)}" data-context="active"`):
-    option('rest-config','Descanso entre series',clock(seconds*1000),'timer',attrs);
-  const conditions=item.sets.every(canConfigureSeries)?option('exercise-conditions','Equipo y recorrido','','edit',attrs):'';
+  const rest=option('rest-config',grouped?'Descanso entre rondas':'Descanso entre series',clock(seconds*1000),'timer',attrs);
+  const blocks=trackingChoice(item,true)==='blocks'&&item.sets.some(canConfigureSeries)?
+    btn('series-blocks','Editar bloques','layers','button small',attrs):'';
   return sheetHeader('Ajustes del ejercicio')+`<p class="sheet-help">${esc(def.name)}</p>
-    <div class="options">${rest}${conditions}${TRACKING[trackingMode(item)].reps?option('series-blocks','Series por bloques','','layers',attrs):''}
-    ${exerciseOptions(item,attrs)}</div>
+    <div class="plan-setup">${exerciseTrackingField(item,{active:true})}${blocks}<div class="options">${rest}</div></div>
+    <div class="options">${exerciseOptions(item,attrs)}</div>
     ${btn('remove-exercise','Quitar de la sesión','trash','text-danger wide',attrs)}`;
 }
 function exerciseStats(s,d){
@@ -42,19 +40,6 @@ function exerciseStats(s,d){
   return sheetHeader(def?.name||'Estadísticas del ejercicio')+
     `${def?.muscle||def?.gear?`<p class="lift-description">${[def.muscle,def.gear].filter(Boolean).map(esc).join(' · ')}</p>`:''}
     ${exerciseProgress(s,d.code,{...d,unit})}`;
-}
-function exercisePreferences(s,d){
-  const {code}=d, goal=s.strengthGoals?.[code], pref=s.strengthTraining?.[code]||{};
-  const unit=d.unit||s.settings.unit, reached=strengthGoalDay(s,code), name=CATALOG[code]?.name;
-  return sheetHeader('Preferencias de entrenamiento')+`${name?`<p class="sheet-help">${esc(name)}</p>`:''}<form>
-    <label class="form-line">Objetivo<select name="focus">${[['general','Condición general'],['strength','Fuerza'],['muscle','Ganar músculo']].map(([key,label])=>`<option value="${key}" ${(pref.focus||'general')===key?'selected':''}>${label}</option>`).join('')}</select></label>
-    <label class="form-line">Qué peso anotas<select name="loadMode" ${s.active?.items.some(x=>x.code===code&&x.sets.some(t=>t.done))?'disabled':''}>${Object.entries(loadModes).map(([key,label])=>`<option value="${key}" ${(pref.loadMode||'standard')===key?'selected':''}>${label}</option>`).join('')}</select></label>
-    <label class="field-label">Pesos disponibles (${unit})<input name="loads" value="${(pref.loads||[]).map(v=>weightText(v,unit)).join('; ')}" placeholder="10; 12,5; 15"><small>Separa los pesos con punto y coma. La lista tiene prioridad sobre el incremento.</small></label>
-    <label class="form-line">Incremento disponible (${unit})<input name="increment" type="number" step="any" min="0.01" value="${weightText(pref.incrementKg,unit)}" placeholder="Opcional"></label>
-    <label class="form-line">Marca objetivo (${unit})<input name="load" type="number" step="any" min="0" value="${weightText(goal?.kg,unit)}" placeholder="Opcional"></label>
-    <label class="form-line">Repeticiones de la marca<input name="reps" type="number" step="1" min="1" value="${goal?.reps??''}" placeholder="Opcional"></label>
-    ${goal?`<p class="form-help">${reached?'Meta alcanzada el '+shortDate(parseDay(reached)):'Meta pendiente'}</p>`:''}
-    ${btn('strength-save','Guardar preferencias','check','button primary wide',`data-code="${esc(code)}" data-unit="${esc(unit)}"`)}</form>`;
 }
 export function sheetContent(s,d,ui) {
   const plan=planFor(s,d.context), item=plan?.items.find(x=>x.id===d.id);
@@ -69,7 +54,6 @@ export function sheetContent(s,d,ui) {
     case 'session-exercises':
       return plan&&plan.id===d.sessionId&&plan.ended==null?sheetHeader('Cambiar ejercicio')+sessionExerciseList(plan):'';
     case 'exercise-stats': return exerciseStats(s,d);
-    case 'exercise-preferences': return exercisePreferences(s,d);
     case 'record-editor': {
       const record=recordedWorkout(s,d.id);
       return record?sheetHeader('Editar entrenamiento')+recordEditor(record,d):'';
@@ -82,25 +66,22 @@ export function sheetContent(s,d,ui) {
       if(!item) return '';
       const def=exerciseDef(item);
       const meta=[def.gear,def.muscle].filter(Boolean).join(' · ');
-      const grouped=item.group&&plan.items.some(row=>row!==item&&row.group===item.group);
+      const partners=item.group?plan.items.filter(row=>row.group===item.group):[];
+      const grouped=partners.length>1, roundSeconds=grouped?d.draft?.roundRest??roundRest(partners):undefined;
       const optionsHTML=exerciseOrder(plan.items,item)+`<div class="options">${exerciseOptions(item,attrs)}</div>`+
         btn('remove-exercise','Quitar de la rutina','trash','text-danger wide',attrs);
       return sheetHeader('Configurar ejercicio')+`<div class="plan-exercise-overview">${exerciseMedia(item)}<div><h3>${esc(def.name)}</h3>
       ${meta?`<p class="plan-exercise-meta">${esc(meta)}</p>`:''}
       ${grouped?`<small class="session-superset">${ic('link',14)} Superserie</small>`:''}</div></div>
-      ${routineEditor({...item,...d.draft},{guidance:sessionGuidance(s,item,'routine'),optionsHTML})}`;
+      ${routineEditor({...item,...d.draft},{guidance:sessionGuidance(s,item,'routine'),optionsHTML,roundSeconds})}`;
     }
     case 'series-blocks': {
       if(!item)return '';
-      const exercise={...item,...d.returnTo?.draft};
-      return TRACKING[trackingMode(exercise)].reps?sheetHeader('Series por bloques')+blockEditor(exercise,d.context):'';
+      const exercise={...item,...d.returnTo?.draft,tracking:d.tracking};
+      return sheetHeader('Configurar bloques')+blockEditor(exercise,d.context);
     }
     case 'more':
       return item&&d.context==='active'&&plan.ended==null?activeExerciseSettings(plan,item,attrs):'';
-    case 'exercise-conditions':
-      if(!item||plan.ended!=null||!item.sets.every(canConfigureSeries))return '';
-      return sheetHeader('Equipo y recorrido')+`<p class="sheet-help">${esc(exerciseDef(item).name)}</p><form>
-        ${exerciseConditionFields(item)}${btn('save-exercise-conditions','Guardar','check','button primary wide')}</form>`;
     case 'routine-order':
       return plan?sheetHeader('Orden y superseries')+routineOrder(plan):'';
     case 'group':
@@ -111,8 +92,8 @@ export function sheetContent(s,d,ui) {
     case 'set-type':
       return sheetHeader('Tipo de serie')+`<div class="options">${Object.entries(TYPES).map(([key,t])=>`<button class="type-option" data-act="apply-type" data-value="${key}"><span class="set-type ${key}">${t.mark}</span><span><strong>${esc(t.name)}</strong><small>${esc(t.detail)}</small></span></button>`).join('')}</div>${btn('delete-set','Eliminar serie','trash','text-danger wide')}`;
     case 'rest-config':
-      return sheetHeader('Descanso entre series')+`<p class="sheet-help">${esc(exerciseDef(item).name)}</p><div class="rest-picker">${ib('rest-step','minus','Reducir descanso','data-value="-15"')}<strong id="rest-value">${clock(d.seconds*1000)}</strong>${ib('rest-step','plus','Aumentar descanso','data-value="15"')}</div>
-       <div class="rest-presets">${[0,60,90,120,180].map(n=>btn('rest-preset',n===0?'Sin descanso':clock(n*1000),'','button small',`data-value="${n}"`)).join('')}</div>${btn('rest-save','Guardar descanso','check','button primary wide')}`;
+      return item?sheetHeader(d.shared?'Descanso entre rondas':'Descanso entre series')+`<p class="sheet-help">${esc(exerciseDef(item).name)}</p><div class="rest-picker">${ib('rest-step','minus','Reducir descanso','data-value="-15"')}<strong id="rest-value">${clock(d.seconds*1000)}</strong>${ib('rest-step','plus','Aumentar descanso','data-value="15"')}</div>
+       <div class="rest-presets">${[0,30,60,90,120,180].map(n=>btn('rest-preset',n===0?'Sin descanso':clock(n*1000),'','button small',`data-value="${n}"`)).join('')}</div>${btn('rest-save','Guardar descanso','check','button primary wide')}`:'';
     case 'settings':
       return sheetHeader('Ajustes')+`<section class="settings-section settings-backup"><h3>${ic('cloud',18)} Sincronización</h3><p id="backup-summary" role="status">${esc(backupStatusText(ui.backup))}</p>${btn('backup-manage','Abrir sincronización y copias','','button wide')}</section>
       <form id="settings-form" class="settings-section"><h3>Preferencias</h3><label class="form-line">Unidad de peso<select name="unit"><option value="lbs" ${s.settings.unit==='lbs'?'selected':''}>Libras (lbs)</option><option value="kg" ${s.settings.unit==='kg'?'selected':''}>Kilogramos (kg)</option></select></label>

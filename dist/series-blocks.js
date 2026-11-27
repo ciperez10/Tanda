@@ -19,3 +19,12 @@ export function blockDetails(blocks){
 }
 
 export const canConfigureSeries=set=>!set.done&&!Number.isFinite(set.began);
+
+export function copyFirstSeriesValue(item,first,field,before,value){
+  if(item.sets[0]!==first||first.done||!Number.isFinite(value)||field==='reps'&&hasBlocks(first))return [];
+  const matching=item.sets.slice(1).filter(set=>canConfigureSeries(set)&&
+    (set.type||'normal')===(first.type||'normal')&&hasBlocks(set)===hasBlocks(first)&&
+    (set[field]==null||Number.isFinite(before)&&Math.abs(set[field]-before)<1e-5));
+  for(const set of matching)set[field]=value;
+  return matching;
+}

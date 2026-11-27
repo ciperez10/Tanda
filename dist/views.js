@@ -176,7 +176,7 @@ function setsPanel(state,item,running,next,group,flash) {
       ${s.done&&hasReserve(s)?`<small class="reserve-caption">${s.rir===4?'4+':s.rir} en reserva</small>`:''}`;
     }).join('')}
     <footer class="series-extras">${btn('add-set','Añadir serie','plus','button small',attrs)}
-      ${btn('more','Ajustes','gear','button small',attrs+' data-context="active" aria-label="Ajustes del ejercicio"')}</footer></section>`;
+      ${btn('more','Registro y descanso','gear','button small',attrs+' data-context="active" aria-label="Ajustes del ejercicio"')}</footer></section>`;
 }
 function seriesControl(a,item,running,next,finished){
   const primary='button primary';

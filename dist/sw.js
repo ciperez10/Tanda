@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "32a845b2b16e36";
+const CACHE = PREFIX + "101ad8dfd29e15";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;
@@ -118,6 +118,7 @@ const FILES = [
   "./assets/label-ocr/tesseract.min.js.LICENSE.txt",
   "./assets/label-ocr/worker.min.js",
   "./assets/label-ocr/worker.min.js.LICENSE.txt",
+  "./assets/muscle-map.webp",
   "./assets/scanner/LICENSE.txt",
   "./assets/scanner/zxing.min.js",
   "./assets/tanda-logo-180.png",
@@ -154,9 +155,11 @@ const FILES = [
   "./loads.js",
   "./manifest.webmanifest",
   "./model.js",
+  "./muscle-catalog.js",
   "./nutrition-label.js",
   "./open-exercises.js",
   "./open-food-facts.js",
+  "./open-muscles.js",
   "./phone.css",
   "./profile.css",
   "./profile.js",

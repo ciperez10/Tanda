@@ -90,7 +90,7 @@ export function correctRecordedExercise(exercise,config){
   const tracking=TRACKING[config.tracking], originalMode=trackingMode(exercise);
   const corrected={...exercise};
   if(config.tracking!==originalMode)corrected.tracking=config.tracking;
-  for(const key of ['equipment','rangeOfMotion'])if(config[key]!== (exercise[key]??null))corrected[key]=config[key];
+  for(const key of ['equipment','rangeOfMotion'])if(Object.hasOwn(config,key)&&config[key]!== (exercise[key]??null))corrected[key]=config[key];
   const originalSets=new Map(exercise.sets.map(set=>[set.id,set]));
   corrected.sets=config.sets.map(set=>{
     const original=originalSets.get(set.id);

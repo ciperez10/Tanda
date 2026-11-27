@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {sheetContent} from './dist/dialogs.js';
-import {beginSeries, completeBlock, configureBlocks, exerciseEnergy, finishSession, initialState, makeExercise, moveBlock, roundRest, setGroup, startSession, toggleSet, totals} from './dist/model.js';
+import {beginSeries, completeBlock, configureBlocks, configureTracking, exerciseEnergy, finishSession, initialState, makeExercise, moveBlock, roundRest, setGroup, startSession, toggleSet, totals, trackingMode} from './dist/model.js';
 import {routineSnapshot} from './dist/routine-editor.js';
-import {exampleBlocks} from './dist/series-blocks.js';
+import {copyFirstSeriesValue,exampleBlocks} from './dist/series-blocks.js';
 import {release} from './dist/version.js';
 import {page} from './dist/views.js';
 import {adjustedTime,correctRecordedExercise,editRecordedWorkout} from './dist/record-editor.js';
@@ -35,7 +35,7 @@ test('Ajustes abre durante una sesión y muestra la versión y la opción de can
   assert.ok(html.includes('data-act="discard" data-id="' + state.active.id + '"'));
 });
 
-test('las estadísticas tienen dos pestañas y las preferencias se abren desde los ajustes del ejercicio',()=>{
+test('el registro y el descanso se eligen sin abrir las preferencias y las estadísticas conservan sus dos pestañas',()=>{
   const state=initialState();
   const item=state.routine.items[0], code=item.code;
   state.strengthGoals={[code]:{kg:25,reps:10}};
@@ -47,14 +47,31 @@ test('las estadísticas tienen dos pestañas y las preferencias se abren desde l
   }
   const routine=sheetContent(state,{kind:'preview',context:'routine',id:item.id},ui);
   assert.doesNotMatch(routine,/<summary>.*[Tt]écnica/);
+  assert.ok(routine.indexOf('name="tracking"')<routine.indexOf('<legend>Series</legend>'));
+  assert.match(routine,/option value="blocks"[^>]*>Por bloques/);
+  assert.match(routine,/name="rest"/);
+  assert.doesNotMatch(routine,/name="equipment"|name="rangeOfMotion"|exercise-preferences/);
   startSession(state);
   const settings=sheetContent(state,{kind:'more',context:'active',id:state.active.items[0].id},ui);
-  assert.match(settings,/data-act="exercise-preferences"/);
+  assert.match(settings,/data-active-tracking/);
+  assert.match(settings,/data-act="rest-config"/);
+  assert.doesNotMatch(settings,/exercise-preferences|exercise-conditions/);
   assert.doesNotMatch(settings,/<summary>.*[Tt]écnica/);
-  const preferences=sheetContent(state,{kind:'exercise-preferences',code},ui);
-  assert.match(preferences,/name="loadMode"/);
-  assert.match(preferences,/data-act="strength-save"/);
-  assert.match(preferences,/Meta pendiente/);
+});
+
+test('la primera serie propone sus valores solo a series pendientes con el mismo patrón',()=>{
+  const item=makeExercise('bench','kg');
+  const first=item.sets[0], pending=item.sets[1], separate=item.sets[2];
+  separate.kg=15;
+  const done={...pending,id:'done',done:true}, begun={...pending,id:'begun',began:100}, warm={...pending,id:'warm',type:'warm'};
+  item.sets.push(done,begun,warm);
+  assert.deepEqual(copyFirstSeriesValue(item,first,'kg',0,20),[pending]);
+  assert.deepEqual(item.sets.map(set=>set.kg),[0,20,15,0,0,0]);
+  assert.deepEqual(copyFirstSeriesValue(item,pending,'kg',20,30),[]);
+  assert.equal(configureTracking(item,'reps'),false);
+  assert.equal(trackingMode(item),'load-reps');
+  assert.equal(trackingMode(makeExercise('pushup','kg')),'reps');
+  assert.equal(trackingMode(makeExercise('plank','kg')),'time');
 });
 
 test('la revisión de configuración compara valores y conserva conflictos reales de las series', () => {
@@ -203,6 +220,7 @@ test('una superserie antigua toma el descanso del último ejercicio y lo conserv
   assert.doesNotMatch(editor,/name="notes"|Nota de una rutina antigua/);
   assert.match(editor,/data-act="exercise-move"/);
   assert.doesNotMatch(editor,/name="rest"/);
+  assert.match(editor,/name="roundRest"[^>]*value="105"/);
   assert.equal(setGroup(state.routine,two.id,[one.id,two.id],60),true);
   startSession(state,1000);
   const [first,second]=state.active.items;
