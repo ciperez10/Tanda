@@ -9,6 +9,7 @@ import {labelControls,scanLabelIntoForm} from './label-ocr.js';
 import {beginLabelReview,readEditorLabel,renderLabelReview,setupLabelEditor} from './label-review.js';
 import {nutritionLabel,nutrientById,nutrientGroups,nutrientInput,nutrients,primaryNutrients as essentials} from './nutrition-label.js';
 import {lookupProduct} from './open-food-facts.js';
+import {foodImportControls,setupFoodImport} from './food-import.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
 import {waterLog,waterTotal} from './water-log.js';
 export {gramsPerServing,nutrients};
@@ -231,6 +232,7 @@ function nutritionFields(definitions,values={},requireEnergy=false){
 }
 function foodForm(f={},showLabel=false){
   return `<form id="food-editor" data-id="${esc(f.id||'')}">
+   ${!f.id&&!showLabel?foodImportControls():''}
    ${field('name','Nombre del alimento',f.name||'','maxlength="100" required')}
    <div class="food-catalog-tools" data-product-tools ${isGTIN(f.barcode)?'':'hidden'}>${btn('food-lookup-product','Consultar Open Food Facts','search','button small')}
      <p class="form-help" role="status" data-product-status></p></div>
@@ -346,6 +348,32 @@ function validate(n,positive=false){return n!=null&&Number.isFinite(n)&&(positiv
 async function changeFood(api,edit){
   await api.change(s=>{s.food??=emptyLibrary();edit(s.food);});
 }
+function sameImportedFood(saved,food){
+  return saved.name.localeCompare(food.name,'es',{sensitivity:'accent'})===0&&
+    (!food.barcode||sameBarcode(saved.barcode,food.barcode))&&
+    saved.measureAmount===food.measureAmount&&saved.measureUnit===food.measureUnit&&gramsPerServing(saved)===food.grams&&
+    (saved.pack??null)===food.pack&&nutrients.every(([id])=>(saved.nutrients?.[id]??null)===food.nutrients[id]);
+}
+async function saveLibraryFood(api,food,{editId,reuse=false}={}){
+  let saved=null, duplicate=false;
+  await changeFood(api,lib=>{
+    if(reuse){
+      saved=lib.foods.find(item=>sameImportedFood(item,food))??null;
+      if(saved)return;
+    }
+    duplicate=lib.foods.some(item=>item.id!==food.id&&
+      (sameBarcode(item.barcode,food.barcode)||food.qr&&item.qr===food.qr));
+    if(duplicate)return;
+    if(editId){
+      const index=lib.foods.findIndex(item=>item.id===editId);
+      if(index<0)return;
+      lib.foods[index]=food;
+    }else lib.foods.push(food);
+    saved=food;
+  });
+  return {saved,duplicate};
+}
+const duplicateFoodMessage='Ya hay un alimento con ese código. Búscalo en tu biblioteca.';
 function makeDay(db,k){return db.days[k]??=(emptyDay());}
 function readNutrients(data,definitions,requireEnergy,api){
   const values={};
@@ -549,7 +577,18 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
       return;
     }
     case 'food-lookup-product':await fillProduct(button);return;
-    case 'food-new':openFoodEditor(api);return;
+    case 'food-new':{
+      const form=openFoodEditor(api), time=mealTime(api.ui.mealTime)||defaultMeal(key);
+      setupFoodImport(form,async(draft,open)=>{
+        const food={...draft,id:uid()};
+        const {saved,duplicate}=await saveLibraryFood(api,food,{reuse:true});
+        if(duplicate)return duplicateFoodMessage;
+        if(!open())return;
+        const notice=saved.id===food.id?'Guardado en tu biblioteca.':'Este alimento ya estaba en tu biblioteca.';
+        api.render();api.open(saved.name,`<p class="form-help food-import-saved" role="status">${notice}</p>`+portion(saved,'foods',time));
+      });
+      return;
+    }
     case 'food-quick':api.open('Registro rápido',quickFoodForm(api.ui.mealTime));return;
     case 'food-quick-save':{
       const data=readForm('food-quick-form');if(!data)return;
@@ -584,13 +623,10 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
       const food={...old,...basis,serving:label.serving||basis.serving,id:editId||uid(),name,barcode,qr,pack,nutrients:values};
       if(Object.keys(dailyValues).length||Object.keys(declared).length||approximatePack)food.labelInfo=label.labelInfo;
       else delete food.labelInfo;
-      let duplicate=false;
-      await changeFood(api,lib=>{
-        duplicate=lib.foods.some(f=>f.id!==food.id&&(sameBarcode(f.barcode,barcode)||(qr&&f.qr===qr)));
-        if(!duplicate){if(editId)lib.foods=lib.foods.map(f=>f.id===editId?food:f);else lib.foods.push(food);}
-      });
-      if(duplicate){api.toast('Ya hay un alimento con ese código. Búscalo en tu biblioteca.');return;}
-      api.render();api.open(name,portion(food,'foods',api.ui.mealTime,null,recentFoods(api.state,key).get(food.id)));return;
+      const {saved,duplicate}=await saveLibraryFood(api,food,{editId});
+      if(duplicate){api.toast(duplicateFoodMessage);return;}
+      if(!saved){api.toast('Este alimento ya no está guardado.');return;}
+      api.render();api.open(name,portion(saved,'foods',api.ui.mealTime,null,recentFoods(api.state,key).get(saved.id)));return;
     }
     case 'food-log':{
       const form=document.getElementById('food-portion'),data=readForm('food-portion');if(!data)return;
@@ -608,7 +644,8 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
           Object.assign(entry,updated,{referenceGrams});
         }else{
           day.entries.push({...updated,id:uid(),source:id,serving:source.serving,measureUnit:source.measureUnit,measureAmount:source.measureAmount,referenceGrams:gramsPerServing(source),nutrients:{...source.nutrients},
-            ...(source.pack?{pack:source.pack}:{}),...(source.labelInfo?{labelInfo:structuredClone(source.labelInfo)}:{})});
+            ...(source.pack?{pack:source.pack}:{}),...(source.labelInfo?{labelInfo:structuredClone(source.labelInfo)}:{}),
+            ...(source.estimated?{estimated:true}:{})});
         }
         day.complete=false;
       });

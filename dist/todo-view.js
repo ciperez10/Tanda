@@ -199,6 +199,8 @@ export function todoPage(state,ui) {
 }
 
 const field=(name,label,attrs,value)=>`<label class="field-label">${label}<input name="${name}" ${attrs} value="${esc(value)}"></label>`;
+const scheduleField=(name,label,type,value)=>`<label class="field-label">${label}<span class="todo-native-picker">
+  <input name="${name}" type="${type}" value="${esc(value)}" data-empty="${!value}"><span aria-hidden="true">${type==='date'?'Sin fecha':'Sin hora'}</span></span></label>`;
 const option=(key,label,value)=>`<option value="${esc(key)}" ${String(key)===String(value??'')?'selected':''}>${esc(label)}</option>`;
 export const select=(name,label,choices,value)=>`<label class="field-label">${label}<select name="${name}">${Object.entries(choices).map(([key,label])=>option(key,label,value)).join('')}</select></label>`;
 export const submit=(action,label)=>`<button type="submit" class="button primary wide" data-act="${action}">${ic('check',17)}<span>${label}</span></button>`;
@@ -225,17 +227,17 @@ export function todoEditor(task,row,db,{list}={}) {
     <label class="todo-choice"><input type="checkbox" name="removePhoto" value="${esc(file.id)}">Quitar imagen</label></div>`).join('')}
     <label class="field-label">Añadir imágenes<input name="photos" type="file" accept="image/*" multiple></label>
     ${field('link','Enlace','type="url" inputmode="url" maxlength="1000" placeholder="https://…"',t.link)}${safeTaskLink(t.link)?`<a class="todo-attachment-link" href="${esc(safeTaskLink(t.link))}" target="_blank" rel="noopener noreferrer">${ic('link',15)} Abrir enlace guardado</a>`:''}`;
-  const dateEditor=`<div class="todo-fields">${field('due','Fecha opcional','type="date"',t.due)}${field('time','Hora','type="time"',t.time)}</div>
+  const dateEditor=`<div class="todo-schedule-fields">${scheduleField('due','Fecha opcional','date',t.due)}${scheduleField('time','Hora opcional','time',t.time)}</div>
     ${btn('todo-clear-date','Quitar fecha','close','back-link todo-capture-link',t.due?'':'hidden')}`;
   return `<form id="todo-editor" class="todo-form" data-id="${esc(id)}" data-occurrence="${esc(row?.key??'once')}">
-    ${field('title','Tarea','maxlength="160" required placeholder="¿Qué tienes por hacer?"',t.title)}
+    <label class="field-label">Tarea<textarea class="todo-task-name" name="title" rows="3" maxlength="160" required placeholder="¿Qué tienes por hacer?">${esc(t.title)}</textarea></label>
     ${!task?`<div class="todo-title-preview" hidden></div>${btn('todo-capture','Captura rápida','mic','button small todo-capture-link')}`:''}
     ${disclosure('Fecha y hora','calendar',dateEditor,!!t.due||!!t.time)}
     ${task?select('status','Estado',statuses,status):''}
     <label class="field-label">Nota<textarea name="notes" rows="2" maxlength="2000" placeholder="Detalles de la tarea">${esc(t.notes)}</textarea></label>
     ${disclosure('Organizar','folder',organize,!!selectedList||!!t.priority)}
     ${disclosure('Repetición y aviso','bell',`<div class="todo-fields">${select('repeat','Repetir',repeatLabels,repeat)}${select('reminder','Avisar',reminderLabels,t.reminder)}</div>
-      ${field('endTime','Hora de fin','type="time"',t.endTime)}<p class="form-help">Añade una fecha para activar la repetición y una hora para recibir avisos.</p>
+      ${scheduleField('endTime','Hora de fin','time',t.endTime)}<p class="form-help">Añade una fecha para activar la repetición y una hora para recibir avisos.</p>
       ${btn('todo-enable-avisos','Activar avisos en Tanda','bell','button small')}`,repeat!=='none'||t.reminder!=null||!!t.endTime)}
     ${disclosure(`<span class="todo-step-caption">${steps.length?`Subtareas · ${steps.filter(step=>row?.progress.checked?.[step.id]).length}/${steps.length}`:'Subtareas'}</span>`,'tasks',stepEditor,steps.length>0)}
     ${disclosure('Adjuntos','clip',attachmentEditor,attachments.length>0)}

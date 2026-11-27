@@ -1205,6 +1205,9 @@ document.addEventListener('change',e=>{
   if(n.name==='checkedStep'&&n.form?.id==='todo-editor'){
     toggleTodoSubtask(n,featureAPI).catch(saveError);return;
   }
+  if(n.form?.id==='todo-editor'&&n.matches('.todo-native-picker input')){
+    todoInput(n,state);return;
+  }
   if(/^lift-(?:metric|period|variant)$/.test(n.dataset.field||'')&&modal?.kind==='exercise-stats'){
     const field=n.dataset.field;
     modal[field.slice(5)]=n.value;

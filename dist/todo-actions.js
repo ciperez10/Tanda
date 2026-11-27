@@ -52,10 +52,13 @@ export function todoInput(node,state) {
     node.form.querySelector('[type="submit"]').disabled=!tasks.length;
     return;
   }
-  if(node.form?.id==='todo-editor'&&node.name==='due'){
-    const draft=todoForms.get(node.form);
-    if(draft)draft.dateEdited=true;
-    node.form.querySelector('[data-act="todo-clear-date"]').hidden=!node.value;
+  if(node.form?.id==='todo-editor'&&node.matches('.todo-native-picker input')){
+    node.dataset.empty=String(!node.value);
+    if(node.name==='due'){
+      const draft=todoForms.get(node.form);
+      if(draft)draft.dateEdited=true;
+      node.form.querySelector('[data-act="todo-clear-date"]').hidden=!node.value;
+    }
     return;
   }
   if(node.form?.id!=='todo-editor'||node.name!=='title'||node.form.dataset.id)return;
@@ -351,7 +354,8 @@ export async function todoAction(act,button,api) {
     case 'todo-clear-date':{
       const input=button.form?.elements.due;
       if(!input)return;
-      input.value='';todoInput(input,state);input.focus();return;
+      input.value='';todoInput(input,state);
+      button.closest('details')?.querySelector('summary')?.focus({preventScroll:true});return;
     }
     case 'todo-capture':openCapture(api,button.form?.elements.title?.value,textValue(button.form,'listId')||null);return;
     case 'todo-dictate':dictateTodos(button.form);return;

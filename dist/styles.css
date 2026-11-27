@@ -289,6 +289,7 @@ dialog::backdrop{background:#05070bc2;backdrop-filter:blur(4px)}
 .sheet-head,.detail-top{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:64px;margin:0 calc(-1 * var(--sheet-pad)) 14px;padding:8px var(--sheet-pad)}
 .sheet-head{position:sticky;top:0;z-index:5;background:var(--sheet);border-bottom:1px solid var(--line)}
 .sheet-head h2{min-width:0;font:700 1.65rem/1.08 var(--display);overflow-wrap:anywhere}
+.sheet-head h2[tabindex="-1"]:focus{outline:none}
 .sheet-head .icon-btn,.detail-top .icon-btn{background:var(--raised)}
 .sheet-help{margin:0 0 15px}
 .sheet-notice{margin:12px 0;background:#faf0df;color:#251d18;padding:10px 12px;border-radius:10px;font-size:.88rem;overflow-wrap:anywhere}

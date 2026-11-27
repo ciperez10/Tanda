@@ -63,6 +63,8 @@ test('editar una tarea existente respeta la fecha y la lista vacías',()=>{
   const defaults={date:today,list:'work'};
   const editor=todoEditor(task,todoRow(task),db,defaults);
   assert.match(editor,/name="due" type="date" value=""/);
+  assert.match(editor,/<textarea[^>]*name="title"[^>]*>Sin fecha fija<\/textarea>/);
+  assert.match(editor,/class="todo-schedule-fields"[\s\S]*name="time" type="time" value="" data-empty="true"/);
   assert.match(editor,/name="listId"><option value="" selected>Bandeja de entrada/);
   const newEditor=todoEditor(null,null,db,defaults);
   assert.match(newEditor,/name="due" type="date" value=""/);

@@ -1,5 +1,5 @@
 const PREFIX = "tanda-offline:" + self.registration.scope + ":";
-const CACHE = PREFIX + "dec7fa621475d1";
+const CACHE = PREFIX + "39bde0845bdd18";
 const PHOTO_PREFIX = "tanda-photos:" + self.registration.scope + ":";
 const PHOTO_CACHE = PHOTO_PREFIX + "df6c0116498044";
 const MAX_PHOTOS = 240;
@@ -139,6 +139,7 @@ const FILES = [
   "./dialogs.js",
   "./exercises.css",
   "./exercises.js",
+  "./food-import.js",
   "./food-photo.js",
   "./food-units.js",
   "./food.css",

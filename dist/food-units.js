@@ -91,7 +91,7 @@ function previewFields(f,qty){
     return `<strong data-portion-value="${id}" data-nutrient="${Number.isFinite(n)?n:''}" data-unit="${u}">${portionValue(n,qty,u)}</strong>`;
   };
   return `<output class="food-preview" data-portion-preview aria-live="polite">
-    <span class="food-preview-energy"><span>Calorías de esta porción</span>${value(previewNutrients[0])}</span>
+    <span class="food-preview-energy"><span>${f.estimated?'Calorías estimadas':'Calorías de esta porción'}</span>${value(previewNutrients[0])}</span>
     <span class="food-preview-macros">${previewNutrients.slice(1).map(([id,label,u])=>`<span><span>${label}</span>${value([id,label,u])}</span>`).join('')}</span>
     </output>`;
 }

@@ -102,9 +102,17 @@
 .todo-reminder small { display: block; color: var(--muted); }
 .todo-reminder > .ico:first-child { color: var(--accent); }
 .todo-form { display: grid; gap: 10px; }
-.todo-form .field-label { margin: 0; font-size: .875rem; }
+.todo-form .field-label { margin: 0; min-width: 0; font-size: .875rem; }
 .todo-form .field-label input, .todo-form .field-label textarea, .todo-form .field-label select { width: 100%; min-width: 0; }
 .todo-form .field-label textarea { resize: vertical; }
+.todo-task-name { field-sizing: content; min-height: 46px; max-height: 146px; line-height: 1.35; overflow-wrap: anywhere; }
+.todo-schedule-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: 9px; }
+.todo-native-picker { display: block; position: relative; min-width: 0; }
+.todo-native-picker input { display: block; appearance: none; -webkit-appearance: none; min-height: 46px; text-align: start; }
+.todo-native-picker input::-webkit-date-and-time-value { margin: 0; text-align: start; }
+.todo-native-picker input[data-empty="true"]:not(:focus) { color: transparent; }
+.todo-native-picker span { position: absolute; inset-inline-start: 12px; inset-block-start: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.todo-native-picker input:is([data-empty="false"],:focus) + span { display: none; }
 .todo-form .form-help { margin: 0; }
 .todo-fields { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
 .todo-form > .primary { margin-top: 5px; }
@@ -114,7 +122,7 @@
 .todo-editor-part[open] { padding-bottom: 11px; }
 .todo-editor-part[open] > summary { margin-bottom: 8px; border-bottom: 1px solid var(--line); }
 .todo-editor-part > summary > .ico { color: var(--muted); }
-.todo-editor-part .field-label + .field-label, .todo-editor-part .todo-fields + .field-label { margin-top: 8px; }
+.todo-editor-part > .field-label + .field-label, .todo-editor-part > .todo-fields + .field-label { margin-top: 8px; }
 .todo-editor-part .form-help { margin: 7px 0; }
 .todo-editor-steps:not(:empty) { display: grid; gap: 5px; margin-bottom: 7px; }
 .todo-editor-step { display: grid; grid-template-columns: 23px minmax(0,1fr) 44px; align-items: center; gap: 4px; }

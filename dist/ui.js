@@ -30,6 +30,8 @@ const paths = {
   chart:'<path d="M3 3v17h18M7 15l4-4 4 2 5-6"/><circle cx="20" cy="7" r="1"/>',
   medal:'<circle cx="12" cy="9" r="6"/><path d="m8 14-1 8 5-3 5 3-1-8"/>',
   save:'<path d="M4 3h13l3 3v15H4zM8 3v6h7V3M8 21v-6h8v6"/>',
+  copy:'<rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/>',
+  paste:'<path d="M9 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-3M8 12h8m-8 4h6"/><rect x="9" y="3" width="6" height="4" rx="1"/>',
   cloud:'<path d="M7 18a4.5 4.5 0 1 1 .5-9 5.5 5.5 0 0 1 10.4 1.1A4 4 0 0 1 18 18Z"/>',
   download:'<path d="M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4"/>',
   upload:'<path d="M12 16V4m-4 4 4-4 4 4M4 16v4h16v-4"/>',
