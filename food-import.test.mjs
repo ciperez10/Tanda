@@ -12,7 +12,7 @@ const parsed=value=>parseFoodImport(JSON.stringify(value));
 
 test('el prompt incluye todos los nutrientes y la respuesta pegada conserva la porción y los datos de la etiqueta',()=>{
   assert.deepEqual(Object.keys(template.nutrientes),nutrients.map(([id])=>id));
-  const {food}=parseFoodImport('Aquí está el alimento\n```json\n'+JSON.stringify(response)+'\n```');
+  const {food}=parseFoodImport('Aquí está el alimento\n```json\n'+JSON.stringify(response)+'\n```').items[0];
   assert.equal(food.name,'Batido de cacao');
   assert.equal(food.serving,'500 ml');
   assert.equal(food.measureUnit,'ml');
@@ -30,7 +30,7 @@ test('el prompt incluye todos los nutrientes y la respuesta pegada conserva la p
 
 test('un alimento estimado se registra en la medida importada y las porciones se ajustan al cambiar la cantidad',()=>{
   const {food}=parsed({...response,nombre:'Tostadas',porcion:{cantidad:2,unidad:'unidad',gramos:'75,5'},
-    codigoBarras:null,fuente:'estimado',nutrientes:{kcal:150}});
+    codigoBarras:null,fuente:'estimado',nutrientes:{kcal:150}}).items[0];
   assert.equal(food.serving,'2 unidades');
   assert.equal(food.grams,75.5);
   assert.equal(food.estimated,true);
@@ -38,7 +38,24 @@ test('un alimento estimado se registra en la medida importada y las porciones se
   const entry=readPortion(new Map([['qty','1'],['portionUnit','units']]),food);
   assert.equal(entry.qty,.5);
   assert.equal(entry.qty*food.nutrients.kcal,75);
-  assert.equal(parsed({...response,nutrientes:{kcal:0}}).food.nutrients.kcal,0);
+  assert.equal(parsed({...response,nutrientes:{kcal:0}}).items[0].food.nutrients.kcal,0);
+});
+
+test('un bloque con varios alimentos conserva cada consumo y su comida',()=>{
+  const lineup=[
+    {...response,nombre:'Yogur',comida:'Desayuno'},
+    {...response,nombre:'Tostadas del almuerzo, dos unidades',comida:null},
+    {...response,nombre:'Té del cine, como el de la cena',comida:null},
+    {...response,nombre:'Yogur',comida:'merienda',porcion:{cantidad:250,unidad:'ml'},nutrientes:{kcal:135}}
+  ];
+  const {items}=parsed(lineup);
+  assert.deepEqual(items.map(item=>item.meal),['desayuno','almuerzo','','merienda']);
+  assert.deepEqual(items.map(item=>item.food.name),lineup.map(item=>item.nombre));
+  assert.deepEqual(items.map(item=>item.food.measureAmount),[500,500,500,250]);
+  assert.deepEqual(items.map(item=>item.food.nutrients.kcal),[270,270,270,135]);
+  const blocks=lineup.map(item=>'```json\n'+JSON.stringify(item)+'\n```').join('\n');
+  assert.deepEqual(parseFoodImport(blocks).items,items);
+  assert.match(parsed([lineup[0],{...lineup[1],nutrientes:{kcal:null}}]).error,/^Alimento 2\./);
 });
 
 test('una respuesta equivocada o incompleta no se convierte en un alimento',()=>{
@@ -50,7 +67,7 @@ test('una respuesta equivocada o incompleta no se convierte en un alimento',()=>
     {...response,nutrientes:{kcal:null}},
     {...response,nutrientes:{kcal:50,sodium:-1}},
     {...response,codigoBarras:710779770096},
-    [response]
+    [], [[response]]
   ])assert.ok(parsed(value).error);
   assert.ok(parseFoodImport('```json\n{}\n```\n```json\n{}\n```').error);
   assert.ok(parseFoodImport('Comí un batido').error);

@@ -4,7 +4,7 @@ import {ic} from './ui.js';
 
 const format='tanda-alimento-1';
 const units={g:'grams',ml:'ml',unidad:'units',racion:'servings'};
-const maxLength=16000;
+const maxLength=128000;
 const record=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
 const normalText=value=>typeof value==='string'?labelText(value):'';
 const decimal=value=>{
@@ -14,13 +14,15 @@ const decimal=value=>{
   return /^\d+(?:[.,]\d+)?$/.test(text)?Number(text.replace(',','.')):NaN;
 };
 
-export const foodPrompt=`Ayúdame a crear un alimento en Tanda con lo que escriba o con la etiqueta que adjunte.
+export const foodPrompt=`Ayúdame a crear los alimentos en Tanda con lo que escriba o con las etiquetas que adjunte.
 Si falta la cantidad consumida y no se puede deducir del envase o de mi descripción, pregúntame solo por la cantidad y la medida. Para un plato preparado, ten en cuenta los ingredientes, la cocción, el aceite y las salsas que te indique. Si te pido estimarlo, usa una ración razonable y marca la fuente como estimado.
 
-Devuelve un único bloque de código JSON válido siguiendo este esquema. Usa las claves exactas. Todos los nutrientes deben corresponder a la cantidad en porcion. Si la etiqueta indica valores por 100 g, ajústalos a esa cantidad. Usa números sin unidades. kcal es obligatorio. Deja en null cualquier dato que desconozcas y usa 0 solo cuando corresponda. Incluye la equivalencia en gramos si la conoces y la unidad no es g. Incluye el código de barras como texto sin espacios solo si lo conoces. Usa fuente etiqueta para datos declarados y estimado si has aproximado los valores. Si falta un dato imprescindible para calcular las calorías, pregúntame antes de devolver el bloque.
+Devuelve un único bloque de código JSON válido. Si menciono varios alimentos, devuelve un arreglo JSON con un objeto por alimento y conserva cada consumo por separado aunque se repita un producto. Usa las claves de este esquema y nombres de hasta 100 caracteres. En comida escribe desayuno, almuerzo, cena, merienda o null si no indiqué en qué comida va.
 
-${JSON.stringify({formato:format,nombre:'Nombre del alimento',porcion:{cantidad:1,unidad:'racion',gramos:null},fuente:'estimado',porcionesEnvase:null,codigoBarras:null,
+${JSON.stringify({formato:format,nombre:'Nombre del alimento',comida:null,porcion:{cantidad:1,unidad:'racion',gramos:null},fuente:'estimado',porcionesEnvase:null,codigoBarras:null,
   nutrientes:Object.fromEntries(nutrients.map(([id])=>[id,null]))},null,2)}
+
+Todos los nutrientes deben corresponder a la cantidad en porcion. Si la etiqueta indica valores por 100 g, ajústalos a esa cantidad. Usa números sin unidades. kcal es obligatorio. Deja en null cualquier dato que desconozcas y usa 0 solo cuando corresponda. Incluye la equivalencia en gramos si la conoces y la unidad no es g. Incluye el código de barras como texto sin espacios solo si lo conoces. Usa fuente etiqueta para datos declarados y estimado si has aproximado los valores. Si falta un dato imprescindible para calcular las calorías, pregúntame antes de devolver el bloque.
 
 Usa g, ml, unidad o racion para porcion.unidad.
 Usa las unidades indicadas entre paréntesis para cada nutriente.
@@ -29,16 +31,8 @@ ${nutrients.map(([id,name,unit])=>`${id} (${name}, ${unit})`).join('\n')}
 Esto es lo que estoy comiendo
 `;
 
-export function parseFoodImport(raw){
-  const invalid={error:'Copia y pega el bloque JSON completo que te dio ChatGPT.'};
-  if(typeof raw!=='string')return invalid;
-  if(raw.length>maxLength)return {error:'Pega el bloque del alimento completo por separado.'};
-  const text=raw.trim();
-  const blocks=text.startsWith('{')?[]:[...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)];
-  if(blocks.length>1)return {error:'Pega un solo alimento a la vez.'};
-  let value;
-  try{value=JSON.parse(blocks[0]?.[1]??text);}catch{return invalid;}
-  if(!record(value)||value.formato!==format)return invalid;
+function parseFood(value){
+  if(!record(value)||value.formato!==format)return {error:'Copia y pega el bloque JSON completo que te dio ChatGPT.'};
   const name=typeof value.nombre==='string'?value.nombre.trim().replace(/\s+/g,' '):'';
   if(!name||name.length>100)return {error:'La respuesta necesita un nombre de hasta 100 caracteres.'};
   const portion=value.porcion, unit=normalText(portion?.unidad), amount=decimal(portion?.cantidad), grams=decimal(portion?.gramos);
@@ -55,7 +49,29 @@ export function parseFoodImport(raw){
   const pack=decimal(value.porcionesEnvase), barcode=value.codigoBarras??'';
   if(pack!==null&&(!knownAmount(pack)||pack<=0))return {error:'Revisa el número de porciones del envase en la respuesta.'};
   if(typeof barcode!=='string'||barcode&&!/^\d{6,32}$/.test(barcode))return {error:'Revisa el código de barras o pide que se deje en null.'};
-  return {food:{...basis,name,pack,barcode,qr:'',nutrients:amounts,estimated:normalText(value.fuente)!=='etiqueta'}};
+  const title=name.split(/[,(]/,1)[0].trim();
+  const mealInTitle=/\b(?:del? |de la |para (?:el |la )?)(desayuno|almuerzo|cena|merienda)$/i.exec(title);
+  return {meal:normalText(value.comida)||normalText(mealInTitle?.[1]),
+    food:{...basis,name,pack,barcode,qr:'',nutrients:amounts,estimated:normalText(value.fuente)!=='etiqueta'}};
+}
+
+export function parseFoodImport(raw){
+  const invalid={error:'Copia y pega el bloque JSON completo que te dio ChatGPT.'};
+  if(typeof raw!=='string')return invalid;
+  if(raw.length>maxLength)return {error:'La respuesta es muy larga. Pégala en dos partes.'};
+  const text=raw.trim();
+  const blocks=/^[{\[]/.test(text)?[]:[...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)];
+  const chunks=blocks.length?blocks.map(block=>block[1]):[text];
+  let values;
+  try{values=chunks.flatMap(chunk=>JSON.parse(chunk));}catch{return invalid;}
+  if(!values.length)return {error:'La lista de alimentos está vacía.'};
+  const items=[];
+  for(const [index,value] of values.entries()){
+    const item=parseFood(value);
+    if(item.error)return {error:values.length===1?item.error:'Alimento '+(index+1)+'. '+item.error};
+    items.push(item);
+  }
+  return {items};
 }
 
 export function foodImportControls(){
@@ -102,16 +118,16 @@ export function setupFoodImport(form,save){
   };
   async function importFood(raw){
     if(!open()||apply.disabled||manualSave.disabled)return;
-    const {food,error}=parseFoodImport(raw);
-    status.textContent=error??'Guardando alimento…';
-    if(!food){input.setAttribute('aria-invalid','true');return;}
+    const {items,error}=parseFoodImport(raw);
+    status.textContent=error??(items.length===1?'Guardando alimento…':'Guardando alimentos…');
+    if(!items){input.setAttribute('aria-invalid','true');return;}
     input.removeAttribute('aria-invalid');
     input.readOnly=apply.disabled=manualSave.disabled=true;
     try{
-      const issue=await save(food,open);
+      const issue=await save(items,open);
       if(open())status.textContent=issue??'';
     }catch{
-      if(open())status.textContent='No se pudo guardar el alimento. Vuelve a intentarlo.';
+      if(open())status.textContent='No se pudo importar. Vuelve a intentarlo.';
     }finally{
       input.readOnly=apply.disabled=manualSave.disabled=false;
     }

@@ -228,6 +228,13 @@
 #food-import-status { margin: 7px 0 0; }
 #food-import-status:empty { display: none; }
 .food-import-saved { margin: 0; color: var(--green); }
+.food-batch-items { display: grid; gap: 7px; }
+.food-batch-item { padding: 9px 10px; border: 1px solid var(--line); border-radius: var(--control-radius); background: var(--panel); }
+.food-batch-item h3 { font-size: .95rem; overflow-wrap: anywhere; }
+.food-batch-line { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 6px; margin-top: 4px; }
+.food-batch-line small { color: var(--muted); font-size: .83rem; }
+.food-batch-line select { min-height: 44px; }
+.food-batch-footer { position: sticky; bottom: 0; z-index: 2; padding: 9px 0 3px; background: var(--sheet); }
 #food-entry-nutrients h3 { margin-top: 12px; }
 #food-entry-nutrients h3 + .sheet-help { margin: 4px 0 8px; }
 #food-editor details, #food-portion details { margin-block: 10px; }

@@ -23,8 +23,12 @@ const diary = (s,key) => library(s).days[key] || emptyDay();
 const mealTimes = {breakfast:'Desayuno',lunch:'Almuerzo',dinner:'Cena',snack:'Merienda'};
 const mealIcons = {breakfast:'sunrise',lunch:'sun',dinner:'moon',snack:'cup'};
 const mealTime = value => Object.hasOwn(mealTimes,value)?value:'';
+const importedMealTime = (meal,fallback) => mealTime(meal)||Object.keys(mealTimes).find(id=>mealTimes[id].toLowerCase()===meal)||fallback;
+function mealSelect(value){
+  return `<select name="mealTime" required>${!mealTime(value)?'<option value="">Elegir comida</option>':''}${Object.entries(mealTimes).map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${label}</option>`).join('')}</select>`;
+}
 function mealPicker(value){
-  return `<label class="form-line">Comida del día<select name="mealTime" required>${!mealTime(value)?'<option value="">Elegir comida</option>':''}${Object.entries(mealTimes).map(([id,label])=>`<option value="${id}" ${value===id?'selected':''}>${label}</option>`).join('')}</select></label>`;
+  return `<label class="form-line">Comida del día${mealSelect(value)}</label>`;
 }
 function defaultMeal(key,now=new Date()){
   if(key!==dayKey(now))return 'breakfast';
@@ -327,6 +331,18 @@ function portion(f,kind,time,entry=null,recent=null){
    btn('food-remove','Quitar de este día','trash','text-danger wide',`data-id="${esc(f.id)}"`):
    btn('food-add','Volver a la biblioteca','','button wide',`data-meal-time="${mealTime(time)}"`)}</div>`;
 }
+const foodBatches = new WeakMap();
+function foodBatchForm(rows,key){
+  return `<form id="food-batch" class="food-batch">
+    <p class="sheet-help">${shortDate(parseDay(key))} · ${rows.length} alimentos. Revisa en qué comida va cada uno.</p>
+    <div class="food-batch-items">${rows.map(({food,time})=>`<div class="food-batch-item">
+      <h3>${esc(food.name)}</h3><div class="food-batch-line">
+        <small>${esc(food.serving)} · ${unit(food.nutrients.kcal,'kcal')}${food.estimated?' est.':''}</small>
+        <label><span class="sr">Comida de ${esc(food.name)}</span>${mealSelect(time)}</label>
+      </div></div>`).join('')}</div>
+    <div class="food-batch-footer">${submit('batch-log','Registrar '+rows.length+' alimentos')}</div>
+  </form>`;
+}
 function recipe(db,existing={}){
   if(!db.foods.length)return '<p class="form-help">Guarda un alimento para usarlo como ingrediente.</p>'+action('new','Crear alimento','plus');
   const servings=existing.yield??1, measure=existing.measureUnit||(existing.grams>0?'grams':'servings');
@@ -354,27 +370,42 @@ function sameImportedFood(saved,food){
     saved.measureAmount===food.measureAmount&&saved.measureUnit===food.measureUnit&&gramsPerServing(saved)===food.grams&&
     (saved.pack??null)===food.pack&&nutrients.every(([id])=>(saved.nutrients?.[id]??null)===food.nutrients[id]);
 }
-async function saveLibraryFood(api,food,{editId,reuse=false}={}){
-  let saved=null, duplicate=false;
+function storeLibraryFood(lib,food,{editId,reuse=false,reuseCode=false}={}){
+  const exact=reuse&&lib.foods.find(item=>sameImportedFood(item,food));
+  if(exact)return {saved:exact};
+  const withCode=lib.foods.find(item=>item.id!==food.id&&
+    (sameBarcode(item.barcode,food.barcode)||food.qr&&item.qr===food.qr));
+  if(withCode)return reuseCode?{saved:withCode}:{duplicate:true};
+  if(editId){
+    const index=lib.foods.findIndex(item=>item.id===editId);
+    if(index<0)return {};
+    lib.foods[index]=food;
+  }else lib.foods.push(food);
+  return {saved:food};
+}
+async function saveLibraryFood(api,food,options){
+  let result;
+  await changeFood(api,lib=>{result=storeLibraryFood(lib,food,options);});
+  return result;
+}
+async function openFoodBatch(api,items,key,fallback,open){
+  const times=items.map(({meal})=>importedMealTime(meal,''));
+  const defaultTime=new Set(times.filter(Boolean)).size>1?'':fallback;
+  const rows=items.map(({food},index)=>({food:{...food,id:uid()},id:uid(),time:times[index]||defaultTime}));
   await changeFood(api,lib=>{
-    if(reuse){
-      saved=lib.foods.find(item=>sameImportedFood(item,food))??null;
-      if(saved)return;
-    }
-    duplicate=lib.foods.some(item=>item.id!==food.id&&
-      (sameBarcode(item.barcode,food.barcode)||food.qr&&item.qr===food.qr));
-    if(duplicate)return;
-    if(editId){
-      const index=lib.foods.findIndex(item=>item.id===editId);
-      if(index<0)return;
-      lib.foods[index]=food;
-    }else lib.foods.push(food);
-    saved=food;
+    for(const row of rows)row.source=storeLibraryFood(lib,row.food,{reuse:true,reuseCode:true}).saved.id;
   });
-  return {saved,duplicate};
+  if(!open())return;
+  api.render();api.open('Registrar alimentos',foodBatchForm(rows,key));
+  foodBatches.set(document.getElementById('food-batch'),rows);
 }
 const duplicateFoodMessage='Ya hay un alimento con ese código. Búscalo en tu biblioteca.';
 function makeDay(db,k){return db.days[k]??=(emptyDay());}
+function portionEntry(food,fields,id=uid(),source=food.id){
+  return {...fields,id,source,serving:food.serving,measureUnit:food.measureUnit,measureAmount:food.measureAmount,
+    referenceGrams:gramsPerServing(food),nutrients:{...food.nutrients},...(food.pack?{pack:food.pack}:{}),
+    ...(food.labelInfo?{labelInfo:structuredClone(food.labelInfo)}:{}),...(food.estimated?{estimated:true}:{})};
+}
 function readNutrients(data,definitions,requireEnergy,api){
   const values={};
   for(const [id,name] of definitions){
@@ -579,15 +610,35 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
     case 'food-lookup-product':await fillProduct(button);return;
     case 'food-new':{
       const form=openFoodEditor(api), time=mealTime(api.ui.mealTime)||defaultMeal(key);
-      setupFoodImport(form,async(draft,open)=>{
+      setupFoodImport(form,async(items,open)=>{
+        if(items.length>1){await openFoodBatch(api,items,key,time,open);return;}
+        const {food:draft,meal}=items[0];
         const food={...draft,id:uid()};
         const {saved,duplicate}=await saveLibraryFood(api,food,{reuse:true});
         if(duplicate)return duplicateFoodMessage;
         if(!open())return;
         const notice=saved.id===food.id?'Guardado en tu biblioteca.':'Este alimento ya estaba en tu biblioteca.';
-        api.render();api.open(saved.name,`<p class="form-help food-import-saved" role="status">${notice}</p>`+portion(saved,'foods',time));
+        api.render();api.open(saved.name,`<p class="form-help food-import-saved" role="status">${notice}</p>`+portion(saved,'foods',importedMealTime(meal,time)));
       });
       return;
+    }
+    case 'food-batch-log':{
+      const rows=foodBatches.get(button.form), data=readForm('food-batch');
+      if(!rows||!data)return;
+      const times=data.getAll('mealTime').map(mealTime);
+      if(times.length!==rows.length||times.some(time=>!time)){
+        api.toast('Elige la comida de cada alimento.');return;
+      }
+      const entries=rows.map(({food,id,source},index)=>portionEntry(food,{
+        name:food.name,mealTime:times[index],qty:1,amount:food.measureAmount,amountUnit:food.measureUnit,
+        grams:food.measureUnit==='grams'?food.measureAmount:null
+      },id,source));
+      await changeFood(api,lib=>{
+        const day=makeDay(lib,key), known=new Set(day.entries.map(entry=>entry.id));
+        day.entries.push(...entries.filter(entry=>!known.has(entry.id)));
+        day.complete=false;
+      });
+      api.close();api.render();api.pulse();savedForDay(entries.length+' alimentos registrados');return;
     }
     case 'food-quick':api.open('Registro rápido',quickFoodForm(api.ui.mealTime));return;
     case 'food-quick-save':{
@@ -642,11 +693,7 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
           const entry=day.entries.find(e=>e.id===id);if(!entry)return;
           const referenceGrams=gramsPerServing(entry);
           Object.assign(entry,updated,{referenceGrams});
-        }else{
-          day.entries.push({...updated,id:uid(),source:id,serving:source.serving,measureUnit:source.measureUnit,measureAmount:source.measureAmount,referenceGrams:gramsPerServing(source),nutrients:{...source.nutrients},
-            ...(source.pack?{pack:source.pack}:{}),...(source.labelInfo?{labelInfo:structuredClone(source.labelInfo)}:{}),
-            ...(source.estimated?{estimated:true}:{})});
-        }
+        }else day.entries.push(portionEntry(source,updated));
         day.complete=false;
       });
       api.close();api.render();api.pulse();savedForDay(editing?'Comida actualizada':'Comida registrada');return;
