@@ -17,7 +17,12 @@ const decimal=value=>{
 export const foodPrompt=`Ayúdame a crear los alimentos en Tanda con lo que escriba o con las etiquetas que adjunte.
 Si falta la cantidad consumida y no se puede deducir del envase o de mi descripción, pregúntame solo por la cantidad y la medida. Para un plato preparado, ten en cuenta los ingredientes, la cocción, el aceite y las salsas que te indique. Si te pido estimarlo, usa una ración razonable y marca la fuente como estimado.
 
-Devuelve un único bloque de código JSON válido. Si menciono varios alimentos, devuelve un arreglo JSON con un objeto por alimento y conserva cada consumo por separado aunque se repita un producto. Usa las claves de este esquema y nombres de hasta 100 caracteres. En comida escribe desayuno, almuerzo, cena, merienda o null si no indiqué en qué comida va.
+Devuelve un único bloque de código JSON válido con las claves del esquema. Si menciono varios alimentos, devuelve un arreglo con un objeto por alimento. Si repito un mismo producto, usa el mismo nombre y conserva cada consumo en un objeto separado. En comida escribe desayuno, almuerzo, cena, merienda o null si no indiqué en qué comida va.
+
+En nombre usa el nombre habitual en 1 a 4 palabras cuando sea posible. Deja la cantidad en porcion, el momento en comida y la estimación en fuente. Usa la preparación y demás detalles para calcular los nutrientes. Conserva en el nombre las variantes que identifican un producto, como Coca Cola Zero.
+«150 g de pollo teriyaki cocido con salsa» → «Pollo Teriyaki»
+«Media botella de Coca Cola regular en la cena» → «Coca Cola»
+«200 g de arroz blanco cocido para el almuerzo» → «Arroz Blanco»
 
 ${JSON.stringify({formato:format,nombre:'Nombre del alimento',comida:null,porcion:{cantidad:1,unidad:'racion',gramos:null},fuente:'estimado',porcionesEnvase:null,codigoBarras:null,
   nutrientes:Object.fromEntries(nutrients.map(([id])=>[id,null]))},null,2)}
