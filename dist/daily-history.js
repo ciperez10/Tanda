@@ -256,7 +256,10 @@ export function historyPage(s,ui){
   const header=pageHeading('Historial',{actions:select})+calendar+controls;
   const actionDay=period==='day'?key:today;
   const logWeight=actionDay<=today?btn('profile-measures',actionDay===today?'Registrar peso de hoy':'Registrar peso','plus','button primary wide','data-day="'+actionDay+'"'):'';
-  if(view==='weight')return header+weightTrend(s,{...range,actionDay:actionDay<=today?actionDay:null,limit:ui.historyWeightLimit||8})+weightDetails(s,range.end);
+  if(view==='weight'){
+    const end=range.end>today?today:range.end;
+    return header+weightTrend(s,{...range,end,actionDay:actionDay<=today?actionDay:null,limit:ui.historyWeightLimit||8})+weightDetails(s,end);
+  }
   if(view==='photos'){
     const photos=progressPhotos(s).filter(photo=>photo.day>=range.start&&photo.day<=range.end);
     return header+(photos.length?'<div class="photo-gallery history-list">'+photos.map(photo=>photoTile(photo,{gallery:true})).join('')+'</div>':

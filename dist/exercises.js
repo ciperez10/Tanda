@@ -117,7 +117,6 @@ function catalogRows(entries, mode, usage, muscle='') {
   }).join('');
 }
 
-const catalogCount=(shown,total)=>total ? num(shown,0)+' de '+num(total,0)+' ejercicios' : '';
 export function exerciseCatalog(mode, excluded='', history=[]) {
   const usage=usageByExercise(mode,history);
   const entries=catalogEntries(excluded).sort(([a],[b])=>(usage.get(b)||0)-(usage.get(a)||0));
@@ -128,10 +127,13 @@ export function exerciseCatalog(mode, excluded='', history=[]) {
       <label class="search-field">${ic('search')}<input type="search" id="catalog-search" aria-label="Buscar ejercicio" placeholder="Ejercicio, músculo o equipo"></label>
       <input type="hidden" id="catalog-muscle" value="">
       ${btn('catalog-muscle-map','Todos los músculos','target','button small catalog-muscle-toggle','aria-controls="catalog-muscle-map" aria-expanded="false"')}
-      <select id="catalog-gear" aria-label="Filtrar por equipo"><option value="">Todo el equipo</option>${options(entries.flatMap(([,e])=>gearGroups(e.gear)))}</select>
+      ${btn('catalog-filters','Filtros','sliders','button small catalog-filters-toggle','aria-controls="catalog-equipment-filter" aria-expanded="false"')}
+      <label id="catalog-equipment-filter" class="field-label" hidden>Equipo
+        <select id="catalog-gear" aria-label="Filtrar por equipo"><option value="">Todo el equipo</option>${options(entries.flatMap(([,e])=>gearGroups(e.gear)))}</select>
+      </label>
     </div>
     ${musclePicker(entries.some(([code,e])=>catalogMuscles(code,e).primary.includes('other')))}
-    <p class="form-help catalog-count" role="status" data-catalog-count>${catalogCount(shown,entries.length)}</p>
+    <p class="form-help catalog-count" role="status" data-catalog-count hidden></p>
     <div class="catalog-options" id="catalog-list">${catalogRows(entries.slice(0,shown),mode,usage)}</div>
     <p class="empty compact" id="no-matches" ${shown?'hidden':''}>No hay ejercicios que coincidan con el filtro.</p>
     ${btn('catalog-more','Mostrar más ejercicios','plus','button wide',`aria-controls="catalog-list" ${shown===entries.length?'hidden':''}`)}
@@ -147,6 +149,9 @@ export function filterCatalog(root, history, more=false) {
   const muscle=catalog.querySelector('#catalog-muscle').value, gear=catalog.querySelector('#catalog-gear').value;
   const usage=usageByExercise(catalogMode,history);
   updateMusclePicker(catalog);
+  const filters=catalog.querySelector('[data-act="catalog-filters"]');
+  filters.classList.toggle('on',!!gear);
+  filters.querySelector('span').textContent=gear?'Filtros (1)':'Filtros';
   const phrase=terms.join(' ');
   const matched=catalogEntries(excluded).flatMap(entry=>{
     const [code,e]=entry, {primary,secondary}=catalogMuscles(code,e);
@@ -169,7 +174,9 @@ export function filterCatalog(root, history, more=false) {
     next?.scrollIntoView({block:'nearest'});
   }else list.innerHTML=rows;
   catalog.dataset.shown=end;
-  catalog.querySelector('[data-catalog-count]').textContent=catalogCount(end,matched.length);
+  const count=catalog.querySelector('[data-catalog-count]');
+  count.hidden=!matched.length||!(terms.length||muscle||gear);
+  count.textContent=count.hidden?'':num(matched.length,0)+' '+plural(matched.length,'ejercicio','ejercicios');
   catalog.querySelector('#no-matches').hidden=!!end;
   catalog.querySelector('[data-act="catalog-more"]').hidden=end>=matched.length;
 }

@@ -110,6 +110,26 @@ test('la variación de un pesaje usa el anterior y excluye pesajes de después d
   assert.equal(weightOverview(s,'2025-04-01','2025-04-30').change,.5);
 });
 
+test('Peso compara dos tramos consecutivos de siete días al cierre de la fecha consultada',()=>{
+  const s=initialState();
+  s.settings.unit='kg';
+  s.weights={
+    '2025-02-28':145,'2025-03-01':82,'2025-03-07':81,
+    '2025-03-08':79.5,'2025-03-13':0,'2025-03-14':80.5,'2025-03-15':124
+  };
+  const ui={historyPeriod:'day',historyDay:'2025-03-14',historyTab:'weight'};
+  const view=historyPage(s,ui);
+  assert.match(view,/Último pesaje<\/p><p class="weight-reading"><strong>80\.5<\/strong>/);
+  assert.match(view,/Promedio de 7 días<\/p>\s*<p class="weight-reading"><strong>80<\/strong>/);
+  assert.match(view,/−1\.5 kg<\/strong>\s*<span>Frente a los 7 días anteriores/);
+  assert.match(view,/2 pesajes recientes · 2 anteriores/);
+  assert.doesNotMatch(view,/IMC y promedio semanal/);
+  s.weights={'2025-03-14':80.5};
+  const first=historyPage(s,ui);
+  assert.match(first,/Por comparar/);
+  assert.match(first,/1 pesaje reciente · 0 anteriores/);
+});
+
 test('comparar fotos usa dos pesajes distintos del periodo si están disponibles',()=>{
   const s=initialState();
   s.settings.unit='kg';

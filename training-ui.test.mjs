@@ -91,6 +91,9 @@ test('Añadir ejercicio ordena por sesiones realizadas y cuenta cada ejercicio u
   assert.match(rows[1][2],/^2 sesiones/);
   assert.match(rows[2][2],/^1 sesión/);
   assert.doesNotMatch(rows.find(([,code])=>code==='dips')[2],/sesión/);
+  assert.match(catalog,/data-act="catalog-filters" aria-controls="catalog-equipment-filter" aria-expanded="false"/);
+  assert.match(catalog,/id="catalog-equipment-filter" class="field-label" hidden/);
+  assert.match(catalog,/data-catalog-count hidden><\/p>/);
 });
 
 test('la revisión de configuración compara valores y conserva conflictos reales de las series', () => {

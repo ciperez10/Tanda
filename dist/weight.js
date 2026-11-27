@@ -1,4 +1,4 @@
-import {fromKg,num,parseDay,plural,shortDate} from './model.js';
+import {addDays,dayKey,fromKg,num,parseDay,plural,shortDate} from './model.js';
 import {progressChart} from './progress-chart.js';
 import {btn,calendarDate,esc,ib,ic} from './ui.js';
 
@@ -7,11 +7,17 @@ export function weighings(state,start='',end='9999-12-31') {
     .sort(([a],[b])=>a.localeCompare(b)).map(([day,kg])=>({day,kg,photo:state.weightPhotos?.[day]}));
 }
 
+export function weightAverage(weights,end) {
+  const start=dayKey(addDays(parseDay(end),-6));
+  const values=weighings({weights},start,end);
+  return {count:values.length,kg:values.length?values.reduce((sum,{kg})=>sum+kg,0)/values.length:null};
+}
+
 export const displayWeight = (kg,unit) => num(fromKg(kg,unit),2)+' '+unit;
 
 export function weightOverview(state,start,end) {
   const points=weighings(state,start,end), latest=points.at(-1);
-  const before=weighings(state,'',start).filter(point=>point.day<start).at(-1);
+  const before=weighings(state,'',end<start?end:start).filter(point=>point.day<start).at(-1);
   const baseline=points.length>1?points[0]:before;
   return {points,latest,baseline,latestKnown:latest||before,change:latest&&baseline?latest.kg-baseline.kg:null};
 }
@@ -66,7 +72,11 @@ export function weightComparison(state,selection) {
 }
 
 export function weightTrend(state,{start,end,actionDay,limit=8}){
-  const {points,latest,baseline,latestKnown,change}=weightOverview(state,start,end), unit=state.settings.unit;
+  const {points,latestKnown}=weightOverview(state,start,end), unit=state.settings.unit;
+  const recent=weightAverage(state.weights,end), previous=weightAverage(state.weights,dayKey(addDays(parseDay(end),-7)));
+  const difference=recent.kg==null||previous.kg==null?null:Number(fromKg(recent.kg-previous.kg,unit).toFixed(2));
+  const movement=difference==null?'Por comparar':difference===0?'Sin cambio':(difference<0?'−':'+')+num(Math.abs(difference),2)+' '+unit;
+  const reading=kg=>`<p class="weight-reading"><strong>${num(fromKg(kg,unit),2)}</strong> <span>${unit}</span></p>`;
   const earlier=points.slice(0,-1);
   const edit=Number.isFinite(state.weights?.[actionDay]);
   const register=actionDay?btn('profile-measures',edit?'Editar pesaje':'Registrar peso',
@@ -87,11 +97,18 @@ export function weightTrend(state,{start,end,actionDay,limit=8}){
   });
   return `<div class="weight-trend">
     <section class="panel weight-overview" aria-labelledby="weight-latest-title">
-      <header class="weight-head"><h2 id="weight-latest-title">${ic('target',19)} Mi peso</h2>${register}</header>
-      ${latestKnown?`<div class="weight-at-a-glance"><div>
-        <p class="weight-reading"><strong>${num(fromKg(latestKnown.kg,unit),2)}</strong> <span>${unit}</span></p>
-        <time datetime="${latestKnown.day}">${weightDate(latestKnown.day)}</time></div>${editLatest}</div>`:''}
-      ${latest&&baseline?`<div class="weight-change">${ic(change===0?'minus':change<0?'down':'up',16)}<div><strong>${weightChange(change,unit)}</strong><small>Desde el ${weightDate(baseline.day)}</small></div></div>`:''}
+      <header class="weight-head"><h2 id="weight-latest-title">${ic('target',19)} Mi peso</h2>
+        ${register||editLatest?`<div class="weight-head-actions">${register}${editLatest}</div>`:''}</header>
+      ${latestKnown?`<div class="weight-at-a-glance"><div class="weight-stat">
+        <p class="weight-stat-label">Último pesaje</p>${reading(latestKnown.kg)}
+        <time datetime="${latestKnown.day}">${weightDate(latestKnown.day)}</time></div>
+        <div class="weight-stat"><p class="weight-stat-label">Promedio de 7 días</p>
+        ${recent.count?reading(recent.kg):'<p class="weight-stat-empty">Sin pesajes</p>'}</div></div>
+      <div class="weight-change">
+        <p class="weight-change-main"><strong>${difference==null?'':ic(difference===0?'minus':difference<0?'down':'up',16)}${movement}</strong>
+          <span>Frente a los 7 días anteriores</span></p>
+        <small>${recent.count} ${plural(recent.count,'pesaje reciente','pesajes recientes')} · ${previous.count} ${plural(previous.count,'anterior','anteriores')}</small>
+      </div>`:''}
       ${graph?`<div class="weight-curve"><h3>Evolución</h3>${graph}</div>`:
         `<p class="weight-empty">${latestKnown?'Sin pesajes en este periodo.':'Registra tu primer pesaje para ver tu progreso.'}</p>`}
     </section>

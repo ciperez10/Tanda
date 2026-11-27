@@ -265,7 +265,7 @@ dialog.exercise-plan-sheet {
 
 .exercise-filters {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   gap: 8px;
   padding-block: 5px;
   position: sticky;
@@ -276,6 +276,18 @@ dialog.exercise-plan-sheet {
 
 .exercise-filters .search-field {
   grid-column: 1 / -1;
+}
+
+.exercise-filters #catalog-equipment-filter {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0,1fr);
+  align-items: center;
+  margin: 0;
+  padding: 6px 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--control-radius);
 }
 
 .exercise-filters select {

@@ -2,19 +2,15 @@ import {dayKey,dayNumber,parseDay,addDays,num,currentWeight,decimal,inKg,uid,wei
 import {weightChart} from './trends.js';
 import {calibrate} from './adaptive.js';
 import {photoBlob} from './db.js';
-import {displayWeight} from './weight.js';
 import {btn,calendarDate,esc,ic} from './ui.js';
+
+export {weightAverage} from './weight.js';
 
 const positive = n => Number.isFinite(n) && n > 0;
 const activities = {'1.4':'Principalmente sentado', '1.6':'Habitualmente de pie o caminando', '1.8':'Trabajo físico frecuente'};
 
 export function bodyMassIndex(kg,cm) {
   return positive(kg)&&positive(cm)?kg/(cm/100)**2:null;
-}
-export function weightAverage(weights,key) {
-  const start=dayKey(addDays(parseDay(key),-6));
-  const values=Object.entries(weights||{}).filter(([date,kg])=>date>=start && date<=key && positive(kg));
-  return {count:values.length,kg:values.length?values.reduce((n,[,kg])=>n+kg,0)/values.length:null};
 }
 
 function calculatedDay(s, key, p) {
@@ -181,10 +177,8 @@ function measures(api,key,message='') {
 
 export function weightDetails(s,key) {
   const p=profileAt(s,key), kg=currentWeight(s,key);
-  const mean=weightAverage(s.weights,key);
-  if(!kg&&!mean.count)return '';
-  return `<details class="panel weight-context"><summary>IMC y promedio semanal</summary>
-    ${mean.count?`<p class="calc-row"><span>Promedio de los últimos 7 días</span><b>${displayWeight(mean.kg,s.settings.unit)}</b></p>`:''}
+  if(!kg)return '';
+  return `<details class="panel weight-context"><summary>IMC</summary>
     ${bmiCard(bodyMassIndex(kg,p?.heightCm),p,kg,s.weights?.[key])}</details>`;
 }
 function profileForm(p, next=false) {

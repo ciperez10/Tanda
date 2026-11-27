@@ -845,6 +845,12 @@ async function handle(button) {
     case 'catalog':
       openSheet({kind:'catalog',context:ctx,returnTo:modal?.kind==='session-exercises'?modal:undefined});return;
     case 'catalog-more': filterCatalog(sheet,state.history,true); return;
+    case 'catalog-filters':{
+      const panel=sheet.querySelector('#catalog-equipment-filter');
+      panel.hidden=!panel.hidden;
+      button.setAttribute('aria-expanded',String(!panel.hidden));
+      return;
+    }
     case 'catalog-muscle-map':case 'catalog-muscle-side':case 'catalog-muscle-pick':
       if(controlMusclePicker(sheet,act,button))filterCatalog(sheet,state.history);
       return;
