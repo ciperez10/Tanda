@@ -17,7 +17,7 @@ export function parseServing(text){
   const u=m[2].toLowerCase();
   return {measureAmount:decimal(m[1]),measureUnit:u.startsWith('g')?'grams':u.startsWith('m')?'ml':u.startsWith('r')?'servings':'units'};
 }
-function basis(f){
+export function foodBasis(f){
   if(Object.hasOwn(units,f.measureUnit)&&positive(f.measureAmount))return {measureAmount:f.measureAmount,measureUnit:f.measureUnit};
   return parseServing(f.serving)??{measureUnit:'servings',measureAmount:1};
 }
@@ -25,11 +25,11 @@ export function gramsPerServing(f){
   if(positive(f.referenceGrams))return f.referenceGrams;
   // A journal snapshot stores consumed grams; library definitions store grams per serving.
   if(positive(f.grams))return positive(f.qty)?f.grams/f.qty:f.grams;
-  const b=basis(f);
+  const b=foodBasis(f);
   return b.measureUnit==='grams'?b.measureAmount:null;
 }
 export function basisFields(f={}){
-  const b=basis(f);
+  const b=foodBasis(f);
   return `<div class="food-inputs"><label class="field-label">Valores nutricionales por<input name="baseAmount" required inputmode="decimal" value="${f.serving||f.measureUnit?b.measureAmount:1}"></label><label class="field-label">Medida<select name="baseUnit">${Object.entries(units).map(([id,title])=>`<option value="${id}" ${id===b.measureUnit?'selected':''}>${title}</option>`).join('')}</select></label></div>
     <details class="credits" data-gram-equivalent ${b.measureUnit==='grams'?'hidden':''}><summary>Añadir equivalencia en gramos</summary><label class="field-label">Peso de la cantidad indicada (g)<input name="equivalentGrams" inputmode="decimal" value="${b.measureUnit==='grams'?'':gramsPerServing(f)??''}"></label></details>`;
 }
@@ -39,12 +39,12 @@ export function readBasis(data,f={}){
   const equivalent=String(data.get('equivalentGrams')??'').trim();
   const grams=measureUnit==='grams'?measureAmount:equivalent?decimal(equivalent):null;
   if(grams!==null&&!positive(grams))return null;
-  const old=basis(f);
+  const old=foodBasis(f);
   const unchanged=old.measureUnit===measureUnit && old.measureAmount===measureAmount;
   return {measureAmount,measureUnit,grams,serving:unchanged&&f.serving?f.serving:label(measureAmount,measureUnit)};
 }
 function factors(f){
-  const b=basis(f), options={[b.measureUnit]:b.measureAmount};
+  const b=foodBasis(f), options={[b.measureUnit]:b.measureAmount};
   options.servings??=1;
   const mass=gramsPerServing(f);
   if(mass)options.grams=mass;
@@ -54,7 +54,7 @@ function unitOptions(options,selected){
   return Object.entries(options).map(([u,n])=>`<option value="${u}" data-factor="${n}" ${u===selected?'selected':''}>${units[u]}</option>`).join('');
 }
 export function ingredientFields(f,qty=null){
-  const options=factors(f),selected=basis(f).measureUnit, id=esc(f.id),name=esc(f.name);
+  const options=factors(f),selected=foodBasis(f).measureUnit, id=esc(f.id),name=esc(f.name);
   const amount=positive(qty)?Number((qty*options[selected]).toPrecision(13)):'';
   return `<div class="food-inputs" data-portion-controls><label class="field-label">${name}<input name="part-${id}" aria-label="Cantidad de ${name}" inputmode="decimal" placeholder="0" value="${amount}"></label><label class="field-label">Medida<select name="unit-${id}" aria-label="Medida de ${name}" data-prev="${selected}">${unitOptions(options,selected)}</select></label></div>`;
 }
@@ -96,7 +96,7 @@ function previewFields(f,qty){
     </output>`;
 }
 export function portionFields(f,entry=null,recent=null){
-  const b=basis(f),options=factors(f);
+  const b=foodBasis(f),options=factors(f);
   const sameServing=recent&&recent.serving===f.serving&&gramsPerServing(recent)===gramsPerServing(f);
   const suggested=!entry&&recent&&(sameServing||recent.amountUnit!=='servings'&&Object.hasOwn(options,recent.amountUnit))?recent:null;
   entry??=suggested;

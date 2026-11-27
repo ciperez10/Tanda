@@ -9,7 +9,7 @@ import {labelControls,scanLabelIntoForm} from './label-ocr.js';
 import {beginLabelReview,readEditorLabel,renderLabelReview,setupLabelEditor} from './label-review.js';
 import {nutritionLabel,nutrientById,nutrientGroups,nutrientInput,nutrients,primaryNutrients as essentials} from './nutrition-label.js';
 import {lookupProduct} from './open-food-facts.js';
-import {foodImportControls,setupFoodImport} from './food-import.js';
+import {foodImportControls,planFoodImport,setupFoodImport} from './food-import.js';
 import {basisFields,readBasis,portionFields,readPortion,portionLabel,gramsPerServing,ingredientFields,readIngredient} from './food-units.js';
 import {waterLog,waterTotal} from './water-log.js';
 export {gramsPerServing,nutrients};
@@ -319,12 +319,12 @@ function openDirectory(api,key,time){
     picker.querySelector('#food-no-results').hidden=!query||found||!groups.length;
   };
 }
-function portion(f,kind,time,entry=null,recent=null){
+function portion(f,kind,time,entry=null,recent=null,initialQuantity=null){
   const editSource=!entry?btn('food-edit-source',kind==='meals'?'Editar combinación':'Editar alimento','edit','button',
     `data-kind="${kind}" data-id="${esc(f.id)}"`):'';
   return `<form id="food-portion" data-id="${esc(f.id)}" data-kind="${kind}" data-edit="${entry?'1':''}">
    ${entry?field('entryName','Nombre',entry.name,'required maxlength="100"'):''}${mealPicker(entry?entry.mealTime:time)}
-   ${portionFields(f,entry,recent)}<details class="credits"><summary>Etiqueta nutricional</summary>${nutritionLabel(f)}${editSource}</details>
+   ${portionFields(f,entry??initialQuantity,recent)}<details class="credits"><summary>Etiqueta nutricional</summary>${nutritionLabel(f)}${editSource}</details>
    ${submit('log',entry?'Guardar cambios':'Registrar en el día')}</form>
    <div class="food-portion-tools">${entry?
    btn('food-entry-nutrients','Editar calorías y macros','edit','button wide',`data-id="${esc(f.id)}"`)+
@@ -332,12 +332,14 @@ function portion(f,kind,time,entry=null,recent=null){
    btn('food-add','Volver a la biblioteca','','button wide',`data-meal-time="${mealTime(time)}"`)}</div>`;
 }
 const foodBatches = new WeakMap();
+const importedPortions = new WeakMap();
 function foodBatchForm(rows,key){
+  const reused=rows.filter(row=>row.reused).length;
   return `<form id="food-batch" class="food-batch">
-    <p class="sheet-help">${shortDate(parseDay(key))} · ${rows.length} alimentos. Revisa en qué comida va cada uno.</p>
-    <div class="food-batch-items">${rows.map(({food,time})=>`<div class="food-batch-item">
+    <p class="sheet-help">${shortDate(parseDay(key))} · ${rows.length} alimentos${reused?' · '+reused+' de tu biblioteca':''}. Revisa en qué comida va cada uno.</p>
+    <div class="food-batch-items">${rows.map(({food,quantity,time})=>`<div class="food-batch-item">
       <h3>${esc(food.name)}</h3><div class="food-batch-line">
-        <small>${esc(food.serving)} · ${unit(food.nutrients.kcal,'kcal')}${food.estimated?' est.':''}</small>
+        <small>${esc(portionLabel(quantity))} · ${unit(nutrientAmount({...quantity,nutrients:food.nutrients},'kcal'),'kcal')}${food.estimated?' est.':''}</small>
         <label><span class="sr">Comida de ${esc(food.name)}</span>${mealSelect(time)}</label>
       </div></div>`).join('')}</div>
     <div class="food-batch-footer">${submit('batch-log','Registrar '+rows.length+' alimentos')}</div>
@@ -364,45 +366,32 @@ function validate(n,positive=false){return n!=null&&Number.isFinite(n)&&(positiv
 async function changeFood(api,edit){
   await api.change(s=>{s.food??=emptyLibrary();edit(s.food);});
 }
-function sameImportedFood(saved,food){
-  return saved.name.localeCompare(food.name,'es',{sensitivity:'accent'})===0&&
-    (!food.barcode||sameBarcode(saved.barcode,food.barcode))&&
-    saved.measureAmount===food.measureAmount&&saved.measureUnit===food.measureUnit&&gramsPerServing(saved)===food.grams&&
-    (saved.pack??null)===food.pack&&nutrients.every(([id])=>(saved.nutrients?.[id]??null)===food.nutrients[id]);
+async function saveLibraryFood(api,food,editId){
+  let saved=null, duplicate=false;
+  await changeFood(api,lib=>{
+    duplicate=lib.foods.some(item=>item.id!==food.id&&
+      (sameBarcode(item.barcode,food.barcode)||food.qr&&item.qr===food.qr));
+    if(duplicate)return;
+    if(editId){
+      const index=lib.foods.findIndex(item=>item.id===editId);
+      if(index<0)return;
+      lib.foods[index]=food;
+    }else lib.foods.push(food);
+    saved=food;
+  });
+  return {saved,duplicate};
 }
-function storeLibraryFood(lib,food,{editId,reuse=false,reuseCode=false}={}){
-  const exact=reuse&&lib.foods.find(item=>sameImportedFood(item,food));
-  if(exact)return {saved:exact};
-  const withCode=lib.foods.find(item=>item.id!==food.id&&
-    (sameBarcode(item.barcode,food.barcode)||food.qr&&item.qr===food.qr));
-  if(withCode)return reuseCode?{saved:withCode}:{duplicate:true};
-  if(editId){
-    const index=lib.foods.findIndex(item=>item.id===editId);
-    if(index<0)return {};
-    lib.foods[index]=food;
-  }else lib.foods.push(food);
-  return {saved:food};
-}
-async function saveLibraryFood(api,food,options){
-  let result;
-  await changeFood(api,lib=>{result=storeLibraryFood(lib,food,options);});
-  return result;
-}
-async function openFoodBatch(api,items,key,fallback,open){
+function openFoodBatch(api,items,key,fallback){
   const times=items.map(({meal})=>importedMealTime(meal,''));
   const defaultTime=new Set(times.filter(Boolean)).size>1?'':fallback;
-  const rows=items.map(({food},index)=>({food:{...food,id:uid()},id:uid(),time:times[index]||defaultTime}));
-  await changeFood(api,lib=>{
-    for(const row of rows)row.source=storeLibraryFood(lib,row.food,{reuse:true,reuseCode:true}).saved.id;
-  });
-  if(!open())return;
-  api.render();api.open('Registrar alimentos',foodBatchForm(rows,key));
+  const rows=items.map((item,index)=>({...item,id:uid(),time:times[index]||defaultTime}));
+  api.open('Registrar alimentos',foodBatchForm(rows,key));
   foodBatches.set(document.getElementById('food-batch'),rows);
 }
 const duplicateFoodMessage='Ya hay un alimento con ese código. Búscalo en tu biblioteca.';
 function makeDay(db,k){return db.days[k]??=(emptyDay());}
-function portionEntry(food,fields,id=uid(),source=food.id){
-  return {...fields,id,source,serving:food.serving,measureUnit:food.measureUnit,measureAmount:food.measureAmount,
+function portionEntry(food,fields,id=uid()){
+  return {...fields,id,source:food.id,serving:food.serving,measureUnit:food.measureUnit,measureAmount:food.measureAmount,
     referenceGrams:gramsPerServing(food),nutrients:{...food.nutrients},...(food.pack?{pack:food.pack}:{}),
     ...(food.labelInfo?{labelInfo:structuredClone(food.labelInfo)}:{}),...(food.estimated?{estimated:true}:{})};
 }
@@ -611,15 +600,21 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
     case 'food-new':{
       const form=openFoodEditor(api), time=mealTime(api.ui.mealTime)||defaultMeal(key);
       setupFoodImport(form,async(items,open)=>{
-        if(items.length>1){await openFoodBatch(api,items,key,time,open);return;}
-        const {food:draft,meal}=items[0];
-        const food={...draft,id:uid()};
-        const {saved,duplicate}=await saveLibraryFood(api,food,{reuse:true});
-        if(duplicate)return duplicateFoodMessage;
+        let batch;
+        await changeFood(api,lib=>{
+          batch=planFoodImport(items,lib.foods);
+          if(!batch.error)lib.foods=batch.foods;
+        });
+        if(batch.error)return batch.error;
         if(!open())return;
-        const notice=saved.id===food.id?'Guardado en tu biblioteca.':'Este alimento ya estaba en tu biblioteca.';
-        api.render();api.open(saved.name,`<p class="form-help food-import-saved" role="status">${notice}</p>`+portion(saved,'foods',importedMealTime(meal,time)));
-      });
+        api.render();
+        if(batch.rows.length>1){openFoodBatch(api,batch.rows,key,time);return;}
+        const {food,quantity,meal,reused}=batch.rows[0];
+        const notice=reused?'Este alimento ya estaba en tu biblioteca.':'Guardado en tu biblioteca.';
+        api.open(food.name,`<p class="form-help food-import-saved" role="status">${notice}</p>`+
+          portion(food,'foods',importedMealTime(meal,time),null,null,quantity));
+        importedPortions.set(document.getElementById('food-portion'),food);
+      },()=>library(api.state).foods);
       return;
     }
     case 'food-batch-log':{
@@ -629,10 +624,9 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
       if(times.length!==rows.length||times.some(time=>!time)){
         api.toast('Elige la comida de cada alimento.');return;
       }
-      const entries=rows.map(({food,id,source},index)=>portionEntry(food,{
-        name:food.name,mealTime:times[index],qty:1,amount:food.measureAmount,amountUnit:food.measureUnit,
-        grams:food.measureUnit==='grams'?food.measureAmount:null
-      },id,source));
+      const entries=rows.map(({food,id,quantity},index)=>portionEntry(food,{
+        ...quantity,name:food.name,mealTime:times[index]
+      },id));
       await changeFood(api,lib=>{
         const day=makeDay(lib,key), known=new Set(day.entries.map(entry=>entry.id));
         day.entries.push(...entries.filter(entry=>!known.has(entry.id)));
@@ -674,7 +668,7 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
       const food={...old,...basis,serving:label.serving||basis.serving,id:editId||uid(),name,barcode,qr,pack,nutrients:values};
       if(Object.keys(dailyValues).length||Object.keys(declared).length||approximatePack)food.labelInfo=label.labelInfo;
       else delete food.labelInfo;
-      const {saved,duplicate}=await saveLibraryFood(api,food,{editId});
+      const {saved,duplicate}=await saveLibraryFood(api,food,editId);
       if(duplicate){api.toast(duplicateFoodMessage);return;}
       if(!saved){api.toast('Este alimento ya no está guardado.');return;}
       api.render();api.open(name,portion(saved,'foods',api.ui.mealTime,null,recentFoods(api.state,key).get(saved.id)));return;
@@ -682,7 +676,7 @@ export async function foodAction(act,button,api,key=api.ui.foodDay||dayKey(new D
     case 'food-log':{
       const form=document.getElementById('food-portion'),data=readForm('food-portion');if(!data)return;
       const id=form.dataset.id, group=form.dataset.kind,editing=form.dataset.edit==='1',time=mealTime(data.get('mealTime'));
-      const source=editing?diary(api.state,key).entries.find(e=>e.id===id):db[group].find(f=>f.id===id);
+      const source=editing?diary(api.state,key).entries.find(e=>e.id===id):importedPortions.get(form)??db[group].find(f=>f.id===id);
       if(!source)return;
       const quantity=readPortion(data,source),name=editing?String(data.get('entryName')||'').trim():source.name;
       if(!time||!quantity||!name){api.toast('Revisa la comida, el nombre y la cantidad.');return;}
