@@ -52,13 +52,12 @@ export function rowMeta(row,lists,today,{showDate=true,showList=true}={}) {
   const list=lists.find(list=>list.id===task.listId);
   const dateLabel=date&&showDate?todoDayLabel(date,today):'';
   const clock=[task.time,task.endTime].filter(Boolean).join('–');
-  const steps=task.steps?.length?`${task.steps.filter(step=>progress.checked?.[step.id]).length}/${task.steps.length}`:'';
   const badge=(icon,text,cls='',label='')=>`<span class="${cls}"${label?` aria-label="${esc(label)}"`:''}>${icon?ic(icon,13):''}${esc(text)}</span>`;
   return [dateLabel||clock?badge(dateLabel?'calendar':'timer',[dateLabel,clock].filter(Boolean).join(' · '),date&&row.status!=='done'&&date<today?'todo-late':''):'',
     list&&showList?`<span class="todo-meta-list" style="--list-color:${listColor(list)}">${esc(list.name)}</span>`:'',
     task.source==='habit'?badge('habits','Hábitos'):'',task.person?badge('person',task.person):'',
     date&&task.repeat&&task.repeat!=='none'?badge('repeat','','','Recurrente'):'',date&&task.time&&Number.isFinite(task.reminder)?badge('bell','','','Con aviso'):'',
-    steps?badge('tasks',steps,'',steps+' subtareas'):'',task.attachments?.length||task.link?badge('clip','','','Con adjunto'):''].join('');
+    task.attachments?.length||task.link?badge('clip','','','Con adjunto'):''].join('');
 }
 
 export function taskRow(row,lists,today,options) {
@@ -70,10 +69,13 @@ export function taskRow(row,lists,today,options) {
   const edit=task.source==='habit'?`data-act="habit-detail" data-id="${esc(task.id)}" data-day="${esc(row.progress.completedOn??(row.due>today?row.due:today))}"`:
     `data-act="todo-edit" ${attrs}`;
   return `<article class="todo-row ${done?'is-done':''} ${status==='doing'?'is-doing':''}" data-task-id="${esc(task.id)}">
-    <button type="button" class="todo-check" data-act="todo-status" data-value="${done?'todo':'done'}" ${attrs} aria-label="${label}" aria-pressed="${done}" ${cannotComplete?'disabled':''}><span>${done?ic('check',15):status==='doing'?'<i></i>':''}</span></button>
+    <label class="todo-check touch-toggle"><input type="checkbox" switch data-act="todo-status" data-value="${done?'todo':'done'}" ${attrs} aria-label="${label}" ${done?'checked':''} ${cannotComplete?'disabled':''}><span aria-hidden="true">${done?ic('check',15):status==='doing'?'<i></i>':''}</span></label>
     <button type="button" class="todo-task-title" ${edit}>
       <strong>${task.starred?ic('star',14):''}<span>${title}</span></strong>${meta?`<small class="todo-meta">${meta}</small>`:''}</button>
     ${task.source==='habit'?'':`<button type="button" class="todo-flag p${priority}" data-act="todo-priority" ${attrs} aria-label="Prioridad de ${title}. ${esc(priorities[priority])}" title="${esc(priorities[priority])}">${ic('flag',17)}${priority?`<span aria-hidden="true">P${priority}</span>`:''}</button>`}
+    ${task.steps?.length?`<details class="todo-row-steps"><summary>${ic('down',14)} Subtareas <span class="todo-step-count">${task.steps.filter(step=>row.progress.checked?.[step.id]).length}/${task.steps.length}</span></summary><ul>${task.steps.map(step=>
+      `<li><label class="todo-inline-step touch-toggle"><input type="checkbox" switch data-act="todo-inline-step" ${attrs} data-step="${esc(step.id)}" ${row.progress.checked?.[step.id]?'checked':''}><span class="todo-step-dot" aria-hidden="true">${ic('check',13)}</span><span>${esc(step.title)}</span></label></li>`
+    ).join('')}</ul></details>`:''}
   </article>`;
 }
 
@@ -133,7 +135,9 @@ function listCards(ctx,open,restricted) {
   for(const {section,lists} of listGroups(db,ctx.lists)){
     if(ctx.list&&!lists.length)continue;
     if(ctx.section&&section?.id!==ctx.section.id)continue;
-    const cards=lists.map(card).join('');
+    const filled=lists.filter(list=>byList.get(list.id)?.length);
+    const quiet=lists.filter(list=>!byList.get(list.id)?.length).map(card).filter(Boolean);
+    const cards=section?lists.map(card).join(''):filled.map(card).join('')+(quiet.length?`<details class="todo-empty-lists"><summary>Listas sin pendientes · ${quiet.length}</summary>${quiet.join('')}</details>`:'');
     if(!cards&&(!section||restricted||ctx.list))continue;
     contents+=section&&!ctx.list?`<section class="todo-section" data-todo-section="${esc(section.id)}">
       ${ctx.section?'':`<h2><button type="button" data-act="todo-section-filter" data-value="${esc(section.id)}">${ic('folder',17)} ${esc(section.name)}</button></h2>`}
@@ -205,6 +209,10 @@ const option=(key,label,value)=>`<option value="${esc(key)}" ${String(key)===Str
 export const select=(name,label,choices,value)=>`<label class="field-label">${label}<select name="${name}">${Object.entries(choices).map(([key,label])=>option(key,label,value)).join('')}</select></label>`;
 export const submit=(action,label)=>`<button type="submit" class="button primary wide" data-act="${action}">${ic('check',17)}<span>${label}</span></button>`;
 const disclosure=(label,icon,body,open=false)=>`<details class="todo-editor-part" ${open?'open':''}><summary>${ic(icon,18)}<span>${label}</span>${ic('down',15)}</summary>${body}</details>`;
+export function editorStep(step,checked=false,draft=false,haptic=true) {
+  return `<div class="todo-editor-step"${draft?' data-draft':''}><label class="todo-editor-mark"><input name="checkedStep" type="checkbox" ${haptic?'switch':''} value="${esc(step.id)}" ${checked?'checked':''} aria-label="Completar ${esc(step.title)}"><span class="todo-step-dot" aria-hidden="true">${ic('check',13)}</span></label>
+    <input name="step-${esc(step.id)}" value="${esc(step.title)}" maxlength="120" aria-label="Editar subtarea ${esc(step.title)}">${ib('todo-step-remove','close','Quitar '+step.title)}</div>`;
+}
 
 export function todoEditor(task,row,db,{list}={}) {
   const id=task?.id??'', t=task??{}, attrs=row?rowAttrs(row):'';
@@ -220,9 +228,8 @@ export function todoEditor(task,row,db,{list}={}) {
   const organize=`<div class="todo-fields">${listField}${priorityField}${field('person','Persona','maxlength="60" placeholder="Nombre"',t.person)}
     ${field('tags','Etiquetas','maxlength="200" placeholder="Separadas por comas"',t.tags?.join(', '))}</div>
     <label class="todo-choice"><input type="checkbox" name="starred" ${t.starred?'checked':''}>${ic('star',16)} Destacar tarea</label>`;
-  const stepList=steps.map(step=>`<div class="todo-editor-step"><input name="checkedStep" type="checkbox" value="${esc(step.id)}" ${row?.progress.checked?.[step.id]?'checked':''} aria-label="Completar ${esc(step.title)}">
-    <input name="step-${esc(step.id)}" value="${esc(step.title)}" maxlength="120" aria-label="Editar subtarea ${esc(step.title)}">${ib('todo-step-remove','close','Quitar '+step.title)}</div>`).join('');
-  const stepEditor=`<div class="todo-editor-steps">${stepList}</div><label class="field-label">${steps.length?'Añadir subtareas':'Subtareas'}<textarea name="newSteps" rows="2" maxlength="2400" placeholder="Una por línea"></textarea></label>`;
+  const stepList=steps.map(step=>editorStep(step,row?.progress.checked?.[step.id])).join('');
+  const stepEditor=`<div class="todo-editor-steps">${stepList}</div><div class="todo-step-add"><textarea aria-label="Nueva subtarea" name="newSteps" rows="1" maxlength="2400" placeholder="Nueva subtarea"></textarea>${btn('todo-step-add','Añadir','plus','button small')}</div>`;
   const attachmentEditor=`${attachments.map(file=>`<div class="todo-attachment"><img data-photo="${esc(file.id)}" alt="${esc(file.name)}">
     <label class="todo-choice"><input type="checkbox" name="removePhoto" value="${esc(file.id)}">Quitar imagen</label></div>`).join('')}
     <label class="field-label">Añadir imágenes<input name="photos" type="file" accept="image/*" multiple></label>
@@ -232,6 +239,7 @@ export function todoEditor(task,row,db,{list}={}) {
   return `<form id="todo-editor" class="todo-form" data-id="${esc(id)}" data-occurrence="${esc(row?.key??'once')}">
     <label class="field-label">Tarea<textarea class="todo-task-name" name="title" rows="3" maxlength="160" required placeholder="¿Qué tienes por hacer?">${esc(t.title)}</textarea></label>
     ${!task?`<div class="todo-title-preview" hidden></div>${btn('todo-capture','Captura rápida','mic','button small todo-capture-link')}`:''}
+    ${disclosure(`<span class="todo-step-caption">Subtareas · ${steps.filter(step=>row?.progress.checked?.[step.id]).length}/${steps.length}</span>`,'tasks',stepEditor,true)}
     ${disclosure('Fecha y hora','calendar',dateEditor,!!t.due||!!t.time)}
     ${task?select('status','Estado',statuses,status):''}
     <label class="field-label">Nota<textarea name="notes" rows="2" maxlength="2000" placeholder="Detalles de la tarea">${esc(t.notes)}</textarea></label>
@@ -239,7 +247,6 @@ export function todoEditor(task,row,db,{list}={}) {
     ${disclosure('Repetición y aviso','bell',`<div class="todo-fields">${select('repeat','Repetir',repeatLabels,repeat)}${select('reminder','Avisar',reminderLabels,t.reminder)}</div>
       ${scheduleField('endTime','Hora de fin','time',t.endTime)}<p class="form-help">Añade una fecha para activar la repetición y una hora para recibir avisos.</p>
       ${btn('todo-enable-avisos','Activar avisos en Tanda','bell','button small')}`,repeat!=='none'||t.reminder!=null||!!t.endTime)}
-    ${disclosure(`<span class="todo-step-caption">${steps.length?`Subtareas · ${steps.filter(step=>row?.progress.checked?.[step.id]).length}/${steps.length}`:'Subtareas'}</span>`,'tasks',stepEditor,steps.length>0)}
     ${disclosure('Adjuntos','clip',attachmentEditor,attachments.length>0)}
     ${submit('todo-save','Guardar tarea')}
     ${task?`<div class="todo-editor-actions">

@@ -299,3 +299,20 @@ test('la sincronización conserva cambios independientes en listas, recurrencias
   const restored=await importBackup(exportBackup({snapshot,chunks:local.chunks}));
   assert.deepEqual(restored.journal,snapshot.journal);
 });
+
+test('las subtareas se despliegan en la bandeja y se añaden al principio del editor',()=>{
+  const state=initialState(),db=editTodos(state);
+  addTodo(db,{title:'Preparar reunión',steps:[{id:'a',title:'Leer <agenda>'}]},'reunion');
+  const task=db.tasks[0];
+  setTodoStep(task,'once','a',true);
+  const page=todoPage(state,{}),editor=todoEditor(task,todoRow(task),db);
+  assert.match(page,/<details class="todo-row-steps">/);
+  assert.match(page,/class="todo-step-count">1\/1/);
+  assert.match(page,/type="checkbox" switch data-act="todo-inline-step"[^>]+data-occurrence="once"[^>]+checked/);
+  assert.match(page,/Leer &lt;agenda&gt;/);
+  assert.match(editor,/name="checkedStep" type="checkbox" switch/);
+  assert.ok(editor.includes('data-act="todo-step-add"')&&editor.indexOf('todo-step-add')<editor.indexOf('Fecha y hora'));
+  setTodoStep(task,'once','a',false);
+  assert.match(todoPage(state,{}),/class="todo-step-count">0\/1/);
+  assert.equal(todoRow(task,'once').status,'todo');
+});

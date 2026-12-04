@@ -5,7 +5,7 @@ import {colors,toggleHabit} from './habits.js';
 import {btn,esc,ic} from './ui.js';
 import {selectCalendarDay} from './week-calendar.js';
 import {addTodo,carryTodoProgress,deleteTodo,deleteTodoList,deleteTodoSection,editTodos,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoGroupsInOrder,todoRow} from './todo-model.js';
-import {rowAttrs,scopes,submit,todoCapturePreview,todoDateFilters,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSectionEditor,todoSelection} from './todo-view.js';
+import {editorStep,rowAttrs,scopes,submit,todoCapturePreview,todoDateFilters,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSectionEditor,todoSelection} from './todo-view.js';
 import {dictateTodos,enableTodoNotifications} from './todo-device.js';
 
 const todoForms = new WeakMap();
@@ -29,6 +29,9 @@ function showEditor(api,task,row,listId) {
   api.open(task?'Editar tarea':'Nueva tarea',todoEditor(task,row,db,{list:listId===undefined?list?.id:listId}));
   const form=document.getElementById('todo-editor');
   todoForms.set(form,{task:task?structuredClone(task):null,row,list:form.elements.listId.value});
+  form.elements.newSteps.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();form.querySelector('[data-act="todo-step-add"]').click();}
+  });
   if(!task)form.elements.title.focus({preventScroll:true});
 }
 
@@ -85,10 +88,17 @@ function openCapture(api,initial,listId) {
   todoInput(input,api.state);
 }
 
+function updateStepCaption(form){
+  const rows=[...form.querySelectorAll('.todo-editor-step:not([hidden])')];
+  form.querySelector('.todo-step-caption').textContent=`Subtareas · ${rows.filter(el=>el.querySelector('[name=checkedStep]').checked).length}/${rows.length}`;
+}
+const stepTitles=value=>value.split('\n').map(title=>title.trim().slice(0,120)).filter(Boolean);
 export async function toggleTodoSubtask(input,api) {
   const form=input.form, {id,occurrence}=form.dataset;
   const baseline=todoForms.get(form), stepId=input.value, checked=input.checked;
-  if(!id||!baseline?.row)return;
+  api.pulse();
+  updateStepCaption(form);
+  if(!id||!baseline?.row||input.closest('[data-draft]'))return;
   await api.change(state=>{
     const task=state.todos?.tasks.find(task=>task.id===id);
     if(task)setTodoStep(task,occurrence,stepId,checked);
@@ -97,11 +107,7 @@ export async function toggleTodoSubtask(input,api) {
   if(!task)return;
   const progress=todoRow(task,occurrence).progress;
   baseline.row={...baseline.row,progress};
-  if(form.isConnected){
-    const count=task.steps.filter(step=>progress.checked?.[step.id]).length;
-    form.querySelector('.todo-step-caption').textContent=`Subtareas · ${count}/${task.steps.length}`;
-  }
-  api.render();api.pulse();
+  api.render();
 }
 
 function editFields(form,original,db,today) {
@@ -157,7 +163,10 @@ async function saveTask(form,api) {
   if(!form.isConnected)return;
   const {fields}=values, key=form.dataset.occurrence, status=textValue(form,'status');
   const changedSteps=new Map((prior?.steps??[]).map(step=>[step.id,textValue(form,'step-'+step.id)]));
-  const newSteps=textValue(form,'newSteps').split('\n').map(title=>title.trim().slice(0,120)).filter(Boolean).map(title=>({id:uid(),title}));
+  const newSteps=[...form.querySelectorAll('.todo-editor-step[data-draft]:not([hidden])')].map(el=>{
+    const id=el.querySelector('[name=checkedStep]').value;
+    return {id,title:textValue(form,'step-'+id)};
+  }).filter(step=>step.title).concat(stepTitles(textValue(form,'newSteps')).map(title=>({id:uid(),title})));
   if([...changedSteps.values()].filter(Boolean).length+newSteps.length>30){api.toast('Puedes guardar hasta 30 subtareas.');return;}
   const checked=checkedIds(form,'checkedStep');
   const id=prior?.id??uid();
@@ -167,7 +176,7 @@ async function saveTask(form,api) {
     if(!prior)addTodo(journal,{...fields,steps:[],attachments:[]},id);
     const task=journal.tasks.find(task=>task.id===id);
     if(!task)return;
-    let occurrence=key;
+    let occurrence=prior?key:carryTodoProgress(task,key,today);
     if(prior){
       const scheduleChanged=scheduleFields.some(field=>(prior[field]??null)!==(fields[field]??null));
       const dateChanged=scheduleChanged&&(task.due!==fields.due||task.repeat!==fields.repeat);
@@ -184,6 +193,7 @@ async function saveTask(form,api) {
     });
     if(steps.length+newSteps.length>30)throw new Error('step_limit');
     task.steps=[...steps,...newSteps];
+    for(const step of newSteps)if(checked.has(step.id))setTodoStep(task,occurrence,step.id,true);
     for(const step of steps){
       if(changedSteps.has(step.id)&&checked.has(step.id)!==!!original.row?.progress.checked?.[step.id])setTodoStep(task,occurrence,step.id,checked.has(step.id));
     }
@@ -359,9 +369,30 @@ export async function todoAction(act,button,api) {
     }
     case 'todo-capture':openCapture(api,button.form?.elements.title?.value,textValue(button.form,'listId')||null);return;
     case 'todo-dictate':dictateTodos(button.form);return;
+    case 'todo-inline-step':{
+      const step=button.dataset.step,wanted=button.checked;
+      try{await edit(current=>setTodoStep(current,occurrence,step,wanted));}
+      catch(error){button.checked=!wanted;throw error;}
+      const current=taskById(api.state,id);
+      if(!current)return;
+      const checked=todoRow(current,occurrence).progress.checked??{};
+      for(const input of document.querySelectorAll('input[data-act="todo-inline-step"]')){
+        if(input.dataset.id!==id||input.dataset.occurrence!==occurrence)continue;
+        input.checked=!!checked[input.dataset.step];
+        input.closest('details').querySelector('.todo-step-count').textContent=current.steps.filter(s=>checked[s.id]).length+'/'+current.steps.length;
+      }
+      return;
+    }
+    case 'todo-step-add':{
+      const form=button.form, input=form.elements.newSteps, titles=stepTitles(input.value);
+      if(form.querySelectorAll('.todo-editor-step:not([hidden])').length+titles.length>30){api.toast('Puedes guardar hasta 30 subtareas.');return;}
+      const list=form.querySelector('.todo-editor-steps');
+      for(const title of titles)list.insertAdjacentHTML('beforeend',editorStep({id:uid(),title},false,true,state.settings.haptics!==false));
+      input.value='';input.focus();updateStepCaption(form);return;
+    }
     case 'todo-step-remove':{
       const row=button.closest('.todo-editor-step');
-      row.querySelector('input[type="text"], input[maxlength]').value='';row.hidden=true;return;
+      row.querySelector('input[maxlength]').value='';row.hidden=true;updateStepCaption(button.form);button.form.elements.newSteps.focus();return;
     }
     case 'todo-capture-save':{
       const input=textValue(button.form,'text'), preview=todoForms.get(button.form);
@@ -389,7 +420,7 @@ export async function todoAction(act,button,api) {
       let changed;
       await api.change(state=>{changed=updateStatus(state,active,value,today);});
       if(!changed){done();return;}
-      if(value==='done'){ui.todoDoneOpen=true;api.pulse('success');}
+      if(value==='done'){ui.todoDoneOpen=true;if(button.type!=='checkbox')api.pulse('success');}
       done(value==='done'?'Tarea completada.':value==='doing'?'Tarea en curso.':'Tarea reabierta.');return;
     }
     case 'todo-bulk':{

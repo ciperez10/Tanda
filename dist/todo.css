@@ -184,3 +184,29 @@
   .todo-summary { padding: 12px; }
   .bottom-nav .nav-item { font-size: .75rem; }
 }
+
+/* La tarea encabeza la fila y sus pasos quedan en un segundo nivel. */
+.todo-summary { background:var(--panel); border-color:var(--line); }
+.todo-filter-active { background:var(--raised); color:var(--text); border-color:var(--muted); }
+.todo-section h2 .ico { color:var(--muted); }
+.todo-row-steps { grid-column:2/-1; min-width:0; margin:-3px 4px 5px 0; }
+.todo-row-steps summary { display:flex; align-items:center; gap:6px; width:fit-content; min-height:40px; color:var(--muted); cursor:pointer; font-size:.8rem; }
+.todo-row-steps summary::-webkit-details-marker { display:none; }
+.todo-row-steps:not([open]) summary>.ico { transform:rotate(-90deg); }
+.todo-step-count { font-variant-numeric:tabular-nums; }
+.todo-row-steps ul { list-style:none; margin:0 0 5px 6px; padding:0 0 0 12px; border-left:1px solid var(--line); }
+.todo-inline-step { display:flex; align-items:center; gap:9px; min-height:44px; font-size:.9rem; }
+.todo-inline-step span:last-child { display:block; overflow-wrap:anywhere; min-width:0; }
+.todo-step-dot { display:inline-grid; flex:none; place-items:center; width:19px; height:19px; border:1.5px solid var(--muted); border-radius:50%; }
+.todo-step-dot svg { visibility:hidden; }
+input:checked + .todo-step-dot { color:var(--bg); background:var(--muted); }
+input:checked + .todo-step-dot svg { visibility:visible; }
+.todo-inline-step input:checked~span:last-child { text-decoration:line-through; color:var(--muted); }
+.todo-step-add { display:flex; gap:6px; align-items:center; }
+.todo-step-add textarea { flex:1; min-width:0; min-height:44px; resize:vertical; }
+.todo-editor-step { grid-template-columns:40px minmax(0,1fr) 44px; }
+.todo-editor-mark { position:relative; min-height:44px; display:grid; place-items:center; }
+.todo-editor-mark input[type="checkbox"] { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:pointer; }
+.todo-editor-mark:focus-within { outline:2px solid var(--blue); }
+.todo-editor-step:has(input:checked) input[maxlength] { color:var(--muted); text-decoration:line-through; }
+.todo-empty-lists>summary{cursor:pointer;color:var(--muted);font-size:.88rem;padding:14px 4px}.todo-empty-lists[open]>.todo-list-card{margin-top:8px}
