@@ -1,3 +1,4 @@
+import {orderedSlots} from './todo-drag.js';
 import {dayKey,uid} from './model.js';
 import {photoBlob} from './db.js';
 import {journalFileIds,sameData} from './backup-merge.js';
@@ -193,6 +194,10 @@ async function saveTask(form,api) {
     });
     if(steps.length+newSteps.length>30)throw new Error('step_limit');
     task.steps=[...steps,...newSteps];
+    if(form.querySelector('.todo-editor-steps')?.dataset.reordered){
+      const ids=[...form.querySelectorAll('.todo-editor-step:not([hidden]) [name=checkedStep]')].map(el=>el.value);
+      task.steps=orderedSlots(task.steps,ids);
+    }
     for(const step of newSteps)if(checked.has(step.id))setTodoStep(task,occurrence,step.id,true);
     for(const step of steps){
       if(changedSteps.has(step.id)&&checked.has(step.id)!==!!original.row?.progress.checked?.[step.id])setTodoStep(task,occurrence,step.id,checked.has(step.id));

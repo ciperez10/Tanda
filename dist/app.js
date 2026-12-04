@@ -11,6 +11,7 @@ import {exerciseRecommendation,pendingFinalReserve,recommendationChanges,recomme
 import {cleanPlan,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
 import {todoAction,todoInput,toggleTodoSubtask} from './todo-actions.js';
+import {installTodoDrag} from './todo-drag.js';
 import {tickTodoReminders} from './todo-device.js';
 import {deleteTodo,todoPreferences} from './todo-model.js';
 import { cardioAction } from './cardio.js';
@@ -567,6 +568,7 @@ async function saveRecordEditor(form){
   }finally{submit.disabled=false;}
 }
 const featureAPI = {get state(){return state;},get route(){return path()[0];},ui,change,render,pulse,close:closeSheet,toast,confirm,open:(title,html)=>openSheet({kind:'custom',title,html})};
+installTodoDrag(featureAPI,saveError);
 function handleFood(act,button) {
   const dayInView=button.closest?.('.comida-page')?.querySelector('.fd-date.selected')?.dataset.day;
   const key=(button.closest?.('#sheet')?modal?.foodDay:dayInView) || ui.foodDay || dayKey(new Date());

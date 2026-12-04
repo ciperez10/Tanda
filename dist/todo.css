@@ -209,4 +209,13 @@ input:checked + .todo-step-dot svg { visibility:visible; }
 .todo-editor-mark input[type="checkbox"] { position:absolute; inset:0; margin:0; width:100%; height:100%; opacity:0; cursor:pointer; }
 .todo-editor-mark:focus-within { outline:2px solid var(--blue); }
 .todo-editor-step:has(input:checked) input[maxlength] { color:var(--muted); text-decoration:line-through; }
+.todo-editor-step {grid-template-columns:40px minmax(0,1fr) 44px 44px}
+.todo-step-grip {min-height:44px;font-size:1.25rem;color:var(--muted);background:transparent;border:0}
+.todo-step-grip,.todo-task-title[data-act="todo-edit"],.todo-inline-step {cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.todo-dragging,.todo-dragging * {cursor:grabbing!important}
+.todo-lifted {outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px;background:var(--panel);opacity:.86}
+.todo-drop-before,.todo-drop-after {position:relative}
+.todo-drop-before::before,.todo-drop-after::after {content:"";position:absolute;inset-inline:4px;height:3px;border-radius:4px;background:var(--accent);z-index:1;pointer-events:none}
+.todo-drop-before::before {top:0}
+.todo-drop-after::after {bottom:0}
 .todo-empty-lists>summary{cursor:pointer;color:var(--muted);font-size:.88rem;padding:14px 4px}.todo-empty-lists[open]>.todo-list-card{margin-top:8px}

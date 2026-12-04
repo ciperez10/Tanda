@@ -70,7 +70,7 @@ export function taskRow(row,lists,today,options) {
     `data-act="todo-edit" ${attrs}`;
   return `<article class="todo-row ${done?'is-done':''} ${status==='doing'?'is-doing':''}" data-task-id="${esc(task.id)}">
     <label class="todo-check touch-toggle"><input type="checkbox" switch data-act="todo-status" data-value="${done?'todo':'done'}" ${attrs} aria-label="${label}" ${done?'checked':''} ${cannotComplete?'disabled':''}><span aria-hidden="true">${done?ic('check',15):status==='doing'?'<i></i>':''}</span></label>
-    <button type="button" class="todo-task-title" ${edit}>
+    <button type="button" class="todo-task-title" ${edit} ${task.source?'':'title="Mantén pulsado para mover" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"'}>
       <strong>${task.starred?ic('star',14):''}<span>${title}</span></strong>${meta?`<small class="todo-meta">${meta}</small>`:''}</button>
     ${task.source==='habit'?'':`<button type="button" class="todo-flag p${priority}" data-act="todo-priority" ${attrs} aria-label="Prioridad de ${title}. ${esc(priorities[priority])}" title="${esc(priorities[priority])}">${ic('flag',17)}${priority?`<span aria-hidden="true">P${priority}</span>`:''}</button>`}
     ${task.steps?.length?`<details class="todo-row-steps"><summary>${ic('down',14)} Subtareas <span class="todo-step-count">${task.steps.filter(step=>row.progress.checked?.[step.id]).length}/${task.steps.length}</span></summary><ul>${task.steps.map(step=>
@@ -211,7 +211,7 @@ export const submit=(action,label)=>`<button type="submit" class="button primary
 const disclosure=(label,icon,body,open=false)=>`<details class="todo-editor-part" ${open?'open':''}><summary>${ic(icon,18)}<span>${label}</span>${ic('down',15)}</summary>${body}</details>`;
 export function editorStep(step,checked=false,draft=false,haptic=true) {
   return `<div class="todo-editor-step"${draft?' data-draft':''}><label class="todo-editor-mark"><input name="checkedStep" type="checkbox" ${haptic?'switch':''} value="${esc(step.id)}" ${checked?'checked':''} aria-label="Completar ${esc(step.title)}"><span class="todo-step-dot" aria-hidden="true">${ic('check',13)}</span></label>
-    <input name="step-${esc(step.id)}" value="${esc(step.title)}" maxlength="120" aria-label="Editar subtarea ${esc(step.title)}">${ib('todo-step-remove','close','Quitar '+step.title)}</div>`;
+    <input name="step-${esc(step.id)}" value="${esc(step.title)}" maxlength="120" aria-label="Editar subtarea ${esc(step.title)}"><button type="button" class="todo-step-grip" aria-label="Mover ${esc(step.title)}" title="Mantén pulsado para mover" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">≡</button>${ib('todo-step-remove','close','Quitar '+step.title)}</div>`;
 }
 
 export function todoEditor(task,row,db,{list}={}) {
