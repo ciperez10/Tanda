@@ -213,11 +213,18 @@ input:checked + .todo-step-dot svg { visibility:visible; }
 .todo-step-grip {min-height:44px;font-size:1.25rem;color:var(--muted);background:transparent;border:0}
 .todo-step-grip,.todo-task-title[data-act="todo-edit"],.todo-inline-step {cursor:grab;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .todo-dragging,.todo-dragging * {cursor:grabbing!important}
-.todo-lifted {outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px;background:var(--panel);opacity:.86}
-.todo-drop-before,.todo-drop-after {position:relative}
-.todo-drop-before::before,.todo-drop-after::after {content:"";position:absolute;inset-inline:4px;height:3px;border-radius:4px;background:var(--accent);z-index:1;pointer-events:none}
-.todo-drop-before::before {top:0}
-.todo-drop-after::after {bottom:0}
+.todo-holding {animation:todo-hold .38s ease-out both}
+@keyframes todo-hold {0%,22%{opacity:1}100%{opacity:.7}}
+.todo-sort-peer {transform:translateY(var(--sort-y,0px));transition:transform 165ms cubic-bezier(.2,.8,.24,1)}
+.todo-sort-slot {position:relative}
+.todo-sort-slot>* {visibility:hidden}
+.todo-sort-slot::before {content:"";position:absolute;inset:3px;border:1px dashed color-mix(in srgb,var(--accent) 64%,transparent);border-radius:13px;background:color-mix(in srgb,var(--accent) 7%,transparent)}
+.todo-float {position:fixed;inset:0 auto auto 0;z-index:1000;pointer-events:none;display:flex;align-items:center;gap:11px;min-height:52px;padding:10px 12px;border-radius:15px;border:1px solid color-mix(in srgb,var(--accent) 52%,var(--control-border));background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 12%,var(--raised)),var(--raised) 64%);box-shadow:0 9px 24px #0006,0 2px 5px #0004;color:var(--text);will-change:transform}
+.todo-float strong {font-size:.97rem;line-height:1.25;flex:1;min-width:0;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.todo-float i {width:11px;height:18px;flex:none;background:radial-gradient(circle,var(--accent) 1.45px,transparent 1.65px) 0 0/5.5px 6px}
+.todo-float small {border-radius:20px;padding:3px 8px;background:var(--accent-surface);color:var(--accent);font-weight:700;font-size:.75rem;font-variant-numeric:tabular-nums;white-space:nowrap}
+.todo-float.outside {border-color:var(--control-border);opacity:.8}
+@media(prefers-reduced-motion:reduce){.todo-sort-peer{transition:none}.todo-holding{animation:none}}
 .todo-empty-lists>summary{cursor:pointer;color:var(--muted);font-size:.88rem;padding:14px 4px}.todo-empty-lists[open]>.todo-list-card{margin-top:8px}
 
 /* Compact task sheet. Only the fields scroll when the available height is short. */
