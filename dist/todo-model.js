@@ -11,8 +11,8 @@ export const repeatLabels = {none:'Una vez',daily:'Cada día',weekdays:'De lunes
 export const statuses = {todo:'Por hacer',doing:'En curso',done:'Hecha'};
 export const preferences = {
   format:{list:'Lista',board:'Panel',calendar:'Calendario'},
-  sort:{smart:'Inteligente',date:'Fecha',priority:'Prioridad',name:'Nombre',manual:'Manual'},
-  group:{list:'Listas y secciones',priority:'Prioridad',status:'Estado',none:'Sin agrupar'}
+  sort:{smart:'Inteligente',date:'Fecha',name:'Nombre',manual:'Manual'},
+  group:{list:'Listas y secciones',status:'Estado',none:'Sin agrupar'}
 };
 const defaults = {format:'list',sort:'smart',group:'list',completed:true};
 export const priorities = ['Sin prioridad','P1 · Alta','P2 · Media','P3 · Baja'];
@@ -169,7 +169,7 @@ export function matchesTodo(task,query,lists,sections=[]) {
   if(!query)return true;
   const list=lists.find(list=>list.id===task.listId);
   const section=sections.find(section=>section.id===list?.sectionId);
-  const content=searchText([task.title,task.notes,list?.name,section?.name,task.person,...(task.tags??[]),...(task.steps??[]).map(step=>step.title)].join(' '));
+  const content=searchText([task.title,task.place,task.notes,list?.name,section?.name,task.person,...(task.tags??[]),...(task.steps??[]).map(step=>step.title)].join(' '));
   return searchText(query).split(/\s+/).every(word=>content.includes(word));
 }
 
@@ -208,7 +208,7 @@ export function sortTodos(rows,sort) {
   const priority=(a,b)=>(a.task.priority||4)-(b.task.priority||4);
   const name=(a,b)=>a.task.title.localeCompare(b.task.title,'es',{sensitivity:'base',numeric:true});
   const manual=(a,b)=>(a.task.order??0)-(b.task.order??0);
-  const compare={date,priority,name,manual,smart:(a,b)=>Number(!!b.task.starred)-Number(!!a.task.starred)||priority(a,b)};
+  const compare={date,priority,name,manual,smart:(a,b)=>Number(!!b.task.starred)-Number(!!a.task.starred)};
   return [...rows].sort((a,b)=>compare[sort](a,b)||manual(a,b)||name(a,b));
 }
 
@@ -318,7 +318,7 @@ export function todoCalendarFile(task,today=dayKey(new Date()),now=new Date()) {
     `DTSTAMP:${stamp}`,task.time?`DTSTART:${date}T${icalTime(task.time)}`:`DTSTART;VALUE=DATE:${date}`,
     task.endTime?`DTEND:${date}T${icalTime(task.endTime)}`:'',rule?'RRULE:'+rule:'','SUMMARY:'+icalText(task.title),
     task.notes?'DESCRIPTION:'+icalText(task.notes):'',
-    ...(task.time&&Number.isFinite(task.reminder)?['BEGIN:VALARM',`TRIGGER:${task.reminder?'-':''}PT${task.reminder}M`,'ACTION:DISPLAY','DESCRIPTION:'+icalText(task.title),'END:VALARM']:[]),
+    task.place?'LOCATION:'+icalText(task.place):'',
     'END:VEVENT','END:VCALENDAR'];
   return lines.filter(Boolean).map(foldCalendarLine).join('\r\n')+'\r\n';
 }

@@ -12,7 +12,6 @@ import {cleanPlan,exerciseDef} from './model.js';
 import { foodAction } from './food.js';
 import {todoAction,todoInput,toggleTodoSubtask} from './todo-actions.js';
 import {installTodoDrag} from './todo-drag.js';
-import {tickTodoReminders} from './todo-device.js';
 import {deleteTodo,todoPreferences} from './todo-model.js';
 import { cardioAction } from './cardio.js';
 import { exerciseAction, filterCatalog } from './exercises.js';
@@ -166,7 +165,6 @@ function tick() {
     if(transfer&&!sheet.open)focusSessionControl();
   }
   document.documentElement.classList.toggle('session-docked',!!dock&&!dock.hidden);
-  tickTodoReminders(state,now);
   const today=dayKey(new Date(now));
   if (today!==lastDay) {
     advanceToday(ui,lastDay,today);

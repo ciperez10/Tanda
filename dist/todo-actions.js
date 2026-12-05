@@ -14,7 +14,7 @@ const confirmations = new WeakMap();
 const taskById = (state,id) => todoData(state).tasks.find(task=>task.id===id);
 const textValue = (form,name) => String(form.elements.namedItem(name)?.value??'').trim();
 const checkedIds = (form,name) => new Set(new FormData(form).getAll(name));
-const scheduleFields = ['due','time','endTime','repeat','reminder'];
+const scheduleFields = ['due','time','repeat'];
 
 function showEditor(api,task,row,listId) {
   const {db,list,section,lists}=todoSelection(api.state,api.ui);
@@ -33,7 +33,7 @@ function showEditor(api,task,row,listId) {
   form.elements.newSteps.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();form.querySelector('[data-act="todo-step-add"]').click();}
   });
-  if(!task)form.elements.title.focus({preventScroll:true});
+  // Keep the keyboard closed until a field is tapped.
 }
 
 export function todoInput(node,state) {
@@ -61,20 +61,13 @@ export function todoInput(node,state) {
     if(node.name==='due'){
       const draft=todoForms.get(node.form);
       if(draft)draft.dateEdited=true;
-      node.form.querySelector('[data-act="todo-clear-date"]').hidden=!node.value;
+
     }
     return;
   }
-  if(node.form?.id!=='todo-editor'||node.name!=='title'||node.form.dataset.id)return;
-  const db=todoData(state),today=dayKey(new Date());
-  const draft=todoForms.get(node.form);
-  if(draft)draft.preview={raw:node.value.trim(),today};
-  const parsed=parseTodoText(node.value,{today,lists:db.lists});
-  const preview=node.form.querySelector('.todo-title-preview');
-  const hasDetails=parsed.title&&parsed.title!==node.value.trim()&&(parsed.due||parsed.time||parsed.priority||parsed.person||parsed.listId||parsed.tags.length);
-  if(preview){
-    preview.hidden=!hasDetails;
-    preview.innerHTML=hasDetails?todoCapturePreview([parsed],db,today):'';
+  if(node.name==='photos'&&node.form?.id==='todo-editor'){
+    const n=node.files.length;
+    node.form.querySelector('.todo-file-count').textContent=n?(n===1?'1 imagen seleccionada':n+' imágenes seleccionadas'):'';
   }
 }
 
@@ -111,31 +104,14 @@ export async function toggleTodoSubtask(input,api) {
   api.render();
 }
 
-function editFields(form,original,db,today) {
-  const raw=textValue(form,'title');
-  const referenceDay=original.preview?.raw===raw?original.preview.today:today;
-  const parsed=original.task?null:parseTodoText(raw,{today:referenceDay,lists:db.lists});
-  const dateInput=textValue(form,'due');
-  const due=(dateInput||!original.dateEdited&&parsed?.due)||null;
-  const time=textValue(form,'time')||parsed?.time||null;
-  const endTime=textValue(form,'endTime')||parsed?.endTime||null;
-  const repeat=textValue(form,'repeat')==='none'&&parsed?.repeat?parsed.repeat:textValue(form,'repeat');
-  const reminderInput=textValue(form,'reminder');
-  const reminder=reminderInput===''?null:Number(reminderInput);
-  if(due&&!taskDate(due)||time&&!taskTime(time)||!Object.hasOwn(repeatLabels,repeat))return {error:'Revisa la fecha y la hora.'};
-  if(endTime&&(!time||!taskTime(endTime)||endTime<=time))return {error:'La hora de fin debe ir después de la hora de inicio.'};
-  if(reminder!==null&&!Object.hasOwn(reminderLabels,reminder))return {error:'Revisa el aviso de la tarea.'};
-  const linkValue=textValue(form,'link'), link=safeTaskLink(linkValue);
-  if(linkValue&&!link)return {error:'Usa un enlace que empiece con https:// o http://.'};
-  const title=parsed?.title||raw;
+export function editFields(form) {
+  const title=textValue(form,'title'), due=textValue(form,'due')||null, time=textValue(form,'time')||null;
+  const repeat=textValue(form,'repeat');
   if(!title)return {error:'Escribe el título de la tarea.'};
-  const listValue=textValue(form,'listId');
-  const listId=(parsed?.listId&&listValue===original.list?parsed.listId:listValue)||null;
-  const tags=textValue(form,'tags').split(',').map(value=>value.trim().replace(/^#/, '').slice(0,32)).filter(Boolean);
-  const priority=Number(textValue(form,'priority'))||parsed?.priority||0;
-  return {fields:{title,notes:textValue(form,'notes'),due,time,endTime,repeat,reminder,listId,priority,
-    person:textValue(form,'person')||parsed?.person||'',starred:form.elements.starred.checked,
-    tags:[...new Set([...tags,...(parsed?.tags??[])])].slice(0,12),link}};
+  if(due&&!taskDate(due)||time&&!taskTime(time)||!Object.hasOwn(repeatLabels,repeat))return {error:'Revisa la fecha y la hora.'};
+  if(!due&&repeat!=='none')return {error:'Elige la fecha en la que empieza la repetición.'};
+  return {fields:{title,due,time,repeat,place:textValue(form,'place'),listId:textValue(form,'listId')||null,starred:form.elements.starred.checked}};
+
 }
 
 async function getAttachments(form,existing) {
@@ -156,8 +132,8 @@ async function getAttachments(form,existing) {
 async function saveTask(form,api) {
   const original=todoForms.get(form);
   if(!original||!form.reportValidity())return;
-  const today=dayKey(new Date()), db=todoData(api.state), {task:prior}=original;
-  const values=editFields(form,original,db,today);
+  const today=dayKey(new Date()), {task:prior}=original;
+  const values=editFields(form);
   if(values.error){api.toast(values.error);return;}
   const files=await getAttachments(form,prior?.attachments??[]);
   if(files.error){api.toast(files.error);return;}
@@ -359,8 +335,6 @@ export async function todoAction(act,button,api) {
       const form=button.form;
       const opts=Object.fromEntries(Object.entries(preferences).map(([key,choices])=>[key,Object.hasOwn(choices,textValue(form,key))?textValue(form,key):Object.keys(choices)[0]]));
       await save(store=>{store.prefs={...opts,completed:form.elements.completed.checked};});
-      const p=textValue(form,'filterPriority');
-      ui.todoPriority=p===''?null:Number(p);ui.todoPerson=textValue(form,'filterPerson');ui.todoTag=textValue(form,'filterTag');
       done();return;
     }
     case 'todo-search':
@@ -397,7 +371,7 @@ export async function todoAction(act,button,api) {
     }
     case 'todo-step-remove':{
       const row=button.closest('.todo-editor-step');
-      row.querySelector('input[maxlength]').value='';row.hidden=true;updateStepCaption(button.form);button.form.elements.newSteps.focus();return;
+      row.querySelector('[maxlength]').value='';row.hidden=true;updateStepCaption(button.form);button.form.elements.newSteps.focus();return;
     }
     case 'todo-capture-save':{
       const input=textValue(button.form,'text'), preview=todoForms.get(button.form);

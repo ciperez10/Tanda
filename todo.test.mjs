@@ -252,13 +252,13 @@ test('el orden manual respeta el filtro y conserva las tareas de Hábitos',()=>{
   assert.ok(rowsForTodos(db.tasks,{scope:'inbox',day:today,today}).every(row=>row.task.id!=='b'));
 });
 
-test('el calendario exporta recordatorios recurrentes y conserva la hora local',()=>{
+test('el calendario exporta tareas recurrentes sin avisos y conserva la hora local',()=>{
   const task={id:'payment',title:'Pagar, revisar; confirmar',notes:'Línea 1\nLínea 2',due:'2026-01-31',repeat:'monthly',time:'12:30',endTime:'13:00',reminder:15};
   const file=todoCalendarFile(task,'2026-02-28',new Date('2026-02-28T12:00:00Z'));
   assert.match(file,/DTSTART:20260228T123000\r\nDTEND:20260228T130000/);
   assert.match(file,/RRULE:FREQ=MONTHLY;BYMONTHDAY=28,29,30,31;BYSETPOS=-1/);
   assert.match(file,/SUMMARY:Pagar\\, revisar\\; confirmar/);
-  assert.match(file,/TRIGGER:-PT15M/);
+  assert.doesNotMatch(file,/VALARM|TRIGGER/);
   assert.match(file,/DESCRIPTION:Línea 1\\nLínea 2/);
   const state=initialState();editTodos(state).tasks.push({...task,log:{}});
   assert.equal(dueTodoReminders(state,new Date('2026-02-28T12:10:00')).length,0);
@@ -315,4 +315,17 @@ test('las subtareas se despliegan en la bandeja y se añaden al principio del ed
   setTodoStep(task,'once','a',false);
   assert.match(todoPage(state,{}),/class="todo-step-count">0\/1/);
   assert.equal(todoRow(task,'once').status,'todo');
+});
+
+test('crear y editar comparten los campos simples y el lugar se busca y exporta',()=>{
+  const state=initialState(), db=editTodos(state);
+  addTodo(db,{title:'Reunión',place:'Salón <Norte>',due:today,link:'https://ejemplo.org',priority:1,person:'Luis',attachments:[]},'place');
+  const task=db.tasks[0];
+  for(const editor of [todoEditor(null,null,db),todoEditor(task,todoRow(task),db)]){
+    for(const name of ['title','newSteps','due','time','repeat','place','photos'])assert.ok(editor.includes('name="'+name+'"'));
+    assert.doesNotMatch(editor,/name="(?:priority|tags|person|reminder|endTime|link|notes)"/);
+  }
+  assert.ok(matchesTodo(task,'salon',db.lists));
+  assert.match(todoCalendarFile(task,today),/LOCATION:Salón <Norte>/);
+  assert.doesNotMatch(todoPage(state,{}),/data-act="todo-priority"|Luis|ejemplo\.org/);
 });

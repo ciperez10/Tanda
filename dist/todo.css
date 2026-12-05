@@ -219,3 +219,45 @@ input:checked + .todo-step-dot svg { visibility:visible; }
 .todo-drop-before::before {top:0}
 .todo-drop-after::after {bottom:0}
 .todo-empty-lists>summary{cursor:pointer;color:var(--muted);font-size:.88rem;padding:14px 4px}.todo-empty-lists[open]>.todo-list-card{margin-top:8px}
+
+/* Compact task sheet. Only the fields scroll when the available height is short. */
+dialog[open]:has(.todo-simple){display:flex;flex-direction:column;overflow:hidden;max-height:min(92dvh,calc(var(--app-height) - 8px));padding-bottom:max(10px,var(--app-inset-bottom))}
+dialog:has(.todo-simple) .sheet-head{flex:none;min-height:54px;margin-bottom:0}
+.todo-simple{display:flex;flex-direction:column;min-height:0;gap:0}
+.todo-form-body{display:grid;align-content:start;gap:12px;overflow:auto;overscroll-behavior:contain;min-height:0;padding:14px 2px 12px}
+.todo-form-body .field-label{gap:4px}
+.todo-form-body .todo-task-name{resize:none;min-height:44px;max-height:96px}
+.todo-simple :is(input,select,textarea){font-size:16px}
+.todo-simple .todo-schedule-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.todo-simple .todo-native-picker input{max-width:100%;padding-inline:8px}
+.todo-save-bar{position:relative;display:flex;align-items:center;gap:10px;flex:none;padding:9px 2px 0;border-top:1px solid var(--line);background:var(--sheet)}
+.todo-save-bar .primary{flex:1;width:auto;margin:0}
+.todo-extra>summary,.todo-file-pick{min-height:44px;display:flex;align-items:center;justify-content:center;gap:7px;cursor:pointer}
+.todo-extra>summary{width:44px;border:1px solid var(--line);border-radius:12px;list-style:none}
+.todo-extra>summary::-webkit-details-marker{display:none}
+.todo-extra[open]>div{position:absolute;z-index:4;bottom:100%;left:0;width:min(265px,100%);background:var(--sheet);border:1px solid var(--control-border);padding:12px;border-radius:14px;box-shadow:0 4px 24px #0007;display:grid;gap:8px;max-height:min(52dvh,320px);overflow:auto}
+.todo-simple .todo-extra .field-label{margin:0}
+.todo-file-pick{position:relative;color:var(--accent);font-weight:600;border:1px dashed var(--control-border);border-radius:10px}
+.todo-file-pick input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.todo-file-pick:focus-within{outline:2px solid var(--accent)}
+.todo-file-count:not(:empty){display:block;padding-top:6px}
+.todo-photo-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(90px,100%),1fr));gap:6px}
+.todo-photo-list .todo-attachment{display:flex;flex-direction:column;align-items:start;gap:4px}
+.todo-row>.todo-task-title{grid-column:2/-1}
+.todo-simple .todo-editor-step{grid-template-columns:34px minmax(0,1fr) 38px 40px}
+@media(max-height:690px){.todo-form-body{gap:8px;padding-block:8px}.todo-form-body .field-label{gap:3px}}
+
+@media(max-height:690px){
+  dialog[open]:has(.todo-simple){max-height:min(98dvh,calc(var(--app-height) - 4px))}
+  .todo-form-body>.field-label:has(>select),.todo-form-body>.field-label:has(>input[name=place]){
+    display:grid;grid-template-columns:64px minmax(0,1fr);align-items:center;column-gap:8px}
+}
+.todo-simple textarea.todo-task-name{resize:none}
+
+.todo-form-body{grid-template-columns:minmax(0,1fr)}
+.todo-simple :is(.todo-editor-part,.todo-editor-steps,.todo-editor-step,.todo-step-add,.todo-file-pick){min-width:0}
+.todo-simple .todo-editor-step{grid-template-columns:32px minmax(0,1fr) 36px 44px}
+.todo-simple .todo-editor-step textarea{width:100%;min-width:0;field-sizing:content;min-height:44px;padding:10px 5px;line-height:1.3;resize:none;overflow-wrap:anywhere}
+.todo-simple .todo-editor-step:has(input:checked) textarea{text-decoration:line-through;color:var(--muted)}
+.todo-simple .todo-step-grip{padding-inline:0}
+.todo-file-pick input{max-width:100%}
