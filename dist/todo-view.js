@@ -108,6 +108,8 @@ function groupRows(rows,ctx) {
 }
 
 const taskRowsPanel=(rows,ctx)=>rows.length?`<div class="todo-rows">${rows.map(row=>taskRow(row,ctx.db.lists,ctx.dates.today,{showList:false})).join('')}</div>`:'';
+// Zonas donde se puede soltar una tarea arrastrada para cambiarla de sección.
+const dropZone=(listKey,section)=>`data-drop-zone data-drop-list="${esc(listKey??'')}" data-drop-section="${esc(section?.id??'')}" data-drop-name="${esc(section?.name??'Sin sección')}"`;
 const newTaskAttrs=(listKey,sectionId)=>(listKey?`data-list="${esc(listKey)}"`:'data-inbox="true"')+(sectionId?` data-section="${esc(sectionId)}"`:'');
 
 // Secciones de tareas al estilo Todoist: cabecera plegable con su menú ⋯ y sus tareas debajo.
@@ -115,7 +117,7 @@ function taskSectionBlock(section,rows,ctx,listKey,full) {
   const collapsed=!!section.collapsed, name=esc(section.name);
   const body=collapsed?'':rows.length?taskRowsPanel(rows,ctx):
     full?`<button type="button" class="todo-tsec-add" data-act="todo-new" ${newTaskAttrs(listKey,section.id)}>${ic('plus',16)}<span>Añadir tarea</span></button>`:'';
-  return `<section class="todo-tsec ${full?'panel':'is-compact'} ${collapsed?'is-collapsed':''}" data-task-section="${esc(section.id)}">
+  return `<section class="todo-tsec ${full?'panel':'is-compact'} ${collapsed?'is-collapsed':''}" data-task-section="${esc(section.id)}" ${dropZone(listKey,section)}>
     <header><button type="button" class="todo-tsec-title" data-act="todo-tsec-fold" data-id="${esc(section.id)}" aria-expanded="${!collapsed}">
       <span>${name}</span><small aria-label="${rows.length} pendientes">${rows.length}</small>${ic('down',17)}</button>
       ${ib('todo-tsec-menu','dots','Opciones de la sección '+section.name,`data-id="${esc(section.id)}"`)}</header>${body}</section>`;
@@ -130,12 +132,14 @@ export function sectionedRows(ctx,rows,listKey,{full=false,restricted=false}={})
   }
   const sections=taskSectionsFor(db,listKey||null).filter(section=>bySection.has(section.id)||full&&!restricted);
   const blocks=sections.map(section=>taskSectionBlock(section,bySection.get(section.id)??[],ctx,listKey,full)).join('');
-  if(!full)return taskRowsPanel(loose,ctx)+blocks;
+  if(!full)return (loose.length&&blocks?`<div ${dropZone(listKey)}>${taskRowsPanel(loose,ctx)}</div>`:taskRowsPanel(loose,ctx))+blocks;
   const archived=taskSectionsFor(db,listKey||null,{archived:true}).length;
   const tools=restricted?'':`<div class="todo-tsec-tools">${btn('todo-tsec-edit','Añadir sección','plus','button small',`data-list="${esc(listKey)}"`)}
     ${archived?btn('todo-tsec-archived',`Archivadas · ${archived}`,'archive','button small',`data-list="${esc(listKey)}"`):''}</div>`;
   const empty=!loose.length&&!blocks&&!restricted?emptyState('tasks','Sin tareas pendientes','Añade una tarea o crea una sección para ordenarlas.'):'';
-  return (loose.length?`<section class="panel todo-list-card">${taskRowsPanel(loose,ctx)}</section>`:empty)+blocks+tools;
+  const zone=blocks?dropZone(listKey):'';
+  return (loose.length?`<section class="panel todo-list-card" ${zone}>${taskRowsPanel(loose,ctx)}</section>`:
+    blocks?'':empty)+blocks+tools;
 }
 
 function listCards(ctx,open,restricted) {
@@ -170,6 +174,7 @@ function listCards(ctx,open,restricted) {
       ${ctx.section?'':`<h2><button type="button" data-act="todo-section-filter" data-value="${esc(section.id)}">${ic('folder',17)} ${esc(section.name)}</button></h2>`}
       ${cards||'<p class="todo-empty-section">Sin listas</p>'}</section>`:cards;
   }
+  if(!ctx.list&&!ctx.section&&!restricted)contents+=`<div class="todo-tsec-tools">${btn('todo-tsec-edit','Añadir sección','plus','button small','data-choose="true"')}</div>`;
   return contents;
 }
 
@@ -205,18 +210,19 @@ export function todoPage(state,ui) {
     const {open,done}=todosOn(tasks,day), count=open+done;
     return {recorded:count>0,tone:!open&&done?'green':'',label:count?count+' '+plural(count,'tarea','tareas'):''};
   }}):'';
-  const heading=pageHeading('To Do',{actions:ib('todo-search','search','Buscar tareas')+ib('todo-display','sliders','Vista y filtros')});
+  const heading=pageHeading('To Do',{actions:ib('todo-search','search','Buscar tareas')});
   const open=rows.filter(row=>row.status!=='done'), done=rows.filter(row=>row.status==='done'), count=open.length;
   const title=list?.name??section?.name??(inbox?'Bandeja de entrada':'Todas las tareas');
   const filtered=Boolean(ui.todoPerson||ui.todoTag||ui.todoPriority!=null);
-  const summary=`<section class="panel todo-summary"><div class="todo-summary-head"><div><h2>${esc(title)}</h2>
+  const listKey=list?.id??'', loose=(list||inbox)&&taskSectionsFor(db,listKey||null).length?dropZone(listKey):'';
+  const summary=`<section class="panel todo-summary" ${loose}><div class="todo-summary-head"><div><h2>${esc(title)}</h2>
     <p>${count} ${plural(count,'pendiente','pendientes')}${done.length?` <i></i> ${done.length} ${plural(done.length,'hecha','hechas')}`:''}</p></div>
     ${btn('todo-new','Añadir','plus','button primary')}</div></section>`;
   const dateLabel=scope==='all'?'Fecha':scope==='day'?todoDayLabel(dates.key,dates.today):scopes[scope];
   const toolbar=`<div class="todo-toolbar">${btn('todo-lists','Listas','folder','button small'+(list||section||inbox?' todo-filter-active':''))}
     ${btn('todo-date-filter',esc(dateLabel),'calendar','button small'+(scope!=='all'?' todo-filter-active':''),`aria-label="${scope==='all'?'Filtrar por fecha':esc(dateLabel+' · Cambiar filtro de fecha')}"`)}
     ${btn('todo-star-filter','Destacadas','star','button small'+(ui.todoStarred?' todo-filter-active':''),`aria-pressed="${!!ui.todoStarred}"`)}
-    ${filtered?btn('todo-display','Filtros','sliders','button small todo-filter-active'):''}</div>`;
+    <button type="button" class="button small todo-toolbar-icon${filtered?' todo-filter-active':''}" data-act="todo-display" aria-label="Vista y filtros" title="Vista y filtros">${ic('sliders',18)}</button></div>`;
   const blank=scope==='day'||scope==='today'?'Sin tareas para este día':scope==='next'?'Sin próximas tareas':'Sin tareas en esta vista';
   let contents;
   if(prefs.format==='board'&&rows.length)contents=board(ctx);
@@ -241,10 +247,18 @@ export function editorStep(step,checked=false,draft=false,haptic=true) {
     <textarea rows="1" name="step-${esc(step.id)}" maxlength="120" aria-label="Editar subtarea ${esc(step.title)}">${esc(step.title)}</textarea><button type="button" class="todo-step-grip" aria-label="Mover ${esc(step.title)}" title="Mantén pulsado para mover" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown">≡</button>${ib('todo-step-remove','close','Quitar '+step.title)}</div>`;
 }
 
-export function taskSectionOptions(db,listId,value) {
-  const sections=taskSectionsFor(db,listId||null), current=(db.taskSections??[]).find(row=>row.id===value&&(row.listId??'')===(listId??''));
-  if(current?.archived)sections.push(current);
-  return option('','Sin sección',value)+sections.map(row=>option(row.id,row.name+(row.archived?' (archivada)':''),value)).join('');
+// Un solo selector «Guardar en»: la Bandeja o una lista, y dentro, cada sección («Lista › Sección»).
+export function whereOptions(db,listId,sectionId) {
+  const value=`${listId??''}|${sectionId??''}`;
+  const place=(list,id)=>{
+    const name=list?.name??'Bandeja de entrada', key=list?.id??'';
+    return option(key+'|',name,value)+taskSectionsFor(db,key||null).map(section=>option(key+'|'+section.id,name+' › '+section.name,value)).join('');
+  };
+  const groups=listGroups(db).map(({section,lists})=>{
+    const rows=lists.map(list=>place(list)).join('');
+    return section&&rows?`<optgroup label="${esc(section.name)}">${rows}</optgroup>`:rows;
+  }).join('');
+  return place(null)+groups;
 }
 
 export function todoEditor(task,row,db,{list,section}={}) {
@@ -252,23 +266,19 @@ export function todoEditor(task,row,db,{list,section}={}) {
   const status=row?.status??'todo', repeat=t.repeat??'none', attachments=t.attachments??[];
   const steps=t.steps??[];
   const selectedList=task?t.listId:list;
-  const options=listGroups(db).map(({section,lists})=>{
-    const rows=lists.map(item=>option(item.id,item.name,selectedList)).join('');
-    return section&&rows?`<optgroup label="${esc(section.name)}">${rows}</optgroup>`:rows;
-  }).join('');
   const selectedSection=task?taskSectionOf(db,t)?.id:section;
-  const listField=`<label class="field-label">Lista<select name="listId">${option('','Bandeja de entrada',selectedList)}${options}</select></label>
-    <label class="field-label">Sección<select name="sectionId">${taskSectionOptions(db,selectedList,selectedSection)}</select></label>`;
+  const whereField=`<label class="field-label todo-where">Guardar en (lista o sección)<select name="where">${whereOptions(db,selectedList,selectedSection)}</select></label>`;
   const stepList=steps.map(step=>editorStep(step,row?.progress.checked?.[step.id])).join('');
   const stepEditor=`<div class="todo-editor-steps">${stepList}</div><div class="todo-step-add"><textarea aria-label="Nueva subtarea" name="newSteps" rows="1" maxlength="2400" placeholder="Nueva subtarea"></textarea>${btn('todo-step-add','Añadir','plus','button small')}</div>`;
   const attachmentEditor=`<div class="todo-photo-list">${attachments.map(file=>`<label class="todo-attachment"><img data-photo="${esc(file.id)}" alt="${esc(file.name)}"><span><input type="checkbox" name="removePhoto" value="${esc(file.id)}"> Quitar</span></label>`).join('')}</div>
     <label class="todo-file-pick">${ic('plus',16)} Elegir imágenes<input name="photos" type="file" accept="image/*" multiple></label><small role="status" class="todo-file-count"></small>`;
-  const extras=`<details class="todo-extra"><summary aria-label="Más opciones">•••</summary><div>${listField}${task?select('status','Estado',statuses,status):''}
+  const extras=`<details class="todo-extra"><summary aria-label="Más opciones">•••</summary><div>${task?select('status','Estado',statuses,status):''}
     <label class="todo-choice"><input type="checkbox" name="starred" ${t.starred?'checked':''}>Destacar tarea</label>
     ${task?`${t.due?btn('todo-ical','Calendario del iPhone','download','button small',attrs):''}${btn('todo-order','Mover','replace','button small',attrs)}${btn('todo-delete','Eliminar tarea','trash','button small text-danger',attrs)}`:''}</div></details>`;
   return `<form id="todo-editor" class="todo-form todo-simple" data-id="${esc(id)}" data-occurrence="${esc(row?.key??'once')}">
     <div class="todo-form-body">
     <label class="field-label">Título de la tarea<textarea class="todo-task-name" name="title" rows="2" maxlength="160" required placeholder="¿Qué tienes por hacer?">${esc(t.title)}</textarea></label>
+    ${whereField}
     ${disclosure(`<span class="todo-step-caption">${steps.length?'Subtareas · '+steps.filter(step=>row?.progress.checked?.[step.id]).length+'/'+steps.length:'Subtareas'}</span>`,'tasks',stepEditor)}
     <div class="todo-schedule-fields" role="group" aria-label="Fecha y hora">${scheduleField('due','Fecha','date',t.due)}${scheduleField('time','Hora','time',t.time)}</div>
     ${select('repeat','Repetir',repeatLabels,repeat)}
@@ -359,9 +369,10 @@ export function todoCapturePreview(tasks,db,today) {
     ${rowMeta(todoRow(task),db.lists,today)}${task.priority?`<span class="todo-capture-priority">${esc(priorities[task.priority])}</span>`:''}</small></div>`).join('');
 }
 
-export function taskSectionEditor(section,listKey) {
+export function taskSectionEditor(section,listKey,db) {
+  const lists=db&&!section?`<label class="field-label">¿En qué lista va?<select name="listId">${option('','Bandeja de entrada',listKey??'')}${todoGroupsInOrder(db.lists).map(list=>option(list.id,list.name,listKey)).join('')}</select></label>`:'';
   return `<form id="todo-tsec-editor" class="todo-form" data-id="${esc(section?.id)}" data-list="${esc(section?section.listId??'':listKey??'')}">
-    ${field('name','Nombre de la sección','maxlength="42" required placeholder="Eventos" autocomplete="off"',section?.name)}
+    ${field('name','Nombre de la sección','maxlength="42" required placeholder="Eventos" autocomplete="off"',section?.name)}${lists}
     ${submit('todo-tsec-save',section?'Guardar sección':'Añadir sección')}</form>`;
 }
 

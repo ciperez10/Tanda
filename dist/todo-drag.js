@@ -1,5 +1,19 @@
 import {editTodos} from './todo-model.js';
 
+// Zona (sección o «sin sección») bajo el dedo; si hay zonas anidadas, gana la más interna.
+function zoneAt(x,y,row) {
+  const own=row.closest('[data-drop-zone]');
+  const hits=[...document.querySelectorAll('main [data-drop-zone]')].filter(el=>{
+    const r=el.getBoundingClientRect();
+    return x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom;
+  });
+  const zone=hits.find(el=>!hits.some(other=>other!==el&&el.contains(other)));
+  if(!zone||zone===own)return null;
+  const same=(zone.dataset.dropList===(own?.dataset.dropList??zone.dataset.dropList))&&zone.dataset.dropSection===(own?.dataset.dropSection??'');
+  return same?null:zone;
+}
+const hasZones = row => [...document.querySelectorAll('main [data-drop-zone]')].some(el=>el!==row.closest('[data-drop-zone]'));
+
 // Only rewrite visible slots. Filtered tasks and concurrently added steps keep their places.
 export function orderedSlots(rows,ids) {
   const byId=new Map(rows.map(row=>[row.id,row]));
@@ -34,10 +48,11 @@ export function installTodoDrag(api,onError) {
   function paint(s,to,valid) {
     const dx=Math.max(-12,Math.min(12,(s.x-s.startX)*.16));
     s.face.style.transform='translate3d('+(s.left+dx)+'px,'+(s.y-s.anchor)+'px,0)';
-    if(s.preview===to&&s.valid===valid)return;
-    s.preview=to;s.valid=valid;
-    s.count.textContent=valid?(to+1)+' / '+s.rows.length:'Cancelar';
-    s.face.classList.toggle('outside',!valid);
+    if(s.preview===to&&s.valid===valid&&s.shownZone===s.zone)return;
+    s.preview=to;s.valid=valid;s.shownZone=s.zone;
+    s.count.textContent=s.zone?'Mover a «'+s.zone.dataset.dropName+'»':valid?(to+1)+' / '+s.rows.length:'Cancelar';
+    s.face.classList.toggle('outside',!valid&&!s.zone);
+    s.face.classList.toggle('to-section',!!s.zone);
     const order=dropOrder(s.rows,s.from,to), peers=new Set(s.rows), sizes=new Map(s.slots.map(b=>[b.el,b]));
     let y=s.slots[0].y,i=0;
     s.slots.forEach((slot,j)=>{
@@ -52,7 +67,7 @@ export function installTodoDrag(api,onError) {
     const type=grip.classList.contains('todo-task-title')?'task':grip.classList.contains('todo-step-grip')?'editor':'step';
     const row=grip.closest(type==='task'?'.todo-row':type==='editor'?'.todo-editor-step':'li'), parent=row.parentElement;
     const rows=[...parent.children].filter(el=>!el.hidden&&(type==='task'?el.matches('.todo-row')&&el.querySelector('.todo-task-title[data-act="todo-edit"]'):el.tagName===row.tagName));
-    if(rows.length<2)return;
+    if(rows.length<2&&!(type==='task'&&hasZones(row)))return;
     const ids=rows.map(el=>type==='task'?el.dataset.taskId:type==='editor'?el.querySelector('[name=checkedStep]').value:el.querySelector('[data-step]').dataset.step);
     if(new Set(ids).size!==ids.length)return;
     return {type,grip,row,rows,ids,from:rows.indexOf(row),parent};
@@ -70,12 +85,21 @@ export function installTodoDrag(api,onError) {
       s.row.classList.remove('todo-sort-slot');
       s.slots.forEach(({el})=>{el.classList.remove('todo-sort-peer');el.style.removeProperty('--sort-y');});
     }
+    g?.zone?.classList.remove('todo-drop-target');
     g?.grip.classList.remove('todo-holding');
     document.body.classList.remove('todo-dragging');g=null;
   }
   function point() {
     if(!g.row.isConnected){clear();return;}
     const {from,y,x}=g;
+    if(g.type==='task'){
+      const zone=zoneAt(x,y,g.row);
+      if(zone!==g.zone){
+        g.zone?.classList.remove('todo-drop-target');zone?.classList.add('todo-drop-target');
+        g.zone=zone;if(zone)api.pulse();
+      }
+      if(zone){g.to=from;paint(g,from,false);return;}
+    }
     const bounds=g.parent.getBoundingClientRect();
     const valid=x>=bounds.left-24&&x<=bounds.right+24&&y>=bounds.top-40&&y<=bounds.bottom+40;
     const to=valid?g.bounds.filter((b,i)=>i!==from&&y>bounds.top+b.y+b.h/2).length:from;
@@ -131,12 +155,31 @@ export function installTodoDrag(api,onError) {
     const control=type==='task'?moved?.querySelector('.todo-task-title'):[...(moved?.querySelectorAll('[data-step]')??[])].find(el=>el.dataset.step===ids[from]);
     control?.focus({preventScroll:true});api.pulse();
   }
+  async function moveToZone(s,zone) {
+    const taskId=s.row.dataset.taskId, sectionId=zone.dataset.dropSection||null, name=zone.dataset.dropName;
+    let moved=false;
+    await api.change(state=>{
+      const db=editTodos(state), task=db.tasks.find(row=>row.id===taskId);
+      const section=sectionId?db.taskSections?.find(row=>row.id===sectionId):null;
+      if(!task||sectionId&&!section)return;
+      const listId=section?section.listId??null:zone.dataset.dropList||null;
+      if((task.listId??null)===listId&&(task.sectionId??null)===sectionId)return;
+      task.listId=listId;
+      if(sectionId)task.sectionId=sectionId;else delete task.sectionId;
+      task.order=db.tasks.reduce((last,row)=>Math.max(last,row.order??0),0)+1;
+      moved=true;
+    });
+    api.render();
+    if(moved){api.pulse('success');api.toast(sectionId?'Tarea movida a «'+name+'».':'Tarea sin sección.');}
+  }
   function end(e,cancel=false) {
     if(!g)return;
     const s=g;
     if(s.active){if(e.cancelable)e.preventDefault();swallowUntil=Date.now()+550;}
-    clear(s.active&&!cancel);
-    if(s.active&&!cancel)save(s).catch(onError);
+    const zone=s.active&&!cancel?s.zone:null;
+    clear(s.active&&!cancel&&!zone);
+    if(zone)moveToZone(s,zone).catch(onError);
+    else if(s.active&&!cancel)save(s).catch(onError);
   }
   document.addEventListener('touchstart',e=>{if(e.touches.length!==1){clear();return;}swallowUntil=0;const t=e.touches[0];start(e.target,t.clientX,t.clientY,'touch');},{passive:true});
   function touchMove(e){if(g?.kind==='touch'){const t=e.touches[0];move(t.clientX,t.clientY,e);}}

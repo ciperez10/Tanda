@@ -6,7 +6,7 @@ import {colors,toggleHabit} from './habits.js';
 import {btn,esc,ic} from './ui.js';
 import {selectCalendarDay} from './week-calendar.js';
 import {addTaskSection,addTodo,carryTodoProgress,deleteTaskSection,deleteTodo,deleteTodoList,deleteTodoSection,duplicateTaskSection,editTodos,moveTaskSection,taskSectionOf,taskSectionsFor,listIcons,moveTodo,parseTodoBatch,parseTodoText,preferences,priorities,reminderLabels,repeatLabels,safeTaskLink,searchText,setTodoStatus,setTodoStep,statuses,taskDate,taskTime,todoCalendarFile,todoData,todoGroupsInOrder,todoRow} from './todo-model.js';
-import {archivedTaskSections,editorStep,rowAttrs,scopes,submit,taskSectionDestinations,taskSectionEditor,taskSectionMenu,taskSectionOptions,todoCapturePreview,todoDateFilters,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSectionEditor,todoSelection} from './todo-view.js';
+import {archivedTaskSections,editorStep,rowAttrs,scopes,submit,taskSectionDestinations,taskSectionEditor,taskSectionMenu,todoCapturePreview,todoDateFilters,todoDisplay,todoEditor,todoGroup,todoListEditor,todoListManager,todoSearchRows,todoSectionEditor,todoSelection} from './todo-view.js';
 import {dictateTodos,enableTodoNotifications} from './todo-device.js';
 
 const todoForms = new WeakMap();
@@ -29,7 +29,7 @@ function showEditor(api,task,row,listId,sectionId) {
   }
   api.open(task?'Editar tarea':'Nueva tarea',todoEditor(task,row,db,{list:listId===undefined?list?.id:listId,section:sectionId}));
   const form=document.getElementById('todo-editor');
-  todoForms.set(form,{task:task?structuredClone(task):null,row,list:form.elements.listId.value});
+  todoForms.set(form,{task:task?structuredClone(task):null,row,list:form.elements.where.value});
   form.elements.newSteps.addEventListener('keydown',event=>{
     if(event.key==='Enter'&&!event.shiftKey&&!event.isComposing){event.preventDefault();form.querySelector('[data-act="todo-step-add"]').click();}
   });
@@ -54,11 +54,6 @@ export function todoInput(node,state) {
     const preview=node.form.querySelector('.todo-capture-preview');
     preview.innerHTML=todoCapturePreview(tasks,db,today);
     node.form.querySelector('[type="submit"]').disabled=!tasks.length;
-    return;
-  }
-  if(node.form?.id==='todo-editor'&&node.name==='listId'){
-    const select=node.form.elements.sectionId;
-    if(select)select.innerHTML=taskSectionOptions(todoData(state),node.value||null,select.value);
     return;
   }
   if(node.form?.id==='todo-editor'&&node.matches('.todo-native-picker input')){
@@ -109,13 +104,19 @@ export async function toggleTodoSubtask(input,api) {
   api.render();
 }
 
+// «Guardar en» trae la lista y la sección juntas: «lista|sección».
+export function whereValue(form) {
+  const [listId='',sectionId='']=textValue(form,'where').split('|');
+  return {listId:listId||null,sectionId:sectionId||null};
+}
+
 export function editFields(form) {
   const title=textValue(form,'title'), due=textValue(form,'due')||null, time=textValue(form,'time')||null;
   const repeat=textValue(form,'repeat');
   if(!title)return {error:'Escribe el título de la tarea.'};
   if(due&&!taskDate(due)||time&&!taskTime(time)||!Object.hasOwn(repeatLabels,repeat))return {error:'Revisa la fecha y la hora.'};
   if(!due&&repeat!=='none')return {error:'Elige la fecha en la que empieza la repetición.'};
-  return {fields:{title,due,time,repeat,place:textValue(form,'place'),listId:textValue(form,'listId')||null,sectionId:textValue(form,'sectionId')||null,starred:form.elements.starred.checked}};
+  return {fields:{title,due,time,repeat,place:textValue(form,'place'),...whereValue(form),starred:form.elements.starred.checked}};
 
 }
 
@@ -355,18 +356,24 @@ export async function todoAction(act,button,api) {
     case 'todo-tsec-menu':sectionMenu();return;
     case 'todo-tsec-edit':
       if(id&&!taskSection)return;
-      api.open(taskSection?'Editar sección':'Nueva sección',taskSectionEditor(taskSection,button.dataset.list??''));
+      api.open(taskSection?'Editar sección':'Nueva sección',taskSectionEditor(taskSection,button.dataset.list??'',button.dataset.choose?db:null));
       document.querySelector('#todo-tsec-editor [name="name"]')?.focus({preventScroll:true});return;
     case 'todo-tsec-save':{
       const form=button.form, name=textValue(form,'name'), sectionId=form.dataset.id;
       if(!form.reportValidity()||!name)return;
       let missing=false;
       await save(store=>{
-        if(!sectionId){addTaskSection(store,{name,listId:form.dataset.list||null});return;}
+        if(!sectionId){addTaskSection(store,{name,listId:(form.elements.listId?form.elements.listId.value:form.dataset.list)||null});return;}
         const section=store.taskSections?.find(row=>row.id===sectionId);
         missing=!section;
         if(section)section.name=name;
       });
+      const chosen=form.elements.listId;
+      if(chosen&&!sectionId){
+        // Creada desde «Todas»: abrir esa lista para ver la sección nueva.
+        delete ui.todoSection;
+        if(chosen.value){ui.todoList=chosen.value;delete ui.todoInbox;}else{ui.todoInbox=true;delete ui.todoList;}
+      }
       done(missing?'Esta sección ya se eliminó.':sectionId?'Sección guardada.':'Sección añadida.');api.pulse('success');return;
     }
     case 'todo-tsec-move':
@@ -432,7 +439,7 @@ export async function todoAction(act,button,api) {
       input.value='';todoInput(input,state);
       button.closest('details')?.querySelector('summary')?.focus({preventScroll:true});return;
     }
-    case 'todo-capture':openCapture(api,button.form?.elements.title?.value,textValue(button.form,'listId')||null,textValue(button.form,'sectionId')||null);return;
+    case 'todo-capture':{const {listId,sectionId}=whereValue(button.form);openCapture(api,button.form?.elements.title?.value,listId,sectionId);return;}
     case 'todo-dictate':dictateTodos(button.form);return;
     case 'todo-inline-step':{
       const step=button.dataset.step,wanted=button.checked;

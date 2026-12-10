@@ -31,7 +31,7 @@ test('las secciones agrupan tareas dentro de la Bandeja y de cada lista',()=>{
   assert.ok(html.indexOf('Limpiar el teléfono')<html.indexOf('data-task-section="events"'));
   assert.ok(html.indexOf('data-task-section="events"')<html.indexOf('Apoyar la liga'));
   const editor=todoEditor(null,null,db,{list:null,section:'events'});
-  assert.match(editor,/<option value="events" selected>Eventos<\/option>/);
+  assert.match(editor,/<option value="\|events" selected>Bandeja de entrada › Eventos<\/option>/);
 });
 
 test('plegar, archivar y reordenar secciones cambia lo que se muestra',()=>{
