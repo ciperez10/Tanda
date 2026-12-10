@@ -242,7 +242,7 @@ const option=(key,label,value)=>`<option value="${esc(key)}" ${String(key)===Str
 export const select=(name,label,choices,value)=>`<label class="field-label">${label}<select name="${name}">${Object.entries(choices).map(([key,label])=>option(key,label,value)).join('')}</select></label>`;
 export const submit=(action,label)=>`<button type="submit" class="button primary wide" data-act="${action}">${ic('check',17)}<span>${label}</span></button>`;
 // Bloque del editor con su título (Dónde, Cuándo, Detalles) para separar cada parte.
-const block=(title,icon,body,cls='')=>`<section class="todo-block ${cls}" aria-label="${title}"><h3>${ic(icon,15)}${title}</h3>${body}</section>`;
+const block=(title,icon,body,cls='')=>`<section class="todo-block ${cls}" aria-label="${title}">${icon?`<h3>${ic(icon,14)}${title}</h3>`:''}<div class="todo-card">${body}</div></section>`;
 const disclosure=(label,icon,body,open=false)=>`<details class="todo-editor-part" ${open?'open':''}><summary>${ic(icon,18)}<span>${label}</span>${ic('down',15)}</summary>${body}</details>`;
 export function editorStep(step,checked=false,draft=false,haptic=true) {
   return `<div class="todo-editor-step"${draft?' data-draft':''}><label class="todo-editor-mark"><input name="checkedStep" type="checkbox" ${haptic?'switch':''} value="${esc(step.id)}" ${checked?'checked':''} aria-label="Completar ${esc(step.title)}"><span class="todo-step-dot" aria-hidden="true">${ic('check',13)}</span></label>
@@ -269,7 +269,7 @@ export function todoEditor(task,row,db,{list,section}={}) {
   const steps=t.steps??[];
   const selectedList=task?t.listId:list;
   const selectedSection=task?taskSectionOf(db,t)?.id:section;
-  const whereField=`<label class="field-label todo-where">Lista o sección<select name="where">${whereOptions(db,selectedList,selectedSection)}</select></label>`;
+  const whereField=`<label class="field-label todo-where">Guardar en<select name="where">${whereOptions(db,selectedList,selectedSection)}</select></label>`;
   const stepList=steps.map(step=>editorStep(step,row?.progress.checked?.[step.id])).join('');
   const stepEditor=`<div class="todo-editor-steps">${stepList}</div><div class="todo-step-add"><textarea aria-label="Nueva subtarea" name="newSteps" rows="1" maxlength="2400" placeholder="Nueva subtarea"></textarea>${btn('todo-step-add','Añadir','plus','button small')}</div>`;
   const attachmentEditor=`<div class="todo-photo-list">${attachments.map(file=>`<label class="todo-attachment"><img data-photo="${esc(file.id)}" alt="${esc(file.name)}"><span><input type="checkbox" name="removePhoto" value="${esc(file.id)}"> Quitar</span></label>`).join('')}</div>
@@ -279,7 +279,7 @@ export function todoEditor(task,row,db,{list,section}={}) {
     ${task?`${t.due?btn('todo-ical','Calendario del iPhone','download','button small',attrs):''}${btn('todo-order','Mover','replace','button small',attrs)}${btn('todo-delete','Eliminar tarea','trash','button small text-danger',attrs)}`:''}</div></details>`;
   return `<form id="todo-editor" class="todo-form todo-simple" data-id="${esc(id)}" data-occurrence="${esc(row?.key??'once')}">
     <div class="todo-form-body">
-    ${block('Tarea','tasks',`<textarea class="todo-task-name" name="title" rows="2" maxlength="160" required placeholder="¿Qué tienes por hacer?" aria-label="Título de la tarea">${esc(t.title)}</textarea>
+    ${block('Tarea','',`<textarea class="todo-task-name" name="title" rows="1" maxlength="160" required placeholder="¿Qué tienes por hacer?" aria-label="Título de la tarea">${esc(t.title)}</textarea>
       ${disclosure(`<span class="todo-step-caption">${steps.length?'Subtareas · '+steps.filter(step=>row?.progress.checked?.[step.id]).length+'/'+steps.length:'Subtareas'}</span>`,'list',stepEditor)}`,'todo-title-box')}
     ${block('Dónde','folder',whereField)}
     ${block('Cuándo','calendar',`<div class="todo-schedule-fields" role="group" aria-label="Fecha y hora">${scheduleField('due','Fecha','date',t.due)}${scheduleField('time','Hora','time',t.time)}</div>

@@ -314,33 +314,45 @@ dialog:has(.todo-simple) .sheet-head{flex:none;min-height:54px;margin-bottom:0}
 .todo-drop-target { outline: 2px dashed var(--accent); outline-offset: 2px; background: color-mix(in srgb,var(--accent) 9%,var(--panel)); transition: background .15s; }
 .todo-float.to-section { border-color: var(--accent); }
 .todo-float.to-section small { color: var(--accent); font-weight: 650; }
-/* Editor de tareas por bloques: título grande y, debajo, Dónde · Cuándo · Detalles */
-.todo-simple .todo-form-body { gap: 10px; padding-top: 12px; padding-inline: 1px 7px; scrollbar-width: thin; }
-.todo-simple .todo-title-box .todo-task-name {
-  width: 100%; min-height: 52px; max-height: 110px; padding: 12px 14px;
-  font-size: 1.12rem; font-weight: 650; line-height: 1.3;
-  border-radius: 14px; background: var(--raised); border: 1px solid var(--control-border);
-}
-.todo-simple .todo-title-box .todo-task-name:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px color-mix(in srgb,var(--accent) 22%,transparent); }
-.todo-block {
-  display: grid; gap: 10px; min-width: 0; padding: 11px 12px 12px;
-  border-radius: 16px; border: 1px solid var(--line); background: var(--panel);
-}
+/* Editor de tareas sin scroll: tarjetas con filas de una línea (como Ajustes del iPhone) */
+.todo-simple .todo-form-body { gap: 8px; padding: 10px 1px 8px; scrollbar-width: thin; }
+.todo-block { display: grid; gap: 4px; min-width: 0; }
 .todo-block > h3 {
-  display: flex; align-items: center; gap: 6px; margin: 0;
-  color: var(--accent); font-size: .75rem; font-weight: 750; letter-spacing: .06em; text-transform: uppercase;
+  display: flex; align-items: center; gap: 5px; margin: 0; padding-inline: 4px;
+  color: var(--accent); font-size: .6875rem; font-weight: 750; letter-spacing: .07em; text-transform: uppercase;
 }
-.todo-block > h3 .ico { flex: none; }
-.todo-simple .todo-block .field-label { margin: 0; gap: 5px; color: var(--muted); font-size: .8125rem; font-weight: 600; }
-.todo-simple .todo-block .field-label > :is(input,select) { color: var(--text); }
-.todo-block .todo-editor-part { border: 0; border-top: 1px solid var(--line); border-radius: 0; background: none; padding: 0; margin-inline: -12px; padding-inline: 12px; }
-.todo-block .todo-editor-part:last-child { margin-bottom: -12px; }
-.todo-block .todo-editor-part[open] { padding-bottom: 12px; }
-.todo-block .todo-editor-part > summary { min-height: 48px; color: var(--text); font-weight: 600; font-size: .9rem; }
-.todo-block .todo-editor-part > summary > .ico:first-child { color: var(--muted); }
-.todo-simple .todo-save-bar { padding-top: 10px; }
+.todo-card { min-width: 0; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); overflow: hidden; }
+.todo-simple .todo-card .todo-task-name {
+  display: block; width: 100%; min-height: 50px; max-height: 92px; padding: 13px 14px;
+  border: 0; border-radius: 0; background: none; font-size: 1.06rem; font-weight: 650; line-height: 1.3;
+}
+.todo-simple .todo-card .todo-task-name:focus { outline: none; background: color-mix(in srgb,var(--accent) 7%,transparent); }
+/* Cada campo es una fila: nombre a la izquierda, valor a la derecha */
+.todo-simple .todo-card .field-label {
+  display: grid; grid-template-columns: auto minmax(0,1fr); align-items: center; gap: 10px;
+  min-height: 46px; margin: 0; padding: 0 6px 0 13px;
+  color: var(--muted); font-size: .875rem; font-weight: 600;
+}
+.todo-simple .todo-card .field-label > :is(input,select), .todo-simple .todo-card .todo-native-picker input {
+  min-height: 38px; padding-block: 4px; border: 0; background: none; text-align: end; text-align-last: end;
+}
+.todo-simple .todo-card .field-label > :is(input,select) { color: var(--text); }
+.todo-simple .todo-card .field-label > select { padding-inline: 6px 26px; background-position: right 6px center; }
+.todo-simple .todo-card .field-label > input::placeholder { color: var(--muted); }
+.todo-simple .todo-card .todo-schedule-fields { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0; }
+.todo-simple .todo-card .todo-schedule-fields > .field-label + .field-label { border-inline-start: 1px solid var(--line); }
+.todo-simple .todo-card .todo-native-picker span { inset-inline: auto 30px; }
+.todo-simple .todo-card .todo-native-picker input { width: 100%; padding-inline: 2px 4px; }
+.todo-card .todo-editor-part { border: 0; border-radius: 0; background: none; padding: 0 12px 0 13px; }
+.todo-card .todo-editor-part + .todo-editor-part { border-top: 1px solid var(--line); }
+.todo-card .todo-editor-part[open] { padding-bottom: 10px; }
+.todo-card .todo-editor-part > summary { min-height: 46px; color: var(--text); font-weight: 600; font-size: .9rem; }
+.todo-card .todo-editor-part > summary > .ico:first-child { color: var(--muted); }
+.todo-simple .todo-card > :not(:first-child) { border-top: 1px solid var(--line); }
+.todo-simple .todo-save-bar { padding-top: 8px; }
 .todo-simple .todo-extra > summary { width: auto; padding-inline: 12px; gap: 5px; font-size: .875rem; font-weight: 600; color: var(--muted); }
 @media (max-height: 690px) {
-  .todo-simple .todo-form-body { gap: 8px; }
-  .todo-block { gap: 8px; padding-block: 9px; }
+  .todo-simple .todo-form-body { gap: 6px; padding-top: 6px; }
+  .todo-simple .todo-card .field-label, .todo-card .todo-editor-part > summary { min-height: 42px; }
+  .todo-simple .todo-card .todo-task-name { min-height: 44px; padding-block: 10px; }
 }
