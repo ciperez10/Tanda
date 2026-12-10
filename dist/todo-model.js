@@ -12,7 +12,7 @@ export const statuses = {todo:'Por hacer',doing:'En curso',done:'Hecha'};
 export const preferences = {
   format:{list:'Lista',board:'Panel',calendar:'Calendario'},
   sort:{smart:'Inteligente',date:'Fecha',name:'Nombre',manual:'Manual'},
-  group:{list:'Listas y secciones',status:'Estado',none:'Sin agrupar'}
+  group:{list:'Listas y carpetas',status:'Estado',none:'Sin agrupar'}
 };
 const defaults = {format:'list',sort:'smart',group:'list',completed:true};
 export const priorities = ['Sin prioridad','P1 · Alta','P2 · Media','P3 · Baja'];
@@ -44,8 +44,10 @@ const nextOrder = rows => rows.reduce((last,row)=>Math.max(last,row.order??0),0)
 
 export function addTodo(db,fields,id=uid(),now=Date.now()) {
   if(db.tasks.some(task=>task.id===id)||db.deletedTasks?.includes(id))return;
-  db.tasks.push({id,...fields,listId:db.lists.some(list=>list.id===fields.listId)?fields.listId:null,
-    order:nextOrder(db.tasks),created:now,log:{}});
+  const listId=db.lists.some(list=>list.id===fields.listId)?fields.listId:null;
+  const task={id,...fields,listId,order:nextOrder(db.tasks),created:now,log:{}};
+  if(!taskSectionOf(db,task))delete task.sectionId;
+  db.tasks.push(task);
 }
 
 function markDeleted(db,key,id) {
@@ -66,7 +68,11 @@ export function deleteTodoList(state,id) {
   const index=db.lists.findIndex(list=>list.id===id);
   if(index<0)return false;
   db.lists.splice(index,1);
-  for(const task of db.tasks)if(task.listId===id)task.listId=null;
+  for(const task of db.tasks)if(task.listId===id){task.listId=null;delete task.sectionId;}
+  for(const section of (db.taskSections??[]).filter(section=>section.listId===id)){
+    db.taskSections.splice(db.taskSections.indexOf(section),1);
+    markDeleted(db,'deletedTaskSections',section.id);
+  }
   markDeleted(db,'deletedLists',id);
   return true;
 }
@@ -78,6 +84,60 @@ export function deleteTodoSection(state,id) {
   for(const list of db.lists)if(list.sectionId===id)list.sectionId=null;
   markDeleted(db,'deletedSections',id);
   return true;
+}
+
+// Secciones de tareas: viven dentro de una lista (o de la Bandeja, listId null) y agrupan sus tareas.
+const sameList = (a,b) => (a??null)===(b??null);
+export const taskSectionOf = (db,task) => (db.taskSections??[]).find(section=>section.id===task?.sectionId&&sameList(section.listId,task.listId));
+export const taskSectionsFor = (db,listId,{archived=false}={}) =>
+  todoGroupsInOrder((db.taskSections??[]).filter(section=>sameList(section.listId,listId)&&!!section.archived===archived));
+
+export function addTaskSection(db,{name,listId=null,after},id=uid()) {
+  const sections=db.taskSections??=[];
+  if(sections.some(section=>section.id===id)||db.deletedTaskSections?.includes(id))return null;
+  const list=db.lists.some(list=>list.id===listId)?listId:null;
+  const peers=taskSectionsFor(db,list);
+  const index=after?peers.findIndex(section=>section.id===after)+1:peers.length;
+  const section={id,name,listId:list,order:0};
+  peers.splice(index||peers.length,0,section);
+  peers.forEach((row,order)=>{row.order=order;});
+  sections.push(section);
+  return section;
+}
+
+export function moveTaskSection(db,id,listId) {
+  const section=db.taskSections?.find(row=>row.id===id);
+  const target=db.lists.some(list=>list.id===listId)?listId:null;
+  if(!section||sameList(section.listId,target))return false;
+  for(const task of db.tasks)if(task.sectionId===id&&sameList(task.listId,section.listId))task.listId=target;
+  section.listId=target;
+  section.order=taskSectionsFor(db,target).reduce((last,row)=>row.id===id?last:Math.max(last,row.order??0),-1)+1;
+  return true;
+}
+
+export function duplicateTaskSection(db,id,now=Date.now()) {
+  const original=db.taskSections?.find(row=>row.id===id);
+  if(!original)return null;
+  const copy=addTaskSection(db,{name:(original.name+' (copia)').slice(0,42),listId:original.listId,after:original.id});
+  if(!copy)return null;
+  if(original.collapsed)copy.collapsed=true;
+  const tasks=db.tasks.filter(task=>task.sectionId===id&&sameList(task.listId,original.listId)).sort((a,b)=>(a.order??0)-(b.order??0));
+  for(const task of tasks){
+    const {id:_,log,attachments,order,created,...fields}=structuredClone(task);
+    addTodo(db,{...fields,sectionId:copy.id,attachments:[],steps:(fields.steps??[]).map(step=>({...step,id:uid()}))},uid(),now);
+  }
+  return copy;
+}
+
+export function deleteTaskSection(state,id) {
+  const db=state.todos, index=db?.taskSections?.findIndex(section=>section.id===id)??-1;
+  if(index<0)return null;
+  const [section]=db.taskSections.splice(index,1);
+  const removed=db.tasks.filter(task=>task.sectionId===id&&sameList(task.listId,section.listId));
+  for(const task of removed)deleteTodo(state,task.id);
+  for(const task of db.tasks)if(task.sectionId===id)delete task.sectionId;
+  markDeleted(db,'deletedTaskSections',id);
+  return {section,tasks:removed};
 }
 
 export function setTodoStatus(task,key,status,today) {

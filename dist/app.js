@@ -346,10 +346,30 @@ function notifyFlash(id) {
 function respectHaptics(root){
   if(state.settings.haptics===false)for(const input of root.querySelectorAll('input[switch]'))input.removeAttribute('switch');
 }
-function pulse(kind='tap'){
-  if(state.settings.haptics!==false&&typeof navigator.vibrate==='function'){
-    navigator.vibrate(kind==='record'?[20,36,32]:kind==='success'?28:15);
+// Safari en iPhone no tiene navigator.vibrate, pero desde iOS 18 vibra al pulsar un interruptor.
+// Un interruptor oculto da el toque háptico en el resto de acciones.
+let hapticSwitch;
+function iosTap(){
+  if(!hapticSwitch){
+    hapticSwitch=document.createElement('label');
+    hapticSwitch.setAttribute('aria-hidden','true');
+    hapticSwitch.style.cssText='position:fixed;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;left:-9px;top:0';
+    const input=document.createElement('input');
+    input.type='checkbox';input.setAttribute('switch','');input.tabIndex=-1;
+    hapticSwitch.append(input);document.body.append(hapticSwitch);
   }
+  hapticSwitch.click();
+}
+function pulse(kind='tap'){
+  if(state.settings.haptics===false)return;
+  if(typeof navigator.vibrate==='function'){
+    navigator.vibrate(kind==='record'?[20,36,32]:kind==='success'?28:15);
+    return;
+  }
+  // Un interruptor real ya vibró por sí mismo: no repetir el toque.
+  if(window.event?.target?.matches?.('input[switch]'))return;
+  iosTap();
+  if(kind==='record')setTimeout(iosTap,90);
 }
 async function checkHabit(input) {
   const id=input.dataset.habitCheck, key=input.dataset.day, wanted=input.checked;

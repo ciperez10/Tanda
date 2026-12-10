@@ -143,6 +143,7 @@ export function reconcileBackups(base,local,remote,priority='account') {
       tasks:(a,l,r)=>rows(a,l,r,section,{combine:task}),
       lists:(a,l,r)=>rows(a,l,r,section,{combine:combineFields}),
       sections:(a,l,r)=>rows(a,l,r,section,{combine:combineFields}),
+      taskSections:(a,l,r)=>rows(a,l,r,section,{combine:combineFields}),
       prefs:(a,l,r)=>choose(a,l,r,section,combineFields)
     });
   }
@@ -152,14 +153,22 @@ export function reconcileBackups(base,local,remote,priority='account') {
   const deletedTasks=mergeSet(original?.todos?.deletedTasks,mine.todos?.deletedTasks,theirs.todos?.deletedTasks);
   const deletedLists=mergeSet(original?.todos?.deletedLists,mine.todos?.deletedLists,theirs.todos?.deletedLists);
   const deletedSections=mergeSet(original?.todos?.deletedSections,mine.todos?.deletedSections,theirs.todos?.deletedSections);
+  const deletedTaskSections=mergeSet(original?.todos?.deletedTaskSections,mine.todos?.deletedTaskSections,theirs.todos?.deletedTaskSections);
   const removedTasks=new Set(deletedTasks), removedLists=new Set(deletedLists), removedSections=new Set(deletedSections);
+  const removedTaskSections=new Set(deletedTaskSections);
   const keptHabits=habits=>habits?.filter(habit=>habit.type!=='task'||!removedTasks.has(habit.id));
   const keptTodos=store=>{
     if(!store)return store;
     // Normalize each copy before merging, so moving an item outranks clearing its deleted group.
     const result={...store,lists:store.lists.filter(list=>!removedLists.has(list.id)).map(list=>removedSections.has(list.sectionId)?{...list,sectionId:null}:list),
-      tasks:store.tasks.filter(task=>!removedTasks.has(task.id)).map(task=>removedLists.has(task.listId)?{...task,listId:null}:task)};
+      tasks:store.tasks.filter(task=>!removedTasks.has(task.id)).map(task=>{
+        const {sectionId,...rest}=task, gone=removedLists.has(task.listId);
+        if(gone)return {...rest,listId:null};
+        return sectionId!=null&&removedTaskSections.has(sectionId)?rest:task;
+      })};
     if(store.sections)result.sections=store.sections.filter(section=>!removedSections.has(section.id));
+    if(store.taskSections)result.taskSections=store.taskSections.filter(section=>!removedTaskSections.has(section.id)&&!removedLists.has(section.listId));
+    if(deletedTaskSections.length)result.deletedTaskSections=deletedTaskSections;else delete result.deletedTaskSections;
     if(deletedTasks.length)result.deletedTasks=deletedTasks;else delete result.deletedTasks;
     if(deletedLists.length)result.deletedLists=deletedLists;else delete result.deletedLists;
     if(deletedSections.length)result.deletedSections=deletedSections;else delete result.deletedSections;

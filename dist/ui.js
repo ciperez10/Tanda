@@ -56,6 +56,7 @@ const paths = {
   bell:'<path d="M5 17h14l-2-3V9a5 5 0 0 0-10 0v5l-2 3Zm5 3a2 2 0 0 0 4 0"/>',
   repeat:'<path d="m16 3 4 4-4 4m4-4H8a4 4 0 0 0-4 4m4 10-4-4 4-4m-4 4h12a4 4 0 0 0 4-4"/>',
   clip:'<path d="m8 11 6-6a4 4 0 1 1 5.6 5.6l-8.9 8.9a5 5 0 1 1-7.1-7.1l8.2-8.2m4.5 3-7 7a1.5 1.5 0 0 0 2.1 2.1l5.5-5.5"/>',
+  archive:'<rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/>',
   info:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.1"/>'
 };
 export const ic = (name, size = 20) => `<svg class="ico" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name] || ''}</svg>`;

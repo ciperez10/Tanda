@@ -37,7 +37,7 @@ function todoJournal(value) {
   const time=value=>text(value)&&/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
   const progress=value=>object(value)&&optional(value.status,status=>['todo','doing','done'].includes(status))&&
     optional(value.completedOn,day)&&optional(value.checked,checks=>object(checks)&&Object.entries(checks).every(([key,checked])=>id(key)&&checked===true));
-  const task=value=>title(value)&&optional(value.place,text)&&optional(value.listId,id)&&optional(value.due,day)&&optional(value.time,time)&&
+  const task=value=>title(value)&&optional(value.place,text)&&optional(value.listId,id)&&optional(value.sectionId,id)&&optional(value.due,day)&&optional(value.time,time)&&
     optional(value.endTime,time)&&optional(value.repeat,repeat=>['none','daily','weekdays','weekly','monthly'].includes(repeat))&&
     optional(value.priority,priority=>Number.isInteger(priority)&&priority>=0&&priority<=3)&&
     optional(value.reminder,minutes=>[0,5,15,30,60,1440].includes(minutes))&&optional(value.tags,values=>arrayOf(values,text))&&
@@ -45,7 +45,8 @@ function todoJournal(value) {
     optional(value.log,log=>object(log)&&Object.entries(log).every(([key,row])=>(key==='once'||day(key))&&progress(row)));
   return object(value)&&arrayOf(value.tasks,task)&&arrayOf(value.lists,row=>named(row)&&id(row.id)&&optional(row.sectionId,id))&&
     optional(value.sections,rows=>arrayOf(rows,row=>named(row)&&id(row.id)))&&optional(value.prefs,object)&&
-    optional(value.deletedTasks,rows=>arrayOf(rows,id))&&optional(value.deletedLists,rows=>arrayOf(rows,id))&&optional(value.deletedSections,rows=>arrayOf(rows,id));
+    optional(value.deletedTasks,rows=>arrayOf(rows,id))&&optional(value.deletedLists,rows=>arrayOf(rows,id))&&optional(value.deletedSections,rows=>arrayOf(rows,id))&&
+    optional(value.taskSections,rows=>arrayOf(rows,row=>named(row)&&id(row.id)&&optional(row.listId,id)))&&optional(value.deletedTaskSections,rows=>arrayOf(rows,id));
 }
 function journalValid(journal) {
   return object(journal) && object(journal.settings) && unit(journal.settings.unit) &&

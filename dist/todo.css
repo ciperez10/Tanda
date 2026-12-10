@@ -268,3 +268,43 @@ dialog:has(.todo-simple) .sheet-head{flex:none;min-height:54px;margin-bottom:0}
 .todo-simple .todo-editor-step:has(input:checked) textarea{text-decoration:line-through;color:var(--muted)}
 .todo-simple .todo-step-grip{padding-inline:0}
 .todo-file-pick input{max-width:100%}
+/* Secciones de tareas (dentro de una lista o de la Bandeja) */
+.todo-tsec { min-width: 0; }
+.todo-tsec > header { display: flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; }
+.todo-tsec.is-compact { border-top: 1px solid var(--line); }
+.todo-tsec.is-compact > header { padding-inline: 6px 2px; }
+.todo-tsec-title {
+  display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 44px;
+  padding: 4px 4px; text-align: start; font-weight: 700; font-size: 1.02rem;
+}
+.todo-tsec.is-compact .todo-tsec-title { font-size: .9rem; color: var(--muted); }
+.todo-tsec-title > span { min-width: 0; overflow-wrap: anywhere; }
+.todo-tsec-title small { color: var(--muted); font-weight: 500; font-size: .875rem; font-variant-numeric: tabular-nums; }
+.todo-tsec-title > .ico { margin-inline-start: auto; flex: none; color: var(--muted); transition: transform .2s cubic-bezier(.2,.8,.2,1); }
+.todo-tsec-title[aria-expanded="false"] > .ico { transform: rotate(-90deg); }
+.todo-tsec > header + .todo-rows { border-top: 1px solid var(--line); }
+.todo-tsec.is-opening > .todo-rows { animation: todo-tsec-open .22s cubic-bezier(.2,.8,.2,1); }
+@keyframes todo-tsec-open { from { opacity: 0; transform: translateY(-6px); } }
+.todo-tsec-add {
+  display: flex; align-items: center; gap: 9px; width: 100%; min-height: 48px; padding: 6px 14px;
+  border-top: 1px solid var(--line); color: var(--muted); text-align: start;
+}
+.todo-tsec-add .ico { color: var(--accent); }
+.todo-tsec-add:hover { color: var(--text); background: var(--raised); }
+.todo-tsec-tools { display: flex; flex-wrap: wrap; gap: 7px; }
+.todo-tsec-tools .button { min-height: 44px; }
+.todo-tsec-menu .option { justify-content: flex-start; }
+.todo-tsec-menu .option .ico, .todo-tsec-order .option-icon .ico { color: var(--muted); }
+.todo-tsec-menu .option.text-danger .ico { color: inherit; }
+.todo-tsec-order { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 6px 3px; border-bottom: 1px solid var(--line); }
+.todo-tsec-order strong { flex: 1; font-size: .96rem; }
+.todo-tsec-order .icon-btn:disabled { opacity: .35; }
+.todo-tsec-archived-row { display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 6px 3px; border-bottom: 1px solid var(--line); }
+.todo-tsec-archived-row:last-child { border-bottom: 0; }
+.todo-tsec-archived-row strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.todo-tsec-archived-row small { display: block; color: var(--muted); font-weight: 400; font-size: .8125rem; }
+.options .option[aria-current="true"] small { margin-inline-start: auto; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) {
+  .todo-tsec-title > .ico { transition: none; }
+  .todo-tsec.is-opening > .todo-rows { animation: none; }
+}
